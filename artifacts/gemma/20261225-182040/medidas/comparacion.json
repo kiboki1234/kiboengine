@@ -1,0 +1,121 @@
+{
+  "kibo-normal": {
+    "tokens": 79,
+    "tokens_per_s": 9.805,
+    "prompt_s": 3.82,
+    "total_s": 11.77,
+    "text": "La duración del día cambia debido a la inclinación del eje de la Tierra sobre su plano de rotación. Esta inclinación provoca que, a medida que el planeta orbita alrededor del Sol, diferentes hemisferios reciban más o menos luz solar según la estación. Por lo tanto, la cantidad de horas de luz varía dependiendo de la posición de la Tierra en su trayectoria anual.<turn|>",
+    "hit_rate": 0.918,
+    "gb_per_token": 0.059,
+    "gpu_mib": 1906,
+    "gpu_hits": 6744,
+    "gpu_s": 0.0,
+    "gpu_error": null,
+    "guesses": 392,
+    "guesses_right": 206,
+    "look_chance": [
+      [
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.15,
+        0.01,
+        0.05,
+        0.23,
+        0.64,
+        0.92,
+        0.95,
+        0.89,
+        0.83,
+        0.78,
+        0.75
+      ]
+    ],
+    "cache_final_mib": 4230,
+    "stage_s": {
+      "attention": 3.35,
+      "experts": 7.61,
+      "head": 0.4
+    },
+    "decode_s": {
+      "attention": 2.37,
+      "experts": 4.79,
+      "head": 0.4,
+      "thread_read": 5.68,
+      "thread_compute": 13.79,
+      "gpu": 0.0
+    },
+    "thread_read_s": 18.66,
+    "thread_compute_s": 20.43,
+    "process_ram_peak_mib": 6058,
+    "system_ram_free_min_mib": 2358,
+    "disk_read_gb": 12.5
+  },
+  "llama-gpu": {
+    "tokens": 79,
+    "tokens_per_s": 7.204,
+    "prompt_s": 18.52,
+    "total_s": 29.34,
+    "load_s": 15.7,
+    "text": "La duración del día cambia debido a la inclinación del eje de la Tierra sobre su plano de rotación. Esta inclinación provoca que, a medida que el planeta orbita alrededor del Sol, diferentes hemisferios reciban más o menos luz solar según la estación. Por lo tanto, la cantidad de horas de luz varía dependiendo de la posición de la Tierra en su trayectoria anual.",
+    "process_ram_peak_mib": 9314,
+    "system_ram_free_min_mib": 491,
+    "disk_read_gb": 14.8
+  },
+  "kibo-ultra": {
+    "tokens": 79,
+    "tokens_per_s": 11.337,
+    "prompt_s": 3.9,
+    "total_s": 10.78,
+    "text": "La duración del día cambia debido a la inclinación del eje de la Tierra sobre su plano de rotación. Esta inclinación provoca que, a medida que el planeta orbita alrededor del Sol, diferentes hemisferios reciban más o menos luz solar según la estación. Por lo tanto, la cantidad de horas de luz varía dependiendo de la posición de la Tierra en su trayectoria anual.<turn|>",
+    "hit_rate": 0.969,
+    "gb_per_token": 0.021,
+    "gpu_mib": 1906,
+    "gpu_hits": 7536,
+    "gpu_s": 0.0,
+    "gpu_error": null,
+    "guesses": 132,
+    "guesses_right": 98,
+    "look_chance": [
+      [
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.2,
+        0.01,
+        0.04,
+        0.21,
+        0.69,
+        0.92,
+        0.9,
+        0.86,
+        0.78,
+        0.75,
+        0.75
+      ]
+    ],
+    "cache_final_mib": 6731,
+    "stage_s": {
+      "attention": 3.32,
+      "experts": 6.6,
+      "head": 0.39
+    },
+    "decode_s": {
+      "attention": 2.24,
+      "experts": 3.81,
+      "head": 0.38,
+      "thread_read": 1.9,
+      "thread_compute": 12.53,
+      "gpu": 0.0
+    },
+    "thread_read_s": 14.68,
+    "thread_compute_s": 19.71,
+    "process_ram_peak_mib": 8555,
+    "system_ram_free_min_mib": 1562,
+    "disk_read_gb": 9.5
+  }
+}

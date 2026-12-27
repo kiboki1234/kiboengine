@@ -1,0 +1,43 @@
+{
+  "gpu": {
+    "copiar_experto_ms": 2.52,
+    "calcular_1_ms": 0.58,
+    "calcular_2_ms": 0.97,
+    "calcular_4_ms": 1.8
+  },
+  "azar 2 MiB, 1 hilos": 1.07,
+  "azar 2 MiB, 2 hilos": 1.85,
+  "azar 2 MiB, 4 hilos": 1.87,
+  "azar 2 MiB, 8 hilos": 1.87,
+  "azar 2 MiB, 16 hilos": 1.87,
+  "azar 0.5 MiB, 4 hilos": 1.64,
+  "azar 1 MiB, 4 hilos": 1.8,
+  "azar 4 MiB, 4 hilos": 1.52,
+  "azar 8 MiB, 4 hilos": 1.62,
+  "seguido 2 MiB, 4 hilos": 1.79,
+  "memoria nueva, 4 hilos": 1.86,
+  "otro modelo, 4 hilos": 2.0,
+  "con 4 hilos calculando": {
+    "disco": 1.85,
+    "calculo_gb_s": 12.0
+  },
+  "con 8 hilos calculando": {
+    "disco": 1.87,
+    "calculo_gb_s": 21.5
+  },
+  "calculo sin disco, 8 hilos": 21.1,
+  "sostenido, 8 hilos": [
+    1.87,
+    [
+      1.87,
+      1.88,
+      1.88,
+      1.88,
+      1.88,
+      1.89,
+      1.89,
+      1.85
+    ]
+  ],
+  "al terminar, 4 hilos": 1.86
+}

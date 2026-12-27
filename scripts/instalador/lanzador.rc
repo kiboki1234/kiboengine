@@ -1,0 +1,21 @@
+1 ICON "icono.ico"
+1 VERSIONINFO
+FILEVERSION 0,26,4,0
+PRODUCTVERSION 0,26,4,0
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "0c0a04b0"
+    BEGIN
+      VALUE "FileDescription", "KiboEngine"
+      VALUE "ProductName", "KiboEngine"
+      VALUE "CompanyName", "KiboTech"
+      VALUE "FileVersion", "0.26.4"
+      VALUE "ProductVersion", "0.26.4"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0c0a, 1200
+  END
+END

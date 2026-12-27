@@ -1,0 +1,88 @@
+{
+ "enviar 8 MB": {
+  "ms": 1.884,
+  "ritmo": 4.45,
+  "unidad": "GB/s"
+ },
+ "traer 3 MB": {
+  "ms": 0.948,
+  "ritmo": 3.11,
+  "unidad": "GB/s"
+ },
+ "MXFP4, 32 tokens": {
+  "ms": 0.706,
+  "ritmo": 751.63,
+  "unidad": "GFLOP/s"
+ },
+ "BF16, 32 tokens": {
+  "ms": 0.936,
+  "ritmo": 567.41,
+  "unidad": "GFLOP/s"
+ },
+ "Q4_0, 32 tokens": {
+  "ms": 0.952,
+  "ritmo": 557.58,
+  "unidad": "GFLOP/s"
+ },
+ "MXFP4, 128 tokens": {
+  "ms": 1.565,
+  "ritmo": 1356.74,
+  "unidad": "GFLOP/s"
+ },
+ "BF16, 128 tokens": {
+  "ms": 1.714,
+  "ritmo": 1239.02,
+  "unidad": "GFLOP/s"
+ },
+ "Q4_0, 128 tokens": {
+  "ms": 1.685,
+  "ritmo": 1259.86,
+  "unidad": "GFLOP/s"
+ },
+ "MXFP4, 256 tokens": {
+  "ms": 2.64,
+  "ritmo": 1608.73,
+  "unidad": "GFLOP/s"
+ },
+ "BF16, 256 tokens": {
+  "ms": 2.739,
+  "ritmo": 1550.72,
+  "unidad": "GFLOP/s"
+ },
+ "Q4_0, 256 tokens": {
+  "ms": 2.918,
+  "ritmo": 1455.43,
+  "unidad": "GFLOP/s"
+ },
+ "comparar con 1024": {
+  "ms": 0.764,
+  "ritmo": 175.67,
+  "unidad": "GFLOP/s"
+ },
+ "exponenciales de 1024": {
+  "ms": 0.257,
+  "ritmo": 4.08,
+  "unidad": "G/s"
+ },
+ "mezclar 1024": {
+  "ms": 0.755,
+  "ritmo": 177.81,
+  "unidad": "GFLOP/s"
+ },
+ "comparar con 4096": {
+  "ms": 1.378,
+  "ritmo": 389.56,
+  "unidad": "GFLOP/s"
+ },
+ "exponenciales de 4096": {
+  "ms": 0.835,
+  "ritmo": 5.02,
+  "unidad": "G/s"
+ },
+ "mezclar 4096": {
+  "ms": 1.191,
+  "ritmo": 450.85,
+  "unidad": "GFLOP/s"
+ },
+ "reloj": "742 MHz, 2100 MHz, 20.64 W, 52"
+}

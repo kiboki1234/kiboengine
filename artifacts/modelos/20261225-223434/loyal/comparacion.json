@@ -1,0 +1,129 @@
+{
+  "kibo-normal": {
+    "tokens": 110,
+    "tokens_per_s": 6.606,
+    "prompt_s": 3.34,
+    "total_s": 19.84,
+    "text": "La duración del día cambia porque la Tierra orbita alrededor del Sol y su eje está inclinado 23,5 grados respecto a su órbita. En los meses de junio y julio, el hemisferio norte se inclina hacia el Sol, lo que hace que los días sean más largos en ese hemisferio. En los meses de diciembre y enero, el hemisferio norte se inclina alejándose del Sol, lo que hace que los días sean más cortos en ese hemisferio.<|im_end|>",
+    "hit_rate": 0.0,
+    "gb_per_token": 0.0,
+    "gpu_mib": 2651,
+    "gpu_hits": 0,
+    "gpu_s": 0.0,
+    "gpu_error": null,
+    "guesses": 0,
+    "guesses_right": 0,
+    "look_chance": null,
+    "cache_final_mib": 0,
+    "stage_s": {
+      "cpu": 15.8,
+      "tarjeta": 3.93,
+      "head": 0.0
+    },
+    "decode_s": {
+      "cpu": 13.52,
+      "tarjeta": 2.94,
+      "head": 0.0,
+      "thread_read": 0.0,
+      "thread_compute": 85.33,
+      "gpu": 0.0
+    },
+    "thread_read_s": 11.43,
+    "thread_compute_s": 114.32,
+    "process_ram_peak_mib": 4330,
+    "system_ram_free_min_mib": 3257,
+    "disk_read_gb": 6.4
+  },
+  "llama-auto": {
+    "tokens": 89,
+    "tokens_per_s": 3.316,
+    "prompt_s": 3.72,
+    "total_s": 30.26,
+    "load_s": 16.8,
+    "text": "La duración del día cambia porque la Tierra gira alrededor del Sol y su eje está inclinado 23,5 grados. En los meses de verano, la parte del hemisferio norte se inclina hacia el Sol, lo que hace que los días sean más largos. En los meses de invierno, la parte del hemisferio norte se inclina lejos del Sol, lo que hace que los días sean más cortos.",
+    "process_ram_peak_mib": 6252,
+    "system_ram_free_min_mib": 2066,
+    "disk_read_gb": 6.4
+  },
+  "kibo-ultra": {
+    "tokens": 89,
+    "tokens_per_s": 6.914,
+    "prompt_s": 3.18,
+    "total_s": 15.91,
+    "text": "La duración del día cambia porque la Tierra gira alrededor del Sol y su eje está inclinado 23,5 grados. En los meses de verano, la parte del hemisferio norte se inclina hacia el Sol, lo que hace que los días sean más largos. En los meses de invierno, la parte del hemisferio norte se inclina lejos del Sol, lo que hace que los días sean más cortos.<|im_end|>",
+    "hit_rate": 0.0,
+    "gb_per_token": 0.0,
+    "gpu_mib": 2974,
+    "gpu_hits": 0,
+    "gpu_s": 0.0,
+    "gpu_error": null,
+    "guesses": 0,
+    "guesses_right": 0,
+    "look_chance": null,
+    "cache_final_mib": 0,
+    "stage_s": {
+      "cpu": 11.95,
+      "tarjeta": 3.89,
+      "head": 0.0
+    },
+    "decode_s": {
+      "cpu": 10.0,
+      "tarjeta": 2.7,
+      "head": 0.0,
+      "thread_read": 0.0,
+      "thread_compute": 62.75,
+      "gpu": 0.0
+    },
+    "thread_read_s": 10.81,
+    "thread_compute_s": 85.99,
+    "process_ram_peak_mib": 3995,
+    "system_ram_free_min_mib": 4547,
+    "disk_read_gb": 6.3
+  },
+  "llama-cpu": {
+    "tokens": 101,
+    "tokens_per_s": 3.434,
+    "prompt_s": 10.03,
+    "total_s": 39.16,
+    "load_s": 7.6,
+    "text": "La duración del día cambia porque la Tierra gira alrededor del Sol y su eje está inclinado 23,5 grados. En los meses de verano, los hemisferios están más inclinados hacia el Sol, lo que hace que el Sol se mantenga arriba más tiempo, creando días más largos. En los meses de invierno, los hemisferios están más inclinados lejos del Sol, lo que hace que el Sol se mantenga arriba menos tiempo, creando días más cortos.",
+    "process_ram_peak_mib": 6052,
+    "system_ram_free_min_mib": 2481,
+    "disk_read_gb": 6.4
+  },
+  "kibo-sin-gpu": {
+    "tokens": 108,
+    "tokens_per_s": 4.95,
+    "prompt_s": 3.9,
+    "total_s": 25.52,
+    "text": "La duración del día cambia porque la Tierra orbita alrededor del Sol y su eje está inclinado 23,5 grados respecto a su órbita. En los meses de junio y julio, el hemisferio norte se inclina hacia el Sol, lo que hace que los días sean más largos en ese hemisferio. En los meses de diciembre y enero, el hemisferio norte se inclina lejos del Sol, lo que hace que los días sean más cortos en ese hemisferio.<|im_end|>",
+    "hit_rate": 0.0,
+    "gb_per_token": 0.0,
+    "gpu_mib": 0,
+    "gpu_hits": 0,
+    "gpu_s": 0.0,
+    "gpu_error": null,
+    "guesses": 0,
+    "guesses_right": 0,
+    "look_chance": null,
+    "cache_final_mib": 0,
+    "stage_s": {
+      "cpu": 23.79,
+      "tarjeta": 0.0,
+      "head": 1.64
+    },
+    "decode_s": {
+      "cpu": 19.95,
+      "tarjeta": 0.0,
+      "head": 1.62,
+      "thread_read": 0.0,
+      "thread_compute": 149.27,
+      "gpu": 0.0
+    },
+    "thread_read_s": 11.05,
+    "thread_compute_s": 196.16,
+    "process_ram_peak_mib": 6388,
+    "system_ram_free_min_mib": 2365,
+    "disk_read_gb": 6.2
+  }
+}

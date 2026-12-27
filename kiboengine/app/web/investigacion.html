@@ -1,0 +1,468 @@
+<header>
+  <h1>Modelos de lenguaje más grandes que la memoria: qué limita su velocidad y cuánta RAM necesitan de verdad</h1>
+  <p class="authors">Andres Espin, Claude Opus 5.6 y GPT Astra 3.6</p>
+  <p class="by">KiboTech, 27 de diciembre de 2026. Informe técnico de KiboEngine 0.26, sin revisión por pares. Claude Opus 5.6 y GPT Astra 3.6 son modelos de inteligencia artificial.</p>
+  <div class="row"><button id="paper-print" class="main">Guardar como PDF</button></div>
+</header>
+
+<nav id="paper-index" aria-label="Índice del informe"></nav>
+
+<article>
+<section id="p-resumen">
+<h2>Resumen</h2>
+<p><strong>Problema.</strong> Los mejores modelos de lenguaje de pesos abiertos no caben en la memoria de un PC corriente. gpt-oss-120b ocupa 65,2 GB, y un portátil común tiene 16 GB de RAM.</p>
+<p><strong>Propuesta.</strong> KiboEngine deja los pesos en el SSD y lee para cada token solo los que ese token usa. Sirve para modelos de expertos, que consultan una parte pequeña de sus pesos cada vez. Si el modelo cabe en memoria, reparte el cálculo entre el procesador y la tarjeta gráfica. En los dos casos usa los pesos publicados, sin comprimirlos más.</p>
+<p><strong>Resultados.</strong> En un portátil de 16 GB, gpt-oss-120b escribió hasta 2,49 tokens por segundo con 5,9 GiB de RAM y dos discos, y hasta 1,96 con uno solo. Ahí la velocidad la fijan los bytes que se leen por token. En los modelos que caben en memoria la fija el cálculo: Gemma 4 26B llegó a 11,3 tokens por segundo, frente a 7,2 de llama.cpp en la misma sesión, y Loyal 6GB, un modelo de 27.000 millones de parámetros, a 6,9 frente a 3,4. Una versión mínima, KiboMicro, ejecutó gpt-oss-120b con 184 KB de memoria de trabajo, a cambio de decenas de segundos por token.</p>
+<p><strong>Textos y conversaciones largas.</strong> Leer un texto de unos 4.000 tokens pasó de 139 a 54 segundos con gpt-oss-120b y de 232 a 50 con Gemma. Si el texto ya se había leído, baja a 22 y 10. Una conversación de unos 1.000 tokens se resumió en 137 o 210, según el modelo, y conservó 8 y 9 de los 9 datos preguntados. Escribir va igual de rápido que antes de estos cambios.</p>
+<p><strong>Alcance.</strong> Las técnicas principales ya eran conocidas. La aportación es de ingeniería y medición: reunirlas, medir qué limita la velocidad en cada caso y buscar el mínimo de memoria. Todo se midió en un solo equipo y casi siempre con una ejecución por cifra.</p>
+</section>
+
+<section id="p-intro">
+<h2>1. Introducción</h2>
+<p>Para ejecutar un modelo que no cabe en memoria se suele elegir otro más pequeño o recortar la precisión de sus pesos. Las dos salidas cambian la calidad. Este trabajo estudia una tercera: aceptar que el modelo no cabe y reducir lo que hay que mover en cada paso.</p>
+<p>Un <strong>token</strong> es la unidad que escribe el modelo: una palabra corta o parte de una larga. El trabajo responde a cuatro preguntas:</p>
+<ol class="asks">
+  <li id="ask-1"><strong>Velocidad.</strong> Si el modelo no cabe en memoria, ¿qué limita su velocidad y cómo se acelera?</li>
+  <li id="ask-2"><strong>Exactitud.</strong> ¿Se puede acelerar sin cambiar la respuesta?</li>
+  <li id="ask-3"><strong>Memoria mínima.</strong> ¿Cuánta RAM hace falta como mínimo?</li>
+  <li id="ask-4"><strong>Textos y conversaciones largas.</strong> ¿Se pueden leer más deprisa sin cambiar la respuesta, y seguir una conversación que ya no cabe?</li>
+</ol>
+<p>Las contribuciones son siete:</p>
+<ul>
+  <li>Un motor que lee expertos del SSD y calcula en CPU y GPU a la vez. Con los modelos de expertos da la misma respuesta con cualquier reparto del trabajo.</li>
+  <li>Una medición de qué limita la velocidad, con los cambios que funcionaron y los que no. El límite es el disco si el modelo no cabe en memoria y el cálculo si cabe.</li>
+  <li>Una rutina para pesos de tres valores que consulta tablas en vez de multiplicar, y un reparto que deja en la GPU las capas que caben.</li>
+  <li>Un segundo disco que se aprovecha solo: el motor lo mide, copia en él lo que más se lee y lo abandona si falla.</li>
+  <li>KiboMicro, que hace la inferencia completa con menos de 200 KB de memoria de trabajo.</li>
+  <li>Una lectura de textos largos por bloques en la GPU, con los mismos bits que la CPU, que además se guarda en el SSD para no repetirla.</li>
+  <li>Una memoria para conversaciones largas que resume lo antiguo en un grafo de datos y conserva el texto original para buscar en él.</li>
+</ul>
+<p>La sección 2 explica de qué depende el coste y qué habían hecho otros. Las secciones 3 y 4 describen el motor y las pruebas. La sección 5 responde a las cuatro preguntas en orden, y la 6 discute qué significan y qué falta por comprobar. Vídeo, 3D, imágenes y los intentos descartados están en los apéndices.</p>
+</section>
+
+<section id="p-previos">
+<h2>2. Fundamentos y trabajos relacionados</h2>
+<h3>2.1 De qué depende el coste</h3>
+<p>Un modelo de mezcla de expertos <a href="#r1">[1]</a> tiene en cada capa muchos bloques de pesos, los <strong>expertos</strong>, y un selector que elige unos pocos para cada token. gpt-oss-120b <a href="#r2">[2]</a> tiene 36 capas con 128 expertos cada una y usa 4 por capa. Los expertos suman el 93 % de sus pesos, pero un token solo necesita 144 de los 4.608.</p>
+<p>Si <i>L</i> es el número de capas, <i>k</i> los expertos por token y capa, <i>s</i> el tamaño de un experto, <i>a</i> la fracción que ya está en memoria y <i>B</i> la velocidad del disco, el tiempo por token no puede bajar de</p>
+<p class="eq"><i>t</i> ≥ (1 − <i>a</i>) · <i>L</i> · <i>k</i> · <i>s</i> / <i>B</i></p>
+<p>En gpt-oss-120b, <i>L</i>·<i>k</i>·<i>s</i> = 36 · 4 · 13,24 MB = 1,91 GB. Con un disco de 1,87 GB/s y nada en memoria, el límite es de 1,02 segundos por token. La fórmula tiene una consecuencia importante: el coste depende de cuántos bytes consulta cada token, no de lo que ocupa el modelo. Mixtral 8x7B <a href="#r3">[3]</a> tiene menos de la mitad de parámetros y aun así lee 12 veces más por token (<a data-fig="f-cost"></a>).</p>
+<figure id="f-cost"></figure>
+
+<h3>2.2 Qué habían hecho otros</h3>
+<p><strong>Pesos fuera de la memoria rápida.</strong> «LLM in a flash» lee del almacenamiento solo las neuronas que se activarán <a href="#r4">[4]</a>. FlexGen reparte un modelo entre GPU, CPU y disco <a href="#r5">[5]</a>. Fiddler decide qué expertos calcula la CPU y cuáles la GPU <a href="#r6">[6]</a>.</p>
+<p><strong>Adelantar expertos.</strong> Eliseev y Mazur aplican el selector de la capa siguiente al estado actual para cargar expertos antes de necesitarlos <a href="#r7">[7]</a>. Fate <a href="#r8">[8]</a>, HOBBIT <a href="#r9">[9]</a>, ProMoE <a href="#r10">[10]</a>, DAOP <a href="#r11">[11]</a>, DALI <a href="#r12">[12]</a> y MoE-CORE <a href="#r13">[13]</a> desarrollan ideas parecidas. KiboEngine usa la misma.</p>
+<p><strong>Expertos desde el SSD.</strong> Tres programas comparten el planteamiento de este. Colibri <a href="#r14">[14]</a> es el más parecido: conserva en memoria los expertos frecuentes, adelanta la capa siguiente y lee de dos discos. No se ha comparado su velocidad con la de KiboEngine. SSD-LLaMA <a href="#r15">[15]</a> reparte los expertos entre SSD, RAM y GPU, y Edge0 <a href="#r16">[16]</a> entrena un predictor que decide él mismo los expertos, con lo que cambia el cálculo del modelo y luego corrige la pérdida. Declaran más de 1 token por segundo con modelos de un billón de parámetros y 20 con uno de 35.000 millones, respectivamente. Zorlo <a href="#r17">[17]</a> declara de 1,5 a 1,7 tokens por segundo con gpt-oss-120b en un portátil de 8 GB sin GPU. ExpertStream <a href="#r18">[18]</a> declara de 6,5 a 8,6 en un MacBook M5 de 24 GB, con el modelo reducido a 3 bits. Son equipos y formatos distintos, así que las cifras no forman una clasificación.</p>
+<p><strong>Pesos de tres valores.</strong> BitNet b1.58 <a href="#r19">[19]</a> mostró modelos cuyos pesos solo valen −1, 0 o 1. Bitnet.cpp <a href="#r20">[20]</a> los multiplica consultando tablas; la rutina de la sección 3.6 parte de esa idea. Girar los datos antes de redondearlos, para repartir los valores extremos, es la idea de QuaRot <a href="#r21">[21]</a>, y Loyal 6GB <a href="#r22">[22]</a> viene ya girado.</p>
+<p><strong>Memoria mínima.</strong> nurostream <a href="#r23">[23]</a> ya leía los pesos por bloques de filas y midió 0,39 MB para una matriz de un experto, sin contar los estados ni la conversación. En microcontroladores, Miao y Lin <a href="#r24">[24]</a> intercambiaron pesos con una tarjeta SD, y Mclean <a href="#r25">[25]</a> ejecutó en un ESP32-S3 un modelo de 100 millones de parámetros, a 3 y 4 bits.</p>
+<p><strong>Elegir el token sin puntuar todo el vocabulario.</strong> FEXIPRO <a href="#r26">[26]</a> descarta candidatos con cotas calculadas sobre una copia en enteros, para sistemas de recomendación. CSV-Decode <a href="#r27">[27]</a> usa cotas con garantía exacta en modelos de lenguaje.</p>
+<p><strong>No volver a leer.</strong> Guardar lo calculado al leer es una técnica conocida. CachedAttention <a href="#r45">[45]</a> la aplica en servidores, entre los turnos de una conversación. Shkolnikov <a href="#r46">[46]</a> la lleva al SSD de equipos pequeños, reduciendo lo guardado a 4 bits. KiboEngine guarda las cifras sin reducir, que ocupan más, para que la respuesta no cambie.</p>
+<p><strong>Conversaciones que no caben.</strong> MemGPT <a href="#r47">[47]</a> mueve información dentro y fuera de la memoria del modelo, como hace un sistema operativo. Zep <a href="#r48">[48]</a> guarda las conversaciones en un grafo que tiene en cuenta el tiempo. La memoria de KiboEngine se parece a las dos, en una versión más simple que cabe en un archivo local. No se ha comparado con ellos.</p>
+</section>
+
+<section id="p-arquitectura">
+<h2>3. Diseño del motor</h2>
+<h3>3.1 Visión general</h3>
+<p>El motor separa lo común de lo propio de cada modelo. El núcleo lee, guarda y adelanta pesos; una ficha por familia describe los nombres de los pesos, las normalizaciones y su formato. Al cargar, mide el equipo y reparte el modelo. Después recorre las capas por uno de tres caminos, según cómo consulta sus pesos el modelo (<a data-fig="f-arch"></a>). Las secciones 3.9 a 3.11 explican lo que se añade con textos y conversaciones largas.</p>
+<figure id="f-arch"></figure>
+
+<h3>3.2 Cómo se genera un token con expertos</h3>
+<p>En cada capa, el selector elige los expertos. Los que ya están en memoria se calculan enseguida y los que faltan se leen a la vez. Mientras tanto, el motor aplica el selector de la capa siguiente al estado actual y pide por adelantado lo que probablemente hará falta (<a data-fig="f-token"></a>). Un pronóstico erróneo cuesta una lectura de más, pero no cambia el resultado: qué se calcula lo decide siempre el selector verdadero.</p>
+<figure id="f-token"></figure>
+<pre><code>para cada capa l:
+    estado   ← atención(estado)
+    futuros  ← los 8 mejores según selector[l+1](estado)
+    para cada experto e en futuros:
+        si confianza(ventaja de e) &gt; 0,5 y e no está en memoria:
+            leer e del SSD con prioridad baja
+    elegidos ← los 4 mejores según selector[l](estado)
+    leer del SSD con prioridad alta los elegidos que falten
+    calcular cada elegido en cuanto esté disponible (GPU o CPU)
+    estado   ← estado + suma de los elegidos, en orden fijo
+    actualizar la confianza con lo que acertó el pronóstico anterior</code></pre>
+<p>La <strong>confianza</strong> se aprende durante la respuesta: se agrupan los candidatos según su ventaja sobre el corte y se cuenta cuántas veces acertó cada grupo.</p>
+
+<h3>3.3 Qué se queda en memoria</h3>
+<p>Los pesos que usan todos los tokens (atención, selectores y vocabulario) se quedan en RAM. Los expertos comparten dos cachés, una en RAM y otra en la GPU. Cuando falta sitio sale el experto menos frecuente. Sacar el más antiguo no serviría: si la caché es menor que los expertos de un token, no acertaría nunca. La caché se reduce si otro programa necesita la RAM.</p>
+<p>La atención puede calcularse en la CPU o en la GPU. Al cargar, el motor cronometra las dos en ese equipo y solo la lleva a la GPU si tarda menos del 80 %.</p>
+
+<h3>3.4 Cómo se elige el token final</h3>
+<p>El último paso puntúa las 201.088 entradas del vocabulario con una matriz de 1,16 GB. Si se elige siempre el token más probable, solo importa el ganador. El motor guarda un resumen de la matriz con un byte por peso, la mitad de tamaño, y calcula entre qué valores está la puntuación verdadera de cada entrada. Descarta las que no pueden ganar y puntúa las demás con sus pesos originales.</p>
+
+<h3>3.5 Cómo se mantiene la misma respuesta</h3>
+<p>El orden de las sumas cambia los últimos decimales de un cálculo. El núcleo fija ese orden, y el código de la GPU repite las mismas sumas parciales que la CPU. Al arrancar se comprueba con un experto de prueba. Si los bits no coinciden, o si la tarjeta falla a mitad, sigue solo la CPU. Esto vale para gpt-oss, Qwen3-MoE y OLMoE. Con Gemma, el texto fue el mismo en los modos comparados. Con Loyal 6GB no se cumple (sección 5.2).</p>
+
+<h3>3.6 Modelos que caben en memoria</h3>
+<p><strong>Gemma 4 26B</strong> <a href="#r28">[28]</a> tiene expertos pequeños, y enviarlos de uno en uno a la GPU frena. Por eso la GPU lleva la parte que se usa siempre (atención, red densa y puntuaciones) mientras la CPU calcula los expertos.</p>
+<p><strong>Loyal 6GB</strong> no tiene expertos: usa sus 6,16 GB en cada token. Las últimas capas viven en la GPU y las demás en la RAM, sin guardar nada dos veces ni leer el disco al escribir. En la CPU, tres pesos seguidos solo admiten 27 combinaciones. El motor calcula sus resultados una vez, los guarda en una tabla y consulta la tabla en lugar de multiplicar. Las sumas son de números enteros, y por tanto exactas. Antes hay que redondear la entrada a 8 bits, igual que hace llama.cpp. Parte de su atención es de tipo Gated DeltaNet <a href="#r29">[29]</a>, que resume lo anterior en un estado de tamaño fijo.</p>
+
+<h3>3.7 Un segundo disco, sin intervención</h3>
+<p>Si el equipo tiene otro SSD interno, la aplicación mide los dos y, si compensa, copia en él los expertos que más se han leído. Cada lectura la toma el disco que queda libre. Los pesos copiados son los originales, así que la respuesta no cambia. Si el segundo disco falla, tarda más de 1,5 segundos en una lectura o va diez veces más lento que el primero, se deja de usar.</p>
+
+<h3>3.8 KiboMicro: el mismo cálculo con la memoria mínima</h3>
+<p>Una matriz se puede multiplicar leyendo unas pocas filas, usándolas y olvidándolas. KiboMicro hace eso con todas y guarda también en el disco la memoria de la conversación. En la RAM solo quedan los estados de un token y un búfer de lectura. Esa cantidad no depende del número de capas ni de expertos, así que gpt-oss-20b y gpt-oss-120b necesitan lo mismo. Son unas 380 líneas de C sin dependencias.</p>
+
+<h3>3.9 Leer un texto largo por bloques</h3>
+<p>Al escribir, el motor trabaja con un token cada vez. Al leer los tiene todos delante, y eso cambia el problema: un experto se lee del disco una vez y sirve para todos los tokens que lo eligieron. El límite pasa del disco al cálculo, y para eso conviene la GPU (<a data-fig="f-long"></a>).</p>
+<ul>
+  <li><strong>Expertos y proyecciones.</strong> La GPU los multiplica por tandas de hasta 256 tokens. Al cargar el modelo, el motor mide a partir de cuántos tokens compensa el viaje a la tarjeta; por debajo de esa cifra calcula la CPU.</li>
+  <li><strong>Atención.</strong> Comparar cada token con todos los anteriores también va en la GPU, con 64 MiB de memoria de vídeo que se reutilizan. Lo demás se queda en la RAM.</li>
+  <li><strong>Disco.</strong> Mientras se calcula la atención de una capa, ya se leen sus expertos más probables.</li>
+</ul>
+<p>El código de la GPU repite el orden de las sumas de la CPU. Al arrancar se comprueba bit a bit, y si algo no coincide lee la CPU.</p>
+
+<h3>3.10 No leer dos veces lo mismo</h3>
+<p>Leer produce unas cifras por token y capa, las claves y los valores de la atención. El motor las guarda en el SSD por tramos de 256 tokens, sin reducir su precisión. El nombre de cada tramo resume el modelo y todo el texto anterior, así que dos mensajes que empiezan igual comparten tramos. Se usan 8 GB como máximo y se respetan 20 GB libres en el disco. Al borrar una conversación, se borran también.</p>
+
+<h3>3.11 Compactar una conversación larga</h3>
+<p>Cada conversación dispone de hasta 32.768 tokens, o menos si falta RAM. Al llegar al 75 %, el motor compacta lo antiguo y deja enteros los últimos mensajes, hasta unos 4.000 tokens.</p>
+<figure id="f-long"></figure>
+<ul>
+  <li><strong>Notas en un grafo.</strong> El propio modelo escribe una línea por cada objetivo, decisión, dato o asunto pendiente. Cada dato dice de qué trata, qué relación describe y su valor. Un valor nuevo sustituye al anterior, así que un servidor que cambió de dirección no aparece dos veces.</li>
+  <li><strong>Texto original.</strong> No se pierde: queda entero en este equipo, con un índice de palabras y enlaces a las notas. En cada pregunta se buscan los trozos relacionados y se le dan al modelo.</li>
+  <li><strong>Red de seguridad.</strong> Desde la versión 0.26.1, si el modelo olvida apuntar una fecha, una hora, una ruta, una dirección o un importe, el programa añade la frase del usuario.</li>
+</ul>
+<p>Aquí <strong>compactar</strong> significa reducir lo que el modelo tiene que releer. No tiene que ver con comprimir pesos: el motor usa siempre los publicados.</p>
+
+<h3>3.12 Ajustes para cada equipo</h3>
+<p>Nueve parámetros, entre ellos la RAM para expertos, los hilos, las lecturas simultáneas y el tamaño de cada conversación, se eligen midiendo el equipo. El usuario puede cambiarlos, y la aplicación explica qué gana y qué pierde en su PC. Las estimaciones que muestra son orientativas.</p>
+</section>
+
+<section id="p-metodo">
+<h2>4. Método</h2>
+<h3>4.1 Equipo y modelos</h3>
+<div class="wide"><table>
+<caption>Equipo de las pruebas.</caption>
+<tbody>
+<tr><th>Procesador</th><td>AMD Ryzen 7 5800U, 8 núcleos y 16 hilos, AVX2</td></tr>
+<tr><th>RAM</th><td>16 GB (15,4 GiB utilizables)</td></tr>
+<tr><th>Gráfica</th><td>NVIDIA GeForce RTX 3050 Ti Laptop, 4 GB</td></tr>
+<tr><th>Disco</th><td>Lexar NM620 de 1 TB, NVMe. 1,87 GB/s con trozos de 2 MiB y cuatro hilos</td></tr>
+<tr><th>Segundo disco</th><td>El SSD interno del sistema, con una copia de entre 8,7 y 10 GB. Solo donde se indica</td></tr>
+<tr><th>Sistema</th><td>Windows, controlador NVIDIA 617.42, Python 3.10</td></tr>
+</tbody></table></div>
+<div class="wide"><table>
+<caption>Modelos. Todos usan los pesos tal como los publicaron sus autores. Loyal 6GB ya es una versión comprimida de Qwen3.8-27B.</caption>
+<thead><tr><th>Modelo</th><th>Tipo</th><th>En disco</th><th>Precisión</th><th>Dónde se usa</th></tr></thead>
+<tbody>
+<tr><td>gpt-oss-120b <a href="#r2">[2]</a></td><td>Texto, expertos</td><td>65,2 GB</td><td>MXFP4 <a href="#r30">[30]</a> en los expertos</td><td>Sección 5</td></tr>
+<tr><td>gpt-oss-20b <a href="#r2">[2]</a></td><td>Texto, expertos</td><td>13,8 GB</td><td>La misma</td><td>Sección 5</td></tr>
+<tr><td>OLMoE 1B-7B <a href="#r31">[31]</a></td><td>Texto, expertos</td><td>13,8 GB</td><td>BF16</td><td>Sección 5 y apéndice B</td></tr>
+<tr><td>Gemma 4 26B <a href="#r28">[28]</a></td><td>Texto, expertos</td><td>14,5 GB</td><td>Q4_0, entrenado para 4 bits</td><td>Sección 5</td></tr>
+<tr><td>Loyal 6GB <a href="#r22">[22]</a></td><td>Texto, denso</td><td>6,16 GB</td><td>Tres valores, con salida de 3 bits y vocabulario de 2</td><td>Sección 5</td></tr>
+<tr><td>Qwen3-4B <a href="#r32">[32]</a></td><td>Texto, denso</td><td>8,0 GB</td><td>BF16</td><td>Apéndice B</td></tr>
+<tr><td>Mixtral 8x7B <a href="#r3">[3]</a></td><td>Texto, expertos</td><td>93,4 GB</td><td>BF16</td><td>Apéndice A</td></tr>
+<tr><td>Wan 2.2 T2V-A14B <a href="#r33">[33]</a></td><td>Vídeo</td><td>57,2 GB las dos redes</td><td>BF16</td><td>Apéndice C</td></tr>
+<tr><td>TripoSG <a href="#r34">[34]</a></td><td>3D desde imagen</td><td>7,9 GB</td><td>FP16</td><td>Apéndice C</td></tr>
+</tbody></table></div>
+
+<h3>4.2 Qué se midió</h3>
+<ul>
+  <li><strong>Tokens por segundo:</strong> los generados después del primero, divididos entre el tiempo que tardan.</li>
+  <li><strong>Lectura de la pregunta o del texto:</strong> tiempo hasta el primer token, con el modelo ya cargado.</li>
+  <li><strong>RAM del proceso:</strong> el máximo observado.</li>
+  <li><strong>Lectura de disco:</strong> bytes leídos por el proceso.</li>
+  <li><strong>Memoria de una conversación:</strong> datos que el modelo responde bien después de compactarla.</li>
+</ul>
+<h3>4.3 Cómo se compararon las versiones</h3>
+<p>Siempre se elige el token más probable, así que dos versiones correctas de un modelo de expertos deben escribir el mismo texto. Un cambio de ese camino solo se aceptó si la respuesta seguía siendo idéntica. La prueba principal de gpt-oss-120b usa preguntas en español de 91 tokens y genera 128. Gemma y Loyal terminan antes, con entre 79 y 110 tokens. Las versiones 0.14 y 0.15 se midieron con otra pregunta y 64 tokens, tres veces seguidas; se da la mediana.</p>
+<p>La lectura se midió el 26 de diciembre con un texto en español de unos 4.000 tokens y cada modelo en un proceso nuevo. La memoria se probó con una conversación inventada de 16 mensajes sobre un reparto en camiones, donde un dato cambia a mitad, y cuatro preguntas que piden nueve datos.</p>
+<div class="wide"><table>
+<caption>Versión del motor con la que se obtuvo cada resultado.</caption>
+<thead><tr><th>Resultado</th><th>Versión</th><th>Fecha</th></tr></thead>
+<tbody>
+<tr><td>Comparación de gpt-oss-120b con llama.cpp</td><td>Anteriores a la 0.14</td><td>22 de diciembre</td></tr>
+<tr><td>Energía</td><td>Anteriores a la 0.20</td><td>24 de diciembre</td></tr>
+<tr><td>Velocidad de cada modelo, dos discos, Gemma y Loyal frente a llama.cpp</td><td>0.18 a 0.20</td><td>25 de diciembre</td></tr>
+<tr><td>Lectura de textos largos</td><td>0.22 a 0.25</td><td>26 de diciembre</td></tr>
+<tr><td>Memoria de conversaciones</td><td>0.26.0</td><td>27 de diciembre</td></tr>
+<tr><td>Escritura antes y después</td><td>0.22 y 0.26.2</td><td>27 de diciembre</td></tr>
+</tbody></table></div>
+<p>La velocidad depende de la RAM libre y cambia entre días. Con batería también baja mucho: en otra sesión de la misma noche, sin cargador, Loyal 6GB escribió a 3,3 tokens por segundo, la mitad que con él. Por eso solo deben compararse cifras de una misma sesión.</p>
+</section>
+
+<section id="p-resultados">
+<h2>5. Resultados</h2>
+<h3>5.1 Pregunta 1: qué limita la velocidad</h3>
+<p class="answer"><strong>Respuesta corta.</strong> Si el modelo no cabe en memoria, lo que se lee del disco. Si cabe, el cálculo. Cada caso necesita mejoras distintas.</p>
+<h4>Velocidad al escribir de cada modelo</h4>
+<figure id="f-now"></figure>
+<p>gpt-oss-120b, el único que tiene que leer mucho del disco en cada token, es también el más lento. Los demás caben casi enteros entre la RAM y la GPU. Al principio del proyecto, gpt-oss-120b iba a 0,68 tokens por segundo y OLMoE, el 24 de diciembre, a 3,75.</p>
+
+<h4>gpt-oss-120b: el mayor salto vino de la lectura</h4>
+<p>Los dos primeros cambios (<a data-fig="f-story"></a>), centrados en el cálculo, dieron un 15 y un 19 %. El disco podía entregar 1,87 GB/s, pero al escribir solo daba entre 0,5 y 0,65. El salto llegó al copiar a la RAM los pesos compartidos, en vez de usarlos asignados desde los mismos archivos que se leían: de 0,93 a 1,63 tokens por segundo, con la misma respuesta. La causa exacta no está demostrada, porque una prueba aislada leyó igual de rápido de las dos formas.</p>
+<figure id="f-story"></figure>
+
+<h4>Adelantar lecturas: basta con mirar una capa</h4>
+<p>Se compararon varias formas de predecir qué expertos harán falta, sobre las rutas reales de cinco respuestas (<a data-fig="f-forecasts"></a>). Preguntar al selector de la capa siguiente cubre el 76 % de las lecturas pendientes. Mirar más lejos acierta menos.</p>
+<figure id="f-forecasts"></figure>
+<div class="wide"><table id="t-look"><caption>Efecto de adelantar lecturas en gpt-oss-120b, por capas de distancia.</caption></table></div>
+<p>Adelantar una capa gana un 20 % de velocidad a cambio de leer un 13 % más. Con ella se llegó a 1,66 tokens por segundo con 6,1 GiB de RAM. Dejar más RAM a la caché subió la cifra a 1,96 con la misma pregunta y un solo disco, a cambio de 8,3 GiB.</p>
+
+<h4>Dos discos a la vez</h4>
+<figure id="f-disks"></figure>
+<p>El segundo disco aportó un 28 % más de velocidad en una sesión y un 20 % en otra, con el mismo texto. De él salió el 31 y el 26 % de lo leído. En la mejor sesión, ya con la atención en la GPU, se llegó a 2,49 tokens por segundo.</p>
+
+<h4>La GPU se dormía entre encargos</h4>
+<p>Llevar la atención a la GPU no aceleraba nada al principio: 2,25 tokens por segundo frente a 2,26. La causa era el ahorro de energía. Entre encargos cortos, y con el procesador ocupado, la tarjeta bajaba a 210 MHz, y el cálculo de prueba pasaba de 0,5 a 4,1 milisegundos. El motor ahora le da trabajo de relleno mientras escribe: el mismo cálculo tarda 0,43 milisegundos, con 17 W más de consumo. En uso real la velocidad subió de 2,23 a 2,43 tokens por segundo, una ejecución de cada. Con batería no se hace.</p>
+
+<h4>Mejorar solo el cálculo ayuda poco si el modelo no cabe</h4>
+<p>Una rutina de expertos entre un 14 y un 20 % más rápida apenas se notó en uso real: un 1,6 % más con gpt-oss-20b. En gpt-oss-120b, durante la fase de expertos trabajan de media 1,5 de los 8 hilos; los demás esperan lecturas.</p>
+<p>La versión 0.15 reunió varias mejoras: el resumen de la matriz final (sección 3.4), mejor reparto entre hilos, todos los núcleos cuando no hay tarjeta NVIDIA y 1 GB más de RAM para la caché.</p>
+<div class="wide"><table>
+<caption>Tokens por segundo antes y después de esas mejoras. La respuesta es idéntica en las dos versiones.</caption>
+<thead><tr><th>Modelo y condiciones</th><th>Dónde calcula</th><th>0.14.1</th><th>0.15.0</th></tr></thead>
+<tbody>
+<tr><td>gpt-oss-120b</td><td>CPU y GPU</td><td>1,42</td><td>1,52</td></tr>
+<tr><td>gpt-oss-20b</td><td>Solo CPU</td><td>2,74</td><td>3,05</td></tr>
+<tr><td>gpt-oss-120b, con batería y casi sin RAM libre</td><td>Solo CPU</td><td>0,90</td><td>0,95, no concluyente</td></tr>
+</tbody></table></div>
+<p>En la última fila, las tres respuestas de la versión nueva fueron de 0,85 a 1,15. La cifra de gpt-oss-20b es anterior al último ajuste de la RAM.</p>
+
+<h4>La RAM libre pesa más que esas mejoras</h4>
+<p>Cada experto que ya está en memoria es una lectura menos. Sin GPU, gpt-oss-120b escribió a 1,29 tokens por segundo con sitio para 189 expertos y a 0,95 con sitio para 30. La segunda medida fue con batería, así que parte de la diferencia puede deberse a eso.</p>
+
+<h4>Modelos que caben: manda el cálculo</h4>
+<p>Con Gemma y Loyal casi no se lee del disco al escribir. Aquí sí cuentan las rutinas de cálculo y el reparto. Se compararon con llama.cpp <a href="#r35">[35]</a>, la referencia para ejecutar modelos en equipos domésticos.</p>
+<figure id="f-rivals"></figure>
+<ul>
+  <li><strong>Gemma 4 26B:</strong> un 36 % más rápido en Normal y un 57 % en Ultra, y el primer token llegó en 3,8 segundos en vez de 18,5. En otras sesiones del mismo día llama.cpp llegó a 8,6 tokens por segundo. KiboEngine empezó el día en 3,4 y perdía; la última medida en Normal es de 10,5.</li>
+  <li><strong>Loyal 6GB:</strong> el doble de rápido que la mejor configuración de llama.cpp. Solo con el procesador, un 44 % más rápido. Consultar tablas multiplicó por 2,8 la velocidad de la rutina principal por hilo, de 4,2 a 11,9 GB/s, medida en otra máquina.</li>
+</ul>
+<p>El programa oficial de llama.cpp no abría Loyal cuando se midió. Se compiló su versión de desarrollo con un cambio de 13 líneas propuesto por la comunidad, y su reparto automático con la GPU no fue más rápido que la CPU sola. Puede haber ajustes mejores.</p>
+
+<h4>Escribir no cambió con las últimas versiones</h4>
+<p>Las versiones 0.23 a 0.26 cambiaron la lectura, no la escritura. Para comprobarlo se midieron la 0.22 y la actual en la misma sesión, con el mismo texto (<a data-fig="f-writing"></a>). Las respuestas fueron idénticas token a token.</p>
+<figure id="f-writing"></figure>
+<p>Con preguntas cortas, Gemma y gpt-oss-20b escriben igual. En la primera sesión, gpt-oss-120b pareció perder velocidad: 1,29 tokens por segundo frente a 2,20 y 1,71. Se repitió alternando las dos versiones y la diferencia desapareció: 1,88 y 2,00 la actual, 1,89 y 1,65 la anterior. No se sabe qué frenó aquella ejecución. Tras un texto de 3.000 tokens, la versión actual quedó un 10 % por debajo en Gemma y un 6 % en gpt-oss-20b, con una sola ejecución de cada una: puede ser azar o una pérdida pequeña.</p>
+<p>Ese día todos los modelos fueron más lentos que el 25 de diciembre. En gpt-oss-120b, lo que cambió fue la RAM libre. Había entre 3,1 y 3,8 GiB para la caché en vez de 6,0, y cada token leyó entre 0,94 y 1,02 GB en vez de 0,75.</p>
+
+<h4>gpt-oss-120b frente a llama.cpp</h4>
+<p>Se usó el mismo modelo en su formato MXFP4, en el mismo equipo y con la misma pregunta. Es una comparación del 22 de diciembre y no se ha repetido con la versión actual.</p>
+<figure id="f-versus"></figure>
+<p>En esa sesión, KiboEngine escribió un 19 % más rápido, leyó la pregunta 2,4 veces antes y usó 2,5 GiB menos de RAM. Hay cuatro reservas:</p>
+<ul>
+  <li>Es una ejecución de cada programa, y llama.cpp varió entre 1,04 y 1,37 tokens por segundo de una sesión a otra.</li>
+  <li>KiboEngine usó la GPU y llama.cpp no. Con la GPU y los expertos en la CPU, llama.cpp fue más lento: 0,96 tokens por segundo.</li>
+  <li>La RAM de llama.cpp incluye el archivo del modelo proyectado en memoria, que Windows puede recuperar.</li>
+  <li>llama.cpp necesitó una opción especial para arrancar en este equipo, y no se probaron todas sus configuraciones.</li>
+</ul>
+<div class="wide"><table id="t-sessions"><caption>Todas las sesiones de la comparación. En las primeras ganaba llama.cpp.</caption></table></div>
+
+<h3>5.2 Pregunta 2: si se conserva la respuesta</h3>
+<p class="answer"><strong>Respuesta corta.</strong> Sí en los modelos de expertos, dentro de lo comprobado. No en Loyal 6GB: allí el reparto entre CPU y GPU cambia decimales, y a veces una palabra.</p>
+<p>El 25 de diciembre, gpt-oss-20b, gpt-oss-120b, OLMoE y Gemma escribieron exactamente los mismos tokens en todas las configuraciones comparadas: Normal y Ultra, y uno y dos discos.</p>
+<p><strong>La lectura en la GPU tampoco cambió nada.</strong> Con el texto de 4.000 tokens, los primeros 24 tokens de la respuesta fueron los mismos en todas las versiones medidas, de la 0.22 a la 0.25, y también al recuperar la lectura guardada. En las pruebas de escritura coincidieron entre 89 y 128.</p>
+<p><strong>Loyal 6GB sí varía.</strong> Con la misma pregunta escribió 110 tokens en Normal, 89 en Ultra y 108 solo con la CPU. El primer cambio apareció en el token 9 y en el 87. Los tres textos son respuestas normales, pero no iguales. La GPU y la CPU redondean de forma distinta en los pasos que no son sumas enteras. En un modelo diminuto, el error de redondeo frente al cálculo en FP32 fue del 5,8 al 6,0 % en KiboEngine y del 5,7 % en llama.cpp, así que viene del formato y no del reparto.</p>
+<div class="wide"><table>
+<caption>Diferencia con las implementaciones de referencia.</caption>
+<thead><tr><th>Modelo</th><th>Qué se comparó</th><th>Diferencia relativa</th></tr></thead>
+<tbody>
+<tr><td>gpt-oss-20b</td><td>Primera capa real, con entradas y salidas, frente a transformers en FP32</td><td>5·10<sup>−7</sup></td></tr>
+<tr><td>OLMoE 1B-7B</td><td>Primera capa real, con entradas y salidas, frente a transformers en FP32</td><td>7·10<sup>−7</sup></td></tr>
+<tr><td>Modo para modelos densos</td><td>Seis familias en miniatura, frente a transformers</td><td>Ninguna: mismos bits</td></tr>
+</tbody></table></div>
+<p>En los dos primeros se eligió el mismo token en las 48 posiciones, con un vocabulario recortado a 2.048. No se ha comparado un modelo real completo, de principio a fin, con su implementación oficial.</p>
+<p><strong>Dentro del motor</strong>, la CPU y la GPU dan los mismos bits al calcular los expertos y la atención de gpt-oss y OLMoE. El resumen de la matriz final eligió el mismo token que la matriz completa, y solo dejó de media 1,9 candidatos por token en gpt-oss-20b y 1,5 en gpt-oss-120b.</p>
+<p><strong>En otros procesadores</strong>, el núcleo se compiló para ARM de 64 bits, el de las Raspberry Pi y los teléfonos, con SIMDe <a href="#r36">[36]</a>. En un emulador, las 16 comprobaciones coincidieron bit a bit con las del PC.</p>
+
+<h3>5.3 Pregunta 3: cuánta RAM hace falta como mínimo</h3>
+<p class="answer"><strong>Respuesta corta.</strong> Menos de 200 KB de memoria de trabajo, tanto para el modelo de 21.000 millones de parámetros como para el de 117.000. El precio es el tiempo.</p>
+<div class="wide"><table>
+<caption>KiboMicro con los modelos completos, al continuar «La capital de Ecuador es». Los dos escribieron «Quito».</caption>
+<thead><tr><th>Modelo</th><th>Dónde se ejecutó</th><th>RAM del motor</th><th>RAM de todo el proceso</th><th>Lectura por token</th><th>Tiempo por token</th></tr></thead>
+<tbody>
+<tr><td>gpt-oss-20b</td><td>Windows</td><td>184 KB</td><td>4,9 MB</td><td>3,71 GB</td><td>7,5 s</td></tr>
+<tr><td>gpt-oss-20b</td><td>Máquina virtual Linux</td><td>184 KB</td><td>1,6 MB</td><td>3,71 GB</td><td>30 a 35 s</td></tr>
+<tr><td>gpt-oss-120b</td><td>Máquina virtual Linux</td><td>184 KB</td><td>1,6 MB</td><td>5,00 GB</td><td>47 a 48 s</td></tr>
+</tbody></table></div>
+<p>La máquina virtual leía el disco a unos 110 MB/s, y por eso tarda más. Windows, además, guarda por su cuenta parte de lo leído en la RAM libre, que no se cuenta aquí.</p>
+<p><strong>La respuesta coincide con la del motor grande.</strong> Con gpt-oss-20b fueron iguales los 11 tokens comparados; con gpt-oss-120b solo se comparó uno, también igual. Con un modelo diminuto, KiboMicro dio las mismas puntuaciones, dígito a dígito, en x86-64 y, emulados, en ARM de 64 y 32 bits y RISC-V de 32 bits.</p>
+<p><strong>Qué implica.</strong> La memoria deja de ser el límite y quedan los bytes por token. Esos 184 KB cabrían en un ESP32, pero no se ha probado en una placa. Con una tarjeta SD de 9 MB/s, solo leer un token de gpt-oss-20b llevaría unos 7 minutos. No se ha encontrado otro trabajo con tan poca memoria para modelos de este tamaño, aunque la búsqueda no fue exhaustiva.</p>
+
+<h3>5.4 Pregunta 4: textos y conversaciones largas</h3>
+<p class="answer"><strong>Respuesta corta.</strong> Sí a las dos cosas. Leer 4.000 tokens tarda entre 2,6 y 4,7 veces menos, con la misma respuesta. Una conversación compactada ocupa la quinta o la séptima parte y conserva casi todos los datos en la única prueba hecha.</p>
+<h4>Leer un texto de 4.000 tokens</h4>
+<figure id="f-reading"></figure>
+<p>En Gemma, la atención bajó de 156 a 28 segundos y los expertos de 75 a 21. En gpt-oss-120b, de 76 a 20 y de 63 a 35: ahí sigue contando el disco, porque el texto obliga a leer 56 GB. Repartidos entre 4.080 tokens son 14 MB por token, unas setenta veces menos que al escribir. Por eso leer va a 75 tokens por segundo y escribir a unos 2.</p>
+<p>Las dos primeras barras de cada modelo son de sesiones distintas de la misma tarde. La comparación en una misma sesión, con 3.000 tokens, da resultados parecidos: Gemma bajó de 169 a 34 segundos y gpt-oss-20b de 50 a 21.</p>
+<h4>De dónde salió la mejora</h4>
+<div class="wide"><table id="t-steps"><caption>Segundos para leer unos 4.000 tokens con cada versión. La última columna es la velocidad de la GPU al multiplicar un experto por 256 tokens. Una raya indica que no se midió.</caption></table></div>
+<p>El primer salto fue repartir el trabajo en bloques para la GPU. La versión 0.24.1 fue más lenta, y la causa resultó útil: los hilos vecinos de la tarjeta pedían a la vez posiciones que caen en el mismo banco de su memoria interna y se hacían esperar. Bastó con ordenar los datos de otra forma para pasar de 816 a 1.609 GFLOP por segundo. En la 0.25, normalizar, girar y sumar pasaron al núcleo nativo, sin pedir memoria nueva en cada paso.</p>
+<h4>Volver a un texto ya leído</h4>
+<p>Con 3.840 de los tokens ya guardados, el primer token llega entre 7 y 22 segundos, según el modelo. Queda leer el final del texto, y para eso hay que traer otra vez casi todos los expertos del disco. El precio es el espacio: cada tramo de 256 tokens ocupa 115 MB con Gemma y 19 MB con gpt-oss-20b.</p>
+<h4>Compactar una conversación</h4>
+<figure id="f-compact"></figure>
+<div class="wide"><table id="t-compact"><caption>Resultado de compactar la misma conversación con dos modelos. Una ejecución de cada uno.</caption></table></div>
+<p>Las notas ocupan un 79 % menos que la conversación con Gemma y un 86 % menos con gpt-oss-20b. Ninguno de los dos repitió la dirección del servidor que había cambiado. gpt-oss-20b no apuntó la fecha de entrega y respondió que no se había fijado. La red de seguridad de la sección 3.11 se añadió por ese fallo, y todavía no se ha repetido la prueba con el modelo real.</p>
+<p>Compactar cuesta tiempo: 75 segundos con Gemma y 145 con gpt-oss-20b. Por eso se intenta hacer mientras el usuario lee la respuesta.</p>
+
+<h3>5.5 Coste en energía</h3>
+<p>Estas medidas son del 24 de diciembre, anteriores al trabajo de relleno de la GPU y al segundo disco. No se han repetido, y los valores actuales pueden ser distintos.</p>
+<figure id="f-energy"></figure>
+<p>gpt-oss-120b gastó 12,5 J por token y un modelo denso de 4.000 millones de parámetros, 75,1 J: seis veces más. La potencia fue parecida, de 15 a 25 W; la diferencia está en el tiempo. Entre el 67 y el 84 % de esa energía la gastarían igual el procesador y la tarjeta en reposo, así que en este equipo acabar antes ahorra más que calcular con menos vatios.</p>
+<p>Son cifras del procesador y la tarjeta. Una medición del equipo entero, con batería, dio 26,2 W y 19,7 J por token, unos 5,5 Wh por cada 1.000 tokens. Un estudio por simulación advierte de que leer expertos del SSD multiplica el consumo por token en servidores <a href="#r37">[37]</a>; aquí no se midió el SSD por separado.</p>
+</section>
+
+<section id="p-discusion">
+<h2>6. Discusión</h2>
+<h3>6.1 Qué significan los resultados</h3>
+<p><strong>Conviene mirar los bytes por token, no el tamaño.</strong> Un modelo de muchos expertos pequeños puede ir mejor que otro denso que ocupa la octava parte. Un modelo denso con 40 GB fuera de la memoria necesita al menos 20 segundos por token con un disco de 2 GB/s, y ningún motor que conserve todos sus pesos puede evitarlo.</p>
+<p><strong>Hay dos problemas distintos.</strong> Si el modelo no cabe, ayuda leer menos o de más sitios, y una rutina de cálculo mejor casi no se nota. Si cabe, pasa lo contrario. Comprimir hasta que quepa cambia el problema, no solo el tamaño: un modelo denso de 27.000 millones de parámetros pasa de inviable a 6,6 tokens por segundo. Lo que se pierde al comprimir no se ha medido aquí.</p>
+<p><strong>Memoria y velocidad se intercambian.</strong> gpt-oss-120b funciona con 184 KB y con 6 GB. Lo que compra la RAM es no volver a leer.</p>
+<p><strong>Leer y escribir son problemas distintos.</strong> Al leer, cada experto traído del disco sirve a muchos tokens; al escribir, a uno solo. Una GPU de portátil acorta la lectura aunque el modelo no quepa, pero apenas cambia la escritura.</p>
+<p><strong>gpt-oss-120b sigue siendo lento.</strong> 2,5 tokens por segundo es menos de lo que lee una persona, y gpt-oss razona antes de responder, así que una respuesta completa puede tardar minutos.</p>
+
+<h3>6.2 Qué queda por ganar</h3>
+<p>En la medición del 25 de diciembre de gpt-oss-120b con dos discos, cada token leyó 0,75 GB, unos 1,6 GB por segundo. La atención y la puntuación final ocuparon el 22 % del tiempo de escritura; el resto fueron los expertos y sus lecturas. Para ir más allá hay que leer menos bytes o leerlos más deprisa: más memoria, una copia mayor en el segundo disco o un SSD más rápido. En Loyal, el 82 % del tiempo se va en las capas que quedan en la CPU, así que ganaría con más memoria de vídeo.</p>
+<p>El modo para modelos densos sin comprimir es el que más margen tiene: Qwen3-4B escribe a menos de medio token por segundo (apéndice B).</p>
+
+<h3>6.3 Limitaciones</h3>
+<ul>
+  <li><strong>Un solo equipo.</strong> Las estimaciones de la aplicación para otros PC no se han contrastado.</li>
+  <li><strong>Pocas repeticiones y pocas preguntas.</strong> Todas las cifras del 25 y casi todas las del 26 y el 27 de diciembre son de una sola ejecución, y las demás, de una a tres. No hay intervalos de confianza. Diferencias de un 10 % pueden ser azar. gpt-oss-120b dio 1,29 y 2,00 tokens por segundo con la misma escritura el mismo día.</li>
+  <li><strong>Memoria de conversaciones, casi sin probar.</strong> Es una sola conversación inventada, corta y con dos modelos. No se sabe cuánto se pierde al compactar varias veces seguidas ni en conversaciones de miles de mensajes. La memoria no pasa de un chat a otro.</li>
+  <li><strong>Lectura larga sin comparar.</strong> No se ha medido llama.cpp con los textos de 4.000 tokens.</li>
+  <li><strong>Una ejecución bloqueada.</strong> Una prueba de gpt-oss-120b con dos discos y batería no terminó, y no se ha confirmado la causa. Desde entonces el motor abandona un disco lento y guarda un informe si se detiene. No ha vuelto a ocurrir en las pruebas siguientes, que son pocas.</li>
+  <li><strong>Sin evaluación de calidad.</strong> No se han pasado pruebas estándar de conocimiento o razonamiento. Se supone la calidad del modelo publicado porque se usan sus pesos y sus cálculos. Tampoco se ha comparado Loyal 6GB con Gemma ni con el Qwen3.8 del que procede.</li>
+  <li><strong>Sin comparación con Colibri</strong>, el programa más parecido, ni con SSD-LLaMA.</li>
+  <li><strong>KiboMicro y ARM, sin placa real.</strong> KiboMicro se probó con una sola frase, y la versión ARM, solo en un emulador.</li>
+  <li><strong>Consumo parcial.</strong> El del equipo entero se analizó con un solo modelo.</li>
+  <li><strong>Procesador por debajo de su frecuencia.</strong> Se mantuvo cerca de 1,95 GHz con cargador, y no se ha encontrado la causa. Otro equipo igual podría dar cifras distintas.</li>
+  <li><strong>Solo NVIDIA.</strong> Las gráficas AMD e Intel no se usan.</li>
+</ul>
+</section>
+
+<section id="p-conclusiones">
+<h2>7. Conclusiones</h2>
+<ol>
+  <li><strong>Velocidad.</strong> Cuando un modelo de expertos no cabe en memoria, su velocidad la fijan los bytes que lee por token. Un portátil de 16 GB ejecutó un modelo de 117.000 millones de parámetros a 2,49 tokens por segundo con dos discos. Cuando el modelo cabe, la fija el cálculo, y repartirlo bien entre CPU y GPU superó a llama.cpp en los dos modelos comparados.</li>
+  <li><strong>Exactitud.</strong> Se puede acelerar sin cambiar la respuesta si se fija el orden de los cálculos y los pronósticos solo deciden qué se lee antes. Con pesos de tres valores todavía no se ha conseguido.</li>
+  <li><strong>Memoria mínima.</strong> La inferencia completa cabe en menos de 200 KB, a cambio de leer gigabytes por token.</li>
+  <li><strong>Textos y conversaciones largas.</strong> Leer por bloques en una GPU de 4 GB acortó la espera entre 2,6 y 4,7 veces, con la misma respuesta. Resumir en un grafo y conservar el original permite seguir una conversación que ya no cabe, con una prueba todavía pequeña.</li>
+</ol>
+<p>Los siguientes pasos son repetir cada medición varias veces, probar la memoria con conversaciones reales y largas, escribir más rápido leyendo menos por token, comparar la calidad de las respuestas de Loyal y Gemma, comparar con Colibri en el mismo equipo, acelerar los modelos densos, probar KiboMicro en una placa y repetir las pruebas en otros PC.</p>
+</section>
+
+<section id="p-autores">
+<h2>Autores y uso de IA</h2>
+<p><strong>Andres Espin</strong> planteó el problema, dirigió el trabajo y puso el equipo en el que se midió. <strong>Claude Opus 5.6</strong> y <strong>GPT Astra 3.6</strong>, dos modelos de IA, colaboraron en su desarrollo. Una IA no puede responder de lo publicado, así que la responsabilidad del contenido es del autor humano.</p>
+<p>La edición del 25 de diciembre se escribió siguiendo los cinco pasos de PaperOrchestra <a href="#r38">[38]</a>, un sistema de Google para redactar artículos: esquema, figuras, bibliografía comprobada, redacción y revisión. Se siguió el método, no se ejecutó el programa, que necesita claves de otros servicios. En un punto se hizo lo contrario: sus instrucciones de revisión piden no declarar limitaciones, y aquí se declaran. La revisión la hizo el mismo modelo que redactó, no una persona independiente. La edición actual añade a aquella los resultados del 26 y el 27 de diciembre.</p>
+</section>
+
+<section id="p-mixtral">
+<h2>Apéndice A. Lo que no funcionó</h2>
+<h3>A.1 Mixtral 8x7B</h3>
+<p>El primer objetivo fue generar 128 tokens en menos de cinco minutos con Mixtral. Se probaron tres caminos:</p>
+<div class="wide"><table>
+<caption>Intentos con Mixtral 8x7B.</caption>
+<thead><tr><th>Idea</th><th>Resultado</th><th>Por qué no bastó</th></tr></thead>
+<tbody>
+<tr><td>Comprimir los pesos sin pérdida, como DFloat11 <a href="#r39">[39]</a></td><td>De 10 a 27 tokens en cinco minutos, con ayuda de un planificador del comienzo</td><td>Cada token posterior seguía leyendo 18,3 GB</td></tr>
+<tr><td>KiboTree: predecir varios tokens y comprobarlos juntos, como SpecExec <a href="#r40">[40]</a> y Sequoia <a href="#r41">[41]</a></td><td>6,9 tokens por pasada y un 42 % menos de lecturas estimadas, en el mejor caso</td><td>Se necesitaban 8 tokens por pasada para ahorrar la mitad</td></tr>
+<tr><td>KiboMath: entrenar un selector que cambie menos de expertos</td><td>84 % menos de lecturas en un modelo de 2,4 millones de parámetros</td><td>Predecía peor: perplejidad un 18 % mayor</td></tr>
+</tbody></table></div>
+<p><strong>Por qué falla el árbol.</strong> En Mixtral, comprobar dos tokens juntos ya activa un 61 % más de expertos que comprobar uno. Los árboles pequeños leen más de lo que ahorran (<a data-fig="f-tree"></a>).</p>
+<figure id="f-tree"></figure>
+<p><strong>KiboMath</strong> solo permite cambiar de expertos en una capa por posición. Se entrenaron cinco variantes con tres semillas. La mejor leyó un 83,9 % menos, pero su perplejidad subió un 18,5 % (intervalo del 95 %: de 17,3 a 19,8), y el margen fijado de antemano era del 3 %. Sticky Routing <a href="#r42">[42]</a>, una idea próxima, informa de menos pérdida en modelos pequeños.</p>
+<h3>A.2 Ideas descartadas con gpt-oss</h3>
+<ul>
+    <li><strong>Usar de borrador los expertos que ya están en memoria</strong>, como CCAMoE <a href="#r43">[43]</a>. En una simulación con 300 expertos en memoria y un borrador perfecto, comprobar cuatro tokens juntos solo ahorraría un 13 % de lecturas.</li>
+  <li><strong>Predecir expertos con un índice por palabra.</strong> Cubría el 22 % de las lecturas, frente al 76 % del selector.</li>
+</ul>
+</section>
+
+<section id="p-otros">
+<h2>Apéndice B. Otros modelos de texto y textos largos</h2>
+<h3>B.1 Otros modelos</h3>
+<figure id="f-plan"></figure>
+<div class="wide"><table>
+<caption>Un modelo de expertos y otro denso en el mismo equipo, el 23 y el 24 de diciembre.</caption>
+<thead><tr><th>Modelo</th><th>Modo</th><th>Tokens/s</th><th>RAM</th><th>Lectura por token</th></tr></thead>
+<tbody>
+<tr><td>OLMoE 1B-7B</td><td>Expertos, 4 hilos y GPU</td><td>3,75 y 3,75</td><td>3,9 GiB</td><td>0,42 GB</td></tr>
+<tr><td>Qwen3-4B</td><td>Denso: 7 bloques en GPU, 19 en RAM y 10 en SSD</td><td>0,49</td><td>Sin medir</td><td>2,1 GB</td></tr>
+</tbody></table></div>
+<p>OLMoE ocupa más que Qwen3-4B y va casi ocho veces más rápido, porque no consulta todos sus pesos. El 25 de diciembre OLMoE llegó a 5,9 tokens por segundo (<a data-fig="f-now"></a>). Qwen3-4B se repitió ese día con batería y dio 0,43: su modo no ha cambiado.</p>
+<h3>B.2 Textos largos: las primeras medidas</h3>
+<p>Son del 22 de diciembre, anteriores a la lectura por bloques de la sección 5.4. Se conservan porque son las únicas con más de 10.000 tokens.</p>
+<figure id="f-context"></figure>
+<p>Con 10.074 tokens de entrada, el límite deja de ser el disco y pasa a ser el cálculo. Procesar los tokens en tandas y llevar parte del trabajo a la GPU redujo la lectura de 889 a 411 segundos. El dato escondido en el texto se encontró en las cuatro pruebas.</p>
+</section>
+
+<section id="p-video">
+<h2>Apéndice C. Vídeo, 3D e imágenes</h2>
+<h3>C.1 Vídeo</h3>
+<p>Un modelo denso usa todos sus pesos, pero siempre en el mismo orden, y eso permite leer cada bloque mientras se calcula el anterior. Wan 2.2 A14B <a href="#r33">[33]</a> tiene dos redes de unos 28,6 GB. Se usa con el adaptador Lightning <a href="#r44">[44]</a>, que reduce la generación a cuatro pasos.</p>
+<figure id="f-video"></figure>
+<figure id="f-vtime"></figure>
+<p>Un vídeo de 5 segundos a 832×480 tardó 19 minutos, con 2,8 GiB de RAM y 3,0 GiB de memoria gráfica. El programa esperó al disco menos de cuatro segundos por paso. La primera capa real, con el adaptador, se aparta 9·10<sup>−8</sup> de diffusers en FP32; en la GPU se calcula en BF16 y la diferencia es del 0,39 %, igual que en el programa oficial. No se ha evaluado la calidad de los vídeos, y continuar uno desde una imagen solo se ha comprobado con pesos diminutos.</p>
+<h3>C.2 3D</h3>
+<p>TripoSG <a href="#r34">[34]</a> generó un modelo con color a partir de una imagen en 187 segundos, con 6,3 GiB de RAM y 1,5 GiB de memoria gráfica. En miniatura, su resultado difiere menos de 10<sup>−6</sup> del código oficial. El color solo se conoce donde lo muestra la imagen; el 48 % de la superficie se rellenó con colores cercanos.</p>
+<h3>C.3 Imágenes</h3>
+<p>Desde la versión 0.21, la aplicación incluye Qwen-Image 2512 <a href="#r49">[49]</a>, de 20.000 millones de parámetros, con el mismo método que el vídeo: cada bloque se lee del SSD mientras se calcula el anterior, unos 41 GB en cada uno de sus cuatro pasos. En miniatura, con pesos al azar, el resultado coincide con el programa oficial salvo el redondeo. Con el modelo real no hay medidas todavía, ni de tiempo ni de calidad.</p>
+</section>
+
+<section id="p-detalles">
+<h2>Apéndice D. Segundo disco y convivencia con otros programas</h2>
+<h3>D.1 Una copia parcial en un segundo disco</h3>
+<p>El motor puede leer de dos discos a la vez si el segundo tiene una copia de parte de los expertos. Cada trozo lo toma el disco que queda libre. Si solo cabe una parte, importa cuál: los expertos más <em>usados</em> ya suelen estar en la RAM, así que conviene copiar los más <em>leídos</em>.</p>
+<div class="wide"><table>
+<caption>Lecturas que cubriría la copia, según cómo se eligen los expertos. Simulación con rutas reales de gpt-oss-120b y 360 expertos en memoria: se elige con cuatro respuestas y se comprueba en la quinta.</caption>
+<thead><tr><th>Tamaño de la copia</th><th>Los más usados</th><th>Los más leídos</th></tr></thead>
+<tbody>
+<tr><td>6 GB</td><td>19 %</td><td>27 %</td></tr>
+<tr><td>15 GB</td><td>47 %</td><td>53 %</td></tr>
+<tr><td>30 GB</td><td>77 %</td><td>80 %</td></tr>
+</tbody></table></div>
+<p>Con solo 40 expertos en memoria, la diferencia casi desaparece. Con dos discos reales y copias de unos 10 y 8,7 GB, el segundo disco dio el 31 y el 26 % de lo leído (sección 5.1), algo menos de lo simulado. En parte es porque la cuenta real incluye la carga inicial, que siempre sale del primero.</p>
+<h3>D.2 Convivencia con otros programas</h3>
+<p>El motor trabaja con prioridad baja y puede hacer pausas si el equipo está ocupado. Se midió con un modelo pequeño y 16 procesos simulados en Windows.</p>
+<div class="wide"><table>
+<caption>Retraso de las tareas más lentas (percentil 95) y coste para el modelo.</caption>
+<thead><tr><th>Modo</th><th>Retraso de otras tareas</th><th>Tiempo de generación</th></tr></thead>
+<tbody>
+<tr><td>Máximo</td><td>+12 %</td><td>7,9 s</td></tr>
+<tr><td>Equilibrado</td><td>+1 %</td><td>15,4 s</td></tr>
+<tr><td>Suave</td><td>0 %</td><td>32,1 s</td></tr>
+</tbody></table></div>
+<p>Después se acortaron las pausas del modo equilibrado, y los valores nuevos no se han vuelto a medir. La generación de texto con expertos usa prioridad baja, pero todavía no hace esas pausas.</p>
+</section>
+
+<section id="p-repetir">
+<h2>Apéndice E. Cómo repetirlo</h2>
+<p>Los resultados originales están en la carpeta <code>artifacts</code> del proyecto. Las figuras se dibujan con un archivo que <code>scripts/paper_data.py</code> genera a partir de ellos. El repositorio público incluye los datos de las figuras. Los ensayos descartados y algunos registros completos siguen en el archivo de trabajo de los autores y no están publicados.</p>
+<div class="wide"><table>
+<caption>Programas y resultados de cada medición.</caption>
+<thead><tr><th>Medición</th><th>Programa</th><th>Resultados</th></tr></thead>
+<tbody>
+<tr><td>Adelanto de lecturas (5.1)</td><td><code>scripts/measure_lookahead.py</code></td><td><code>enjambre/adelanto-20261222-232903</code></td></tr>
+<tr><td>Versiones 0.14.1 y 0.15.0 (5.1)</td><td><strong>Medir mi PC</strong>, en la aplicación</td><td><code>version-0.15</code></td></tr>
+<tr><td>Comparación con llama.cpp (5.1)</td><td><code>scripts/benchmark_vs_llama.py</code></td><td><code>enjambre/revancha-20261222-212618</code></td></tr>
+<tr><td>Núcleo de cálculo (5.1)</td><td><code>scripts/benchmark_core.py</code></td><td><code>energia/nucleo</code></td></tr>
+<tr><td>KiboMicro (5.3)</td><td><strong>Experimental</strong>, en la aplicación</td><td><code>micro</code></td></tr>
+<tr><td>Consumo eléctrico (5.5)</td><td><strong>Medir mi PC</strong>, en la aplicación</td><td><code>energia</code></td></tr>
+<tr><td>Lectura de textos largos (5.4)</td><td><code>scripts/measure_reading.py</code></td><td><code>lectura</code>, de <code>20261226-192259</code> a <code>231132</code></td></tr>
+<tr><td>Compactar conversaciones (5.4)</td><td><code>scripts/probar_memoria.py</code></td><td><code>memoria/20261227-000832</code></td></tr>
+<tr><td>Escritura antes y después (5.1)</td><td><code>scripts/measure_reading.py --writing</code></td><td><code>escritura/20261227-004309</code> y <code>011807</code></td></tr>
+<tr><td>Todos los modelos y Loyal (5.1 y 5.2)</td><td><code>scripts/benchmark_vs_llama.py</code></td><td><code>modelos/20261225-223434</code></td></tr>
+<tr><td>Gemma (5.1)</td><td><code>scripts/benchmark_vs_llama.py</code></td><td><code>gemma/20261225-182040</code></td></tr>
+<tr><td>Dos discos y atención en la GPU (5.1)</td><td><code>scripts/benchmark_vs_llama.py</code></td><td><code>120b/20261225-184244</code>, <code>190110</code>, <code>192721</code> y <code>194213</code></td></tr>
+<tr><td>GPU dormida (5.1)</td><td>No publicado</td><td><code>tarjeta/20261225-191914</code></td></tr>
+<tr><td>Mediciones con batería (4.3)</td><td><code>scripts/benchmark_vs_llama.py</code></td><td><code>modelos/20261225-214105</code></td></tr>
+<tr><td>Disco (4.1)</td><td><code>scripts/diagnose_swarm_io.py</code></td><td><code>enjambre/diagnostico-20261222-205507</code></td></tr>
+<tr><td>Mixtral y KiboTree (A.1)</td><td>No publicado</td><td><code>kibotree</code>, <code>mixtral-cuda32</code></td></tr>
+<tr><td>KiboMath (A.1)</td><td>No publicado</td><td><code>kibomath</code></td></tr>
+<tr><td>Otros modelos y 3D (B.1 y C.2)</td><td>No publicado</td><td><code>generico/20261223-060320</code> y <code>20261223-064737</code></td></tr>
+<tr><td>Textos largos (B.2)</td><td><code>scripts/measure_context.py</code></td><td><code>enjambre/contexto-20261222-230510</code></td></tr>
+<tr><td>Vídeo (C.1)</td><td><code>kiboengine video-grande</code></td><td><code>video-grande-20261223-111845</code></td></tr>
+</tbody></table></div>
+<p>Los modelos de Mixtral y el archivo de llama.cpp se borraron para liberar espacio. Hay que descargarlos otra vez para repetir esas pruebas.</p>
+</section>
+
+<section id="p-referencias">
+<h2>Referencias</h2>
+<p class="hint">Los trabajos marcados con «resumen» se han consultado solo por su resumen, no completos.</p>
+<ol id="refs"></ol>
+</section>
+</article>

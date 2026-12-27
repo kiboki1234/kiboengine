@@ -1,0 +1,34 @@
+{
+  "kibo-discreto": {
+    "tokens": 64,
+    "tokens_per_s": 0.637,
+    "prompt_s": 40.57,
+    "total_s": 139.43,
+    "text": "<|channel|>analysis<|message|>Need concise answer three sentences in Spanish.<|end|><|start|>assistant<|channel|>final<|message|>La duración del día varía a lo largo del año porque la Tierra está inclinada ≈ 23,5 ° respecto a su plano orbital y esa inclinación hace que, durante su movimiento alrededor del Sol, diferentes latitudes",
+    "process_ram_peak_mib": 5045,
+    "system_ram_free_min_mib": 1356,
+    "disk_read_gb": 139.5
+  },
+  "llama-cpu": {
+    "error": "No cargó en 1200 s",
+    "process_ram_peak_mib": 52,
+    "system_ram_free_min_mib": 6221,
+    "disk_read_gb": 0.0
+  },
+  "llama-gpu": {
+    "error": "No cargó en 1200 s",
+    "process_ram_peak_mib": 56,
+    "system_ram_free_min_mib": 5879,
+    "disk_read_gb": 0.2
+  },
+  "kibo-maximo": {
+    "tokens": 64,
+    "tokens_per_s": 0.684,
+    "prompt_s": 36.0,
+    "total_s": 128.15,
+    "text": "<|channel|>analysis<|message|>Need concise answer three sentences in Spanish.<|end|><|start|>assistant<|channel|>final<|message|>La duración del día varía a lo largo del año porque la Tierra está inclinada ≈ 23,5 ° respecto a su plano orbital y esa inclinación hace que, durante su movimiento alrededor del Sol, diferentes latitudes",
+    "process_ram_peak_mib": 5930,
+    "system_ram_free_min_mib": 2427,
+    "disk_read_gb": 106.3
+  }
+}

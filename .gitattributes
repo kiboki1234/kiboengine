@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.dll binary
+*.exe binary
+*.so binary
+*.png binary
+kiboengine/_micro binary
+kiboengine/_swarm.ptx -text linguist-generated

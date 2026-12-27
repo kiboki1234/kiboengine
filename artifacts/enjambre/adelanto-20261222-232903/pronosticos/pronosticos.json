@@ -1,0 +1,66 @@
+{
+  "slots": 454,
+  "hit_rate": 0.609,
+  "forecasts": [
+    {
+      "forecast": "capa anterior",
+      "k": 4,
+      "covers": 0.215,
+      "right": 0.235
+    },
+    {
+      "forecast": "índice por palabra",
+      "k": 4,
+      "covers": 0.215,
+      "right": 0.156
+    },
+    {
+      "forecast": "capa anterior",
+      "k": 6,
+      "covers": 0.309,
+      "right": 0.193
+    },
+    {
+      "forecast": "índice por palabra",
+      "k": 6,
+      "covers": 0.265,
+      "right": 0.122
+    },
+    {
+      "forecast": "selector a 1",
+      "k": 4,
+      "covers": 0.762,
+      "right": 0.755
+    },
+    {
+      "forecast": "selector a 1",
+      "k": 6,
+      "covers": 0.874,
+      "right": 0.497
+    },
+    {
+      "forecast": "selector a 2",
+      "k": 4,
+      "covers": 0.663,
+      "right": 0.646
+    },
+    {
+      "forecast": "selector a 2",
+      "k": 6,
+      "covers": 0.779,
+      "right": 0.44
+    },
+    {
+      "forecast": "selector a 3",
+      "k": 4,
+      "covers": 0.595,
+      "right": 0.573
+    },
+    {
+      "forecast": "selector a 3",
+      "k": 6,
+      "covers": 0.706,
+      "right": 0.398
+    }
+  ]
+}

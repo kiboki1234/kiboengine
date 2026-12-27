@@ -1,0 +1,337 @@
+"""Modelos instalados, catálogo y comprobación de modelos de Hugging Face. No carga PyTorch."""
+
+import json
+import re
+import shutil
+from pathlib import Path
+
+from ..families import FAMILIES, family
+from ..run import inspect
+
+GB = 1e9
+MARK = ".descarga.json"  # existe mientras la descarga no ha terminado
+WAN5 = "Wan2.2-TI2V-5B-Diffusers"
+WAN14 = "Wan2.2-T2V-A14B"
+WAN_IMAGE = "Wan2.2-I2V-A14B"
+TEXT_FILES = ["*.json", "*.safetensors", "*.jinja", "*.txt", "*.model", "LICENSE*", "README.md", "USAGE_POLICY"]
+TEXT_SKIP = ["original/*", "metal/*", "onnx/*", "consolidated*"]
+
+
+def text(name, repo, gb, note, **plan):
+    source = dict(repo=repo, allow=TEXT_FILES, ignore=TEXT_SKIP)
+    return dict(id=repo.split("/")[1], name=name, kind="texto", gb=gb, license="Apache 2.0", note=note, sources=[source], mode="enjambre", total_gb=gb, **plan)
+
+
+def dense(name, repo, gb, note, use="conversar", license="Apache 2.0", **plan):
+    """Entrada comprobada en vivo al descargar: si su autor la cambia o la restringe, se dice antes de empezar."""
+    plan = dict(dict(mode="universal", per_token_gb=gb), **plan)
+    return {**text(name, repo, gb, note), **plan, "use": use, "license": license, "check": True}
+
+
+# Tamaños y licencias, de las páginas de cada modelo en Hugging Face. Las familias, en tests/test_universal.py.
+QWEN_MOE = dict(mode="enjambre", per_token_gb=3.62, shared_gb=3.1)
+SHELF = [
+    dense("Qwen3 30B Instruct", "Qwen/Qwen3-30B-A3B-Instruct-2507", 61.1, "De expertos. Conversa y redacta bien en español.", **QWEN_MOE),
+    dense("Qwen3 30B con razonamiento", "Qwen/Qwen3-30B-A3B", 61.1, "De expertos. Puede pensar antes de responder.", "razonar", **QWEN_MOE),
+    dense("Qwen3 Coder 30B", "Qwen/Qwen3-Coder-30B-A3B-Instruct", 61.1, "De expertos. El más capaz de la lista para programar.", "programar", **QWEN_MOE),
+    dense("Qwen3 14B", "Qwen/Qwen3-14B", 29.5, "Conversa y razona en muchos idiomas."),
+    dense("Phi-4 14B", "microsoft/phi-4", 29.3, "Matemáticas y ciencia, sobre todo en inglés.", "razonar", "MIT"),
+    dense("Mistral Nemo 12B", "mistralai/Mistral-Nemo-Instruct-2407", 24.5, "Conversa en nueve idiomas, español incluido."),
+    dense("Qwen3 8B", "Qwen/Qwen3-8B", 16.4, "Conversa y razona en muchos idiomas."),
+    dense("DeepSeek R1 8B", "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B", 16.4, "Razona paso a paso antes de responder.", "razonar", "MIT"),
+    dense("Granite 3.3 8B", "ibm-granite/granite-3.3-8b-instruct", 16.3, "De IBM. Resume, clasifica y redacta."),
+    dense("Olmo 3 7B", "allenai/Olmo-3-7B-Instruct", 14.6, "Con datos y entrenamiento públicos. Mejor en inglés."),
+    dense("Mistral 7B", "mistralai/Mistral-7B-Instruct-v0.3", 14.5, "Un clásico para conversar. Mejor en inglés."),
+    dense("Qwen3 4B Instruct", "Qwen/Qwen3-4B-Instruct-2507", 8.0, "Responde directo, sin pensar en voz alta."),
+    dense("Qwen3 4B", "Qwen/Qwen3-4B", 8.0, "Pequeño y capaz. Puede razonar antes de responder."),
+    dense("SmolLM3 3B", "HuggingFaceTB/SmolLM3-3B", 6.2, "Pequeño, con buen español."),
+    dense("Granite 3.3 2B", "ibm-granite/granite-3.3-2b-instruct", 5.1, "De IBM. Ligero, para tareas sencillas."),
+    dense("Qwen3 1.7B", "Qwen/Qwen3-1.7B", 4.1, "Muy ligero. Respuestas sencillas."),
+    dense("Qwen3 0.6B", "Qwen/Qwen3-0.6B", 1.5, "El más pequeño. Para probar o para equipos muy justos."),
+    dense("Qwen2.5 Coder 14B", "Qwen/Qwen2.5-Coder-14B-Instruct", 29.5, "Escribe y corrige código.", "programar"),
+    dense("Qwen2.5 Coder 7B", "Qwen/Qwen2.5-Coder-7B-Instruct", 15.2, "Escribe y corrige código.", "programar"),
+    dense("Qwen2.5 Coder 1.5B", "Qwen/Qwen2.5-Coder-1.5B-Instruct", 3.1, "Ligero, para completar código.", "programar"),
+]
+DRAWING = "Qwen-Image-2512-Lightning-4steps-V1.0-bf16.safetensors"
+GEMMA = "google/gemma-4-26B-A4B-it-qat-q4_0"
+CATALOG = [
+    text("gpt-oss 120B", "openai/gpt-oss-120b", 65.3, "El más capaz. Razona antes de responder.", per_token_gb=1.9, shared_gb=3.2),
+    {
+        **text("Gemma 4 26B", f"{GEMMA}-gguf", 14.5, "De Google. Capaz y rápido: conversa y razona en muchos idiomas.", per_token_gb=0.8, shared_gb=1.6),
+        # Los pesos de 4 bits que publica Google, entrenados para ese formato. El texto que los acompaña está en la otra página.
+        "sources": [
+            dict(repo=f"{GEMMA}-gguf", allow=["gemma-4-26B_q4_0-it.gguf"]),
+            dict(repo=f"{GEMMA}-unquantized", allow=["*.json", "*.jinja", "README.md", "LICENSE*"], ignore=["*.index.json"]),
+        ],
+    },
+    {
+        **text("Loyal 6GB", "LoyalAI/loyal-6gb", 6.2, "Qwen3.8 27B comprimido a pesos de tres valores por Loyal AI. Primera versión: su autor sigue entrenándolo.", per_token_gb=6.2, shared_gb=6.2),
+        "sources": [
+            dict(repo="LoyalAI/loyal-6gb", allow=["loyal-6gb.gguf", "README.md", "LICENSE*"]),
+            dict(repo="Qwen/Qwen3.8-27B", allow=["tokenizer.json", "tokenizer_config.json", "config.json", "generation_config.json", "chat_template.jinja"]),
+        ],
+    },
+    text("gpt-oss 20B", "openai/gpt-oss-20b", 13.8, "Buen equilibrio entre calidad y velocidad.", per_token_gb=1.27, shared_gb=2.5),
+    text("OLMoE 7B", "allenai/OLMoE-1B-7B-0924-Instruct", 13.8, "Ligero. Respuestas sencillas y mejor en inglés.", per_token_gb=1.61, shared_gb=0.7),
+    dict(
+        id="Qwen-Image-2512",
+        name="Qwen-Image 2512",
+        kind="imagen",
+        gb=58.6,
+        license="Apache 2.0",
+        note="Imágenes a partir de una descripción. Escribe bien los textos dentro de la imagen.",
+        sources=[
+            dict(repo="Qwen/Qwen-Image-2512", allow=["transformer/*", "text_encoder/*", "vae/*", "tokenizer/*"]),
+            dict(repo="lightx2v/Qwen-Image-2512-Lightning", allow=[DRAWING]),
+        ],
+    ),
+    dict(
+        id=WAN14,
+        name="Wan 2.2 A14B",
+        kind="video",
+        gb=72.8,
+        license="Apache 2.0",
+        note="Vídeo a partir de una descripción, hasta 832×480.",
+        sources=[
+            dict(repo="Wan-AI/Wan2.2-T2V-A14B-Diffusers", allow=["vae/*"]),
+            dict(repo="lightx2v/Wan2.2-Lightning", allow=["Wan2.2-T2V-A14B-4steps-lora-250928/*.safetensors"]),
+            dict(
+                repo="Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+                allow=["split_files/diffusion_models/wan2.2_t2v_*_noise_14B_fp16.safetensors"],
+            ),
+            dict(repo="Wan-AI/Wan2.2-TI2V-5B-Diffusers", allow=["text_encoder/*", "tokenizer/*"], to=WAN5),
+        ],
+    ),
+    dict(
+        id=WAN_IMAGE,
+        name="Wan 2.2 A14B desde imagen",
+        kind="video",
+        gb=71.6,
+        license="Apache 2.0",
+        note="Continúa un vídeo desde su último fotograma o anima una imagen tuya.",
+        sources=[
+            dict(repo="Wan-AI/Wan2.2-I2V-A14B-Diffusers", allow=["vae/*"]),
+            dict(repo="lightx2v/Wan2.2-Lightning", allow=["Wan2.2-I2V-A14B-4steps-lora-rank64-Seko-V1/*.safetensors"]),
+            dict(
+                repo="Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+                allow=["split_files/diffusion_models/wan2.2_i2v_*_noise_14B_fp16.safetensors"],
+            ),
+            dict(repo="Wan-AI/Wan2.2-TI2V-5B-Diffusers", allow=["text_encoder/*", "tokenizer/*"], to=WAN5),
+        ],
+    ),
+    dict(
+        id="TripoSG",
+        name="TripoSG",
+        kind="3d",
+        gb=8.0,
+        license="MIT",
+        note="Modelo 3D a partir de una imagen.",
+        sources=[dict(repo="VAST-AI/TripoSG")],
+    ),
+    dict(
+        id="Hunyuan3D-2mv",
+        name="Hunyuan3D-2mv",
+        kind="3d",
+        gb=5.0,
+        license="Tencent, con límites",
+        photos=True,
+        note="La forma sale de varias fotos: de frente, por detrás y de los lados.",
+        terms=(
+            "Este modelo es de Tencent y tiene licencia propia. No permite usarlo en la Unión Europea, el Reino Unido ni Corea del Sur. "
+            "Tampoco permite usar sus resultados para mejorar otros modelos de IA. Un producto con más de un millón de usuarios al mes "
+            "necesita permiso de Tencent. El texto completo está en huggingface.co/tencent/Hunyuan3D-2mv y se guarda junto al modelo."
+        ),
+        sources=[dict(repo="tencent/Hunyuan3D-2mv", allow=["hunyuan3d-dit-v2-mv/*.safetensors", "hunyuan3d-dit-v2-mv/config.yaml", "config.json", "LICENSE*", "NOTICE*", "README.md"])],
+    ),
+]
+CATALOG += SHELF
+for entry in CATALOG:
+    entry.setdefault("use", "conversar" if entry["kind"] == "texto" else entry["kind"])
+    entry["page"] = f"https://huggingface.co/{entry['sources'][0]['repo']}"
+KINDS = {"enjambre": "texto", "universal": "texto", "video-grande": "video", "video-imagen": "video", "imagen": "imagen", "3d": "3d", "video": "video"}
+
+
+def folder_bytes(folder):
+    total = 0
+    for p in Path(folder).rglob("*"):
+        try:
+            if p.is_file() and not p.is_symlink():
+                total += p.stat().st_size
+        except OSError:
+            pass
+    return total
+
+
+def missing(folder):
+    """Archivos de pesos que el índice nombra y no están."""
+    out = []
+    for index in Path(folder).rglob("*.safetensors.index.json"):
+        if ".cache" in index.parts:
+            continue
+        try:
+            names = set(json.loads(index.read_text(encoding="utf-8"))["weight_map"].values())
+        except (OSError, ValueError, KeyError):
+            return [index.name]
+        out += [n for n in names if not (index.parent / n).exists()]
+    return out
+
+
+class Library:
+    def __init__(self, models):
+        self.models = Path(models)
+        self.models.mkdir(parents=True, exist_ok=True)
+        self.known = {}  # carpeta -> (huella, ficha)
+
+    def path(self, name):
+        """Carpeta de un modelo. Rechaza cualquier nombre que salga de la biblioteca."""
+        if not re.fullmatch(r"[\w][\w.-]*", name or ""):
+            raise ValueError("Nombre de modelo no válido")
+        return self.models / name
+
+    def describe(self, folder):
+        stamp = tuple(
+            (p.name, p.stat().st_mtime_ns) for p in sorted(folder.iterdir()) if p.name != ".cache" and p.name != MARK
+        ), (folder / MARK).exists()
+        if self.known.get(folder.name, (None,))[0] == stamp:
+            return self.known[folder.name][1]
+        listed = next((c for c in CATALOG if c["id"] == folder.name), None)
+        card = dict(id=folder.name, name=listed["name"] if listed else folder.name, note=listed["note"] if listed else "")
+        card["license"] = listed["license"] if listed else ""
+        try:
+            plan = inspect(folder)
+            card.update(plan, kind=KINDS[plan["mode"]], problem=None)
+            if plan["mode"] == "enjambre":
+                from ..swarm import weight_sizes
+
+                card["shared_gb"] = round(weight_sizes(folder)[1] / GB, 1)
+        except (ValueError, OSError, KeyError) as exc:
+            card.update(mode=None, kind=listed["kind"] if listed else "otro", problem=str(exc))
+        absent = missing(folder)
+        if (folder / MARK).exists():
+            card["problem"] = "La descarga no ha terminado"
+        elif absent and folder.name != WAN5:
+            card["problem"] = f"Faltan {len(absent)} archivos de pesos"
+        elif card["mode"] == "imagen" and not (folder / DRAWING).exists():
+            card["problem"] = "Falta el adaptador de cuatro pasos"
+        elif card["mode"] in ("video-grande", "video-imagen") and not (self.models / WAN5 / "text_encoder").is_dir():
+            card["problem"] = "Falta el codificador de texto"
+        elif card["mode"] == "video" or folder.name == WAN5:
+            card.update(kind="video", name="Wan 2.2 5B", part=True, problem=None)
+            card["note"] = "Aporta el codificador de texto a Wan 2.2 A14B. Su propio vídeo solo se genera por terminal."
+        card["incomplete"] = (folder / MARK).exists()
+        if card["incomplete"] and not listed:
+            card["kind"] = "texto"
+        card["gb"] = round(folder_bytes(folder) / GB, 1)
+        self.known[folder.name] = stamp, card
+        return card
+
+    def installed(self):
+        out = []
+        for folder in sorted(self.models.iterdir()):
+            signs = ("config.json", "model_index.json", MARK, "text_encoder", "split_files")
+            if folder.is_dir() and (any((folder / s).exists() for s in signs) or any(folder.glob("hunyuan3d-dit*"))):
+                out.append(self.describe(folder))
+        return out
+
+    def ready(self, name, *modes):
+        folder = self.path(name)
+        if not folder.is_dir():
+            raise ValueError(f"{name} no está instalado")
+        card = self.describe(folder)
+        if card["problem"]:
+            raise ValueError(f"{card['name']}: {card['problem']}")
+        if card["mode"] not in modes:
+            raise ValueError(f"{card['name']} no sirve para esto")
+        return folder, card
+
+    def continuer(self):
+        """Modelo que arranca desde una imagen, si está instalado y completo."""
+        card = next((c for c in self.installed() if c["mode"] == "video-imagen" and not c["problem"]), None)
+        if card is None:
+            raise ValueError("Para seguir la misma toma o partir de una imagen hace falta «Wan 2.2 A14B desde imagen». Descárgalo en Modelos")
+        return self.models / card["id"], card
+
+    def remove(self, name):
+        folder = self.path(name)
+        if folder.is_symlink() or not folder.is_dir():
+            raise ValueError(f"{name} no está instalado")
+        if name == WAN5 and any((self.models / n).is_dir() for n in (WAN14, WAN_IMAGE)):
+            raise ValueError("Wan 2.2 A14B usa este codificador de texto. Borra antes Wan 2.2 A14B")
+        shutil.rmtree(folder)
+        self.known.pop(name, None)
+
+
+def repo_name(value):
+    value = re.sub(r"^https?://(www\.)?(huggingface\.co|hf\.co)/", "", value.strip()).split("?")[0].strip("/")
+    value = "/".join(value.split("/")[:2])
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", value) or ".." in value:
+        raise ValueError("Escribe el nombre como aparece en Hugging Face, por ejemplo Qwen/Qwen3-4B")
+    return value
+
+
+def judge(cfg, names):
+    """Modo que usaría un modelo de texto a partir de su config.json, o un error que explica por qué no."""
+    kind = cfg.get("model_type")
+    if not any(n.endswith(".safetensors") for n in names):
+        other = "GGUF" if any(n.endswith(".gguf") for n in names) else "otro formato"
+        raise ValueError(f"Sus pesos están en {other}. KiboEngine necesita SafeTensors, normalmente en la versión original del modelo")
+    if kind in FAMILIES and kind != "qwen3_5":
+        try:
+            family(cfg)
+        except ValueError as exc:
+            raise ValueError(f"Esta variante de {kind} no está admitida: {exc}") from exc
+        if cfg.get("quantization_config") and kind != "gpt_oss":
+            raise ValueError("Es una versión cuantizada. Usa la original en BF16")
+        return "enjambre"
+    if cfg.get("quantization_config"):
+        raise ValueError("Es una versión cuantizada. Usa la original en BF16, F16 o F32")
+    if cfg.get("auto_map"):
+        raise ValueError("Necesita ejecutar código incluido en el modelo, y KiboEngine no lo hace por seguridad")
+    if any(cfg.get(k) for k in ("num_experts", "num_local_experts", "n_routed_experts", "moe_num_experts")):
+        raise ValueError(f"Es un modelo de expertos de una familia que aún no tiene ficha ({kind})")
+    if not any(str(a).endswith(("ForCausalLM", "LMHeadModel")) for a in cfg.get("architectures") or []):
+        raise ValueError("No es un modelo de texto")
+    return "universal"
+
+
+def consult(value):
+    """Mira en Hugging Face si un modelo se puede usar, antes de descargarlo."""
+    import tempfile
+    from fnmatch import fnmatch
+
+    from huggingface_hub import HfApi, hf_hub_download
+    from huggingface_hub.errors import GatedRepoError, HfHubHTTPError, RepositoryNotFoundError
+
+    repo = repo_name(value)
+    try:
+        info = HfApi().model_info(repo, files_metadata=True)
+        files = {s.rfilename: s.size or 0 for s in info.siblings}
+        if "config.json" not in files:
+            raise ValueError("No tiene config.json: no es un modelo de texto que se pueda ejecutar aquí")
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = json.loads(Path(hf_hub_download(repo, "config.json", local_dir=tmp)).read_text(encoding="utf-8"))
+    except GatedRepoError as exc:
+        raise ValueError("Su autor pide aceptar una licencia en Hugging Face. Todavía no se puede descargar desde aquí") from exc
+    except RepositoryNotFoundError as exc:
+        raise ValueError(f"No existe {repo} en Hugging Face, o es privado") from exc
+    except HfHubHTTPError as exc:
+        raise ValueError(f"Hugging Face no respondió bien: {exc}") from exc
+    used = [n for n in files if any(fnmatch(n, p) for p in TEXT_FILES) and not any(fnmatch(n, p) for p in TEXT_SKIP)]
+    mode = judge(cfg, used)
+    size = sum(files[n] for n in used) / GB
+    card = text(repo.split("/")[1], repo, round(size, 1), "")
+    card["license"] = (info.card_data or {}).get("license") or "sin indicar" if info.card_data else "sin indicar"
+    card.update(mode=mode, repo=repo, per_token_gb=card["gb"])
+    if mode == "enjambre":
+        card["per_token_gb"] = None
+        if inner := cfg.get("moe_intermediate_size") or (cfg.get("intermediate_size") if cfg["model_type"] == "olmoe" else None):
+            each = 6 * cfg["hidden_size"] * inner * cfg["num_hidden_layers"] / GB  # tres matrices de 16 bits por experto
+            count = cfg.get("num_experts") or cfg.get("num_local_experts")
+            card["per_token_gb"] = round(each * cfg.get("num_experts_per_tok", 8), 2)
+            card["shared_gb"] = round(max(0.0, size - each * count), 1)
+    card["advice"] = (
+        "Modelo de expertos: solo lee los que usa cada palabra."
+        if mode == "enjambre"
+        else "Modelo denso: usa todos sus pesos en cada palabra. Si no cabe en la memoria irá lento."
+    )
+    return card

@@ -1,0 +1,117 @@
+{
+  "version": "0.14.1",
+  "date": "2026-12-24 13:40",
+  "system": "Windows 10.0.26300",
+  "cpu": "AMD Ryzen 7 5800U with Radeon Graphics",
+  "cores": 8,
+  "ram_gb": 16.5,
+  "gpu": "RTX 3050 Ti",
+  "vram_gb": 4.0,
+  "driver": "617.42",
+  "disk_gb_s": 1.74,
+  "model": "gpt-oss-20b",
+  "model_gb": 13.8,
+  "where": "GPU y CPU, 224 expertos en la GPU",
+  "load_s": 6.7,
+  "runs": [
+    {
+      "tokens": 64,
+      "first_s": 6.9,
+      "speed": 4.04,
+      "digest": "760ee02bf8ab",
+      "power": {
+        "reading": {
+          "system": null,
+          "cpu": 5.38,
+          "gpu": 16.24,
+          "ghz": 1.95,
+          "gpu_mhz": 1145.69,
+          "plugged": true
+        },
+        "writing": {
+          "system": null,
+          "cpu": 5.99,
+          "gpu": 14.89,
+          "ghz": 1.96,
+          "gpu_mhz": 764.55,
+          "plugged": true
+        }
+      }
+    },
+    {
+      "tokens": 64,
+      "first_s": 6.1,
+      "speed": 4.05,
+      "digest": "760ee02bf8ab",
+      "power": {
+        "reading": {
+          "system": null,
+          "cpu": 6.07,
+          "gpu": 16.63,
+          "ghz": 1.97,
+          "gpu_mhz": 965.21,
+          "plugged": true
+        },
+        "writing": {
+          "system": null,
+          "cpu": 5.98,
+          "gpu": 14.15,
+          "ghz": 1.96,
+          "gpu_mhz": 746.48,
+          "plugged": true
+        }
+      }
+    },
+    {
+      "tokens": 64,
+      "first_s": 5.9,
+      "speed": 4.01,
+      "digest": "760ee02bf8ab",
+      "power": {
+        "reading": {
+          "system": null,
+          "cpu": 6.04,
+          "gpu": 16.36,
+          "ghz": 1.97,
+          "gpu_mhz": 883.08,
+          "plugged": true
+        },
+        "writing": {
+          "system": null,
+          "cpu": 6.02,
+          "gpu": 14.47,
+          "ghz": 1.96,
+          "gpu_mhz": 716.6,
+          "plugged": true
+        }
+      }
+    }
+  ],
+  "idle": {
+    "system": null,
+    "cpu": 3.66,
+    "gpu": 12.6,
+    "ghz": 1.92,
+    "gpu_mhz": 1035.0,
+    "plugged": true
+  },
+  "plan": {
+    "limit": 100,
+    "boost": 2,
+    "mhz": 0
+  },
+  "sensors": [
+    "RAPL_Package0_Core0_CORE",
+    "RAPL_Package0_Core1_CORE",
+    "RAPL_Package0_Core2_CORE",
+    "RAPL_Package0_Core3_CORE",
+    "RAPL_Package0_Core4_CORE",
+    "RAPL_Package0_Core5_CORE",
+    "RAPL_Package0_Core6_CORE",
+    "RAPL_Package0_Core7_CORE",
+    "RAPL_Package0_PKG",
+    "_Total"
+  ],
+  "ram_peak_gib": 4.9,
+  "ram_free_min_gib": 2.0
+}

@@ -1,0 +1,19 @@
+{
+  "llama-cpu": {
+    "error": "llama.cpp terminó al cargar. Ver llama-cpu.log",
+    "process_ram_peak_mib": 164,
+    "system_ram_free_min_mib": 196,
+    "disk_read_gb": 7.9
+  },
+  "llama-gpu": {
+    "tokens": 64,
+    "tokens_per_s": 0.961,
+    "prompt_s": 208.79,
+    "total_s": 274.34,
+    "load_s": 26.3,
+    "text": "<|channel|>analysis<|message|>Need concise answer three sentences in Spanish.<|end|><|start|>assistant<|channel|>final<|message|>La duración del día varía a lo largo del año porque la Tierra está inclinada ≈ 23,5 ° respecto a su plano orbital alrededor del Sol. Esa inclinación hace que, a medida que la Tierra gira alrededor",
+    "process_ram_peak_mib": 11137,
+    "system_ram_free_min_mib": 223,
+    "disk_read_gb": 92.2
+  }
+}

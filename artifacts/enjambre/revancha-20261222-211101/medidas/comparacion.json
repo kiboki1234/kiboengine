@@ -1,0 +1,77 @@
+{
+  "kibo-discreto": {
+    "tokens": 128,
+    "tokens_per_s": 0.946,
+    "prompt_s": 47.64,
+    "total_s": 181.88,
+    "text": "<|channel|>analysis<|message|>Need concise answer three sentences in Spanish.<|end|><|start|>assistant<|channel|>final<|message|>La duración del día varía a lo largo del año porque la Tierra está inclinada ≈ 23,5 ° respecto a su plano orbital y esa inclinación hace que, durante su movimiento alrededor del Sol, diferentes latitudes reciban distintas cantidades de luz solar. Cuando el hemisferio donde estás está inclinado hacia el Sol, el Sol sale antes y se pone más tarde, alargándose el día; cuando está inclinado en sentido contrario, el Sol recorre un arco más bajo en el cielo y el día se acorta.",
+    "hit_rate": 0.695,
+    "gb_per_token": 0.581,
+    "gpu_mib": 2780,
+    "gpu_hits": 5201,
+    "gpu_s": 15.27,
+    "gpu_error": null,
+    "cache_final_mib": 4979,
+    "stage_s": {
+      "attention": 18.12,
+      "experts": 158.87,
+      "head": 4.59
+    },
+    "decode_s": {
+      "attention": 14.38,
+      "experts": 115.22,
+      "head": 4.35,
+      "thread_read": 340.98,
+      "thread_compute": 64.62,
+      "gpu": 15.27
+    },
+    "thread_read_s": 509.25,
+    "thread_compute_s": 106.78,
+    "process_ram_peak_mib": 8276,
+    "system_ram_free_min_mib": 1194,
+    "disk_read_gb": 107.9
+  },
+  "llama-cpu": {
+    "tokens": 119,
+    "tokens_per_s": 1.04,
+    "prompt_s": 61.06,
+    "total_s": 174.48,
+    "load_s": 11.7,
+    "text": "<|channel|>analysis<|message|>Need concise answer three sentences in Spanish.<|end|><|start|>assistant<|channel|>final<|message|>La duración del día varía a lo largo del año porque la Tierra está inclinada ≈ 23,5 ° respecto a su plano orbital alrededor del Sol. Esa inclinación hace que, a medida que la Tierra gira alrededor del Sol, diferentes latitudes reciban más o menos luz solar en distintas épocas del año. Cuando el hemisferio donde estás está inclinado hacia el Sol, los días son más largos; cuando está inclinado en sentido contrario, los días son más cortos.",
+    "process_ram_peak_mib": 11894,
+    "system_ram_free_min_mib": 7,
+    "disk_read_gb": 119.6
+  },
+  "kibo-maximo": {
+    "tokens": 128,
+    "tokens_per_s": 0.933,
+    "prompt_s": 42.77,
+    "total_s": 178.83,
+    "text": "<|channel|>analysis<|message|>Need concise answer three sentences in Spanish.<|end|><|start|>assistant<|channel|>final<|message|>La duración del día varía a lo largo del año porque la Tierra está inclinada ≈ 23,5 ° respecto a su plano orbital y esa inclinación hace que, durante su movimiento alrededor del Sol, diferentes latitudes reciban distintas cantidades de luz solar. Cuando el hemisferio donde estás está inclinado hacia el Sol, el Sol sale antes y se pone más tarde, alargándose el día; cuando está inclinado en sentido contrario, el Sol recorre un arco más bajo en el cielo y el día se acorta.",
+    "hit_rate": 0.733,
+    "gb_per_token": 0.509,
+    "gpu_mib": 2780,
+    "gpu_hits": 5201,
+    "gpu_s": 15.86,
+    "gpu_error": null,
+    "cache_final_mib": 6139,
+    "stage_s": {
+      "attention": 20.17,
+      "experts": 153.23,
+      "head": 5.1
+    },
+    "decode_s": {
+      "attention": 15.97,
+      "experts": 115.5,
+      "head": 4.3,
+      "thread_read": 334.46,
+      "thread_compute": 101.61,
+      "gpu": 15.86
+    },
+    "thread_read_s": 479.66,
+    "thread_compute_s": 168.85,
+    "process_ram_peak_mib": 9491,
+    "system_ram_free_min_mib": 1436,
+    "disk_read_gb": 104.2
+  }
+}

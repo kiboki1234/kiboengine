@@ -1,0 +1,110 @@
+{
+  "kibo-ultra": {
+    "tokens": 128,
+    "tokens_per_s": 2.492,
+    "prompt_s": 18.66,
+    "total_s": 69.61,
+    "text": "<|channel|>analysis<|message|>Need three sentences in Spanish.<|end|><|start|>assistant<|channel|>final<|message|>Una vacuna contiene fragmentos inactivos o atenuados del patógeno (o instrucciones genéticas para producirlos) que entrenan al sistema inmunitario a reconocer y atacar al invasor sin causar la enfermedad. Al exponerse a este “ejemplo” seguro, los linfocitos B y T generan anticuerpos y memoria inmunológica, de modo que una infección real será neutralizada rápidamente. Con el tiempo esa respuesta puede debilitarse o el patógeno puede mutar, por lo que se administran refuerzos",
+    "hit_rate": 0.917,
+    "gb_per_token": 0.774,
+    "gpu_mib": 1137,
+    "gpu_hits": 5259,
+    "gpu_s": 10.1,
+    "gpu_error": null,
+    "guesses": 6420,
+    "guesses_right": 4792,
+    "look_chance": [
+      [
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.2,
+        0.01,
+        0.11,
+        0.76,
+        0.99,
+        0.99,
+        0.98,
+        0.92,
+        0.88,
+        0.78,
+        0.75
+      ]
+    ],
+    "cache_final_mib": 5093,
+    "stage_s": {
+      "attention": 9.24,
+      "experts": 56.47,
+      "head": 3.48
+    },
+    "decode_s": {
+      "attention": 7.89,
+      "experts": 39.23,
+      "head": 3.45,
+      "thread_read": 200.34,
+      "thread_compute": 76.53,
+      "gpu": 9.07
+    },
+    "thread_read_s": 285.55,
+    "thread_compute_s": 119.0,
+    "process_ram_peak_mib": 6076,
+    "system_ram_free_min_mib": 1254,
+    "disk_read_gb": 135.6
+  },
+  "kibo-normal": {
+    "tokens": 128,
+    "tokens_per_s": 2.487,
+    "prompt_s": 18.16,
+    "total_s": 69.23,
+    "text": "<|channel|>analysis<|message|>Need three sentences in Spanish.<|end|><|start|>assistant<|channel|>final<|message|>Una vacuna contiene fragmentos inactivos o atenuados del patógeno (o instrucciones genéticas para producirlos) que entrenan al sistema inmunitario a reconocer y atacar al invasor sin causar la enfermedad. Al exponerse a este “ejemplo” seguro, los linfocitos B y T generan anticuerpos y memoria inmunológica, de modo que una infección real será neutralizada rápidamente. Con el tiempo esa respuesta puede debilitarse o el patógeno puede mutar, por lo que se administran refuerzos",
+    "hit_rate": 0.909,
+    "gb_per_token": 0.842,
+    "gpu_mib": 884,
+    "gpu_hits": 4479,
+    "gpu_s": 8.77,
+    "gpu_error": null,
+    "guesses": 6977,
+    "guesses_right": 5242,
+    "look_chance": [
+      [
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.2,
+        0.01,
+        0.11,
+        0.75,
+        0.99,
+        0.99,
+        0.98,
+        0.92,
+        0.88,
+        0.78,
+        0.75
+      ]
+    ],
+    "cache_final_mib": 4450,
+    "stage_s": {
+      "attention": 8.04,
+      "experts": 57.37,
+      "head": 3.41
+    },
+    "decode_s": {
+      "attention": 6.88,
+      "experts": 40.43,
+      "head": 3.38,
+      "thread_read": 217.52,
+      "thread_compute": 62.88,
+      "gpu": 7.75
+    },
+    "thread_read_s": 301.93,
+    "thread_compute_s": 96.56,
+    "process_ram_peak_mib": 5439,
+    "system_ram_free_min_mib": 2078,
+    "disk_read_gb": 144.2
+  }
+}

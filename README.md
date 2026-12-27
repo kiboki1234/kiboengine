@@ -1,0 +1,252 @@
+# KiboEngine
+
+Ejecuta en tu PC modelos de IA más grandes que tu memoria: conversación, imágenes, vídeo y 3D, sin enviar nada a internet.
+
+![Ventana de KiboEngine](imagenes/conversar.png)
+
+El motor deja los pesos en el SSD y lee en cada palabra solo los que esa palabra usa. En un portátil con 16 GB de RAM y una RTX 3050 Ti de 4 GB:
+
+| Qué | Resultado |
+|---|---|
+| gpt-oss-120b, 65 GB, pesos publicados, con 9 o 10 GB copiados en un segundo SSD | Entre 2,2 y 2,5 tokens/s con 5,3 a 7 GiB de RAM |
+| gpt-oss-120b, con un solo SSD | Entre 1,8 y 2 tokens/s con 7 a 8,3 GiB de RAM |
+| Gemma 4 26B, los pesos de 4 bits de Google, modo normal | Entre 9,6 y 10,5 tokens/s con unos 6 GiB de RAM |
+| Gemma 4 26B, modo ultra | Entre 10,8 y 12,2 tokens/s con unos 7,4 GiB de RAM |
+| Loyal 6GB (Qwen3.8 27B con pesos de tres valores), modo ultra | 6,9 tokens/s con 3,9 GiB de RAM y 2,9 GiB de vídeo. llama.cpp, 3,4 |
+| gpt-oss-20b, modo ultra | 6,5 tokens/s con 6,9 GiB de RAM |
+| OLMoE 1B-7B | 5,9 tokens/s con 6,3 GiB de RAM |
+| Leer un texto de 4.000 tokens | 50 s con Gemma, 28 con gpt-oss-20b, 54 con gpt-oss-120b. Entre 7 y 22 s si ya se había leído |
+| Vídeo de 5 s a 832×480 con Wan 2.2 A14B | 19 minutos con 2,8 GiB de RAM |
+| Modelo 3D con color a partir de una imagen, con TripoSG | 187 segundos |
+
+La velocidad depende de la RAM libre: con menos memoria disponible, gpt-oss-120b escribió entre 1,9 y 2 tokens/s. Las conversaciones que ya no caben se resumen solas en un grafo de datos, sin borrar el texto original.
+
+Son medidas de una o dos ejecuciones en un solo equipo. Más abajo están los [requisitos](#qué-necesitas-para-usarlo) y la [investigación](#investigación).
+
+## Qué necesitas para usarlo
+
+Para la versión 0.26.4, en un PC con Windows:
+
+| | Mínimo | Recomendado |
+|---|---|---|
+| Sistema | Windows 10 u 11 de 64 bits | Windows 11 |
+| Procesador | x86-64 con AVX2 | 8 núcleos |
+| RAM | 8 GB, solo con algunos modelos | 16 GB o más |
+| Disco | SSD con sitio para el modelo | SSD NVMe. Un segundo SSD interno ayuda con los modelos que no caben en la RAM |
+| Tarjeta | Ninguna para conversar | NVIDIA de 4 GB o más. Es obligatoria para imágenes y vídeo |
+| Programa | 0,4 GB | |
+| Internet | Solo para descargar modelos y componentes | |
+
+No hacen falta Python, CUDA ni permisos de administrador. Las tarjetas AMD e Intel no se usan todavía. Todo se ha probado en un solo equipo de 16 GB: los mínimos son los que comprueba la aplicación, no equipos medidos.
+
+**Qué pide cada modelo:**
+
+| Modelo | Para qué | Descarga | RAM del PC desde | Tarjeta |
+|---|---|---|---|---|
+| Gemma 4 26B | Conversar. El más rápido | 14,5 GB | 8 GB | Opcional |
+| gpt-oss-20b | Conversar | 13,8 GB | 8 GB | Opcional |
+| OLMoE 7B | Conversar, mejor en inglés | 13,8 GB | 8 GB | Opcional |
+| Loyal 6GB | Conversar | 6,2 GB | 12 GB | Opcional |
+| gpt-oss-120b | Conversar. El más capaz | 65,3 GB | 8 GB justos, mejor 16 | Opcional |
+| Qwen-Image 2512 | Imágenes | 58,6 GB | 8 GB | NVIDIA de 4 GB |
+| Wan 2.2 A14B | Vídeo | 72,8 GB | 8 GB | NVIDIA de 4 GB |
+| TripoSG y Hunyuan3D-2mv | 3D | 8 y 5 GB | 8 GB, mejor 12 | Muy recomendable: sin ella puede tardar horas |
+
+Imágenes, vídeo, 3D y los modelos sin expertos usan además PyTorch. La aplicación lo descarga con un botón: unos 2,5 GB, que ocupan 4,7. Para eso se recomienda el controlador de NVIDIA 551.61 o posterior, y el 572.61 con las tarjetas RTX 50.
+
+Hunyuan3D-2mv tiene una licencia propia que no permite usarlo en la Unión Europea, el Reino Unido ni Corea del Sur.
+
+## Instalar y empezar
+
+1. Descarga `KiboEngine-Instalador-0.26.4.exe` desde [Releases](https://github.com/kiboki1234/kiboengine/releases) y ábrelo. El programa no está firmado, así que Windows puede mostrar un aviso.
+2. Elige en qué carpeta guardar los modelos. Mejor en el SSD más rápido.
+3. En **Biblioteca**, descarga un modelo. La aplicación dice cuáles van bien en tu PC. Gemma 4 26B es un buen comienzo.
+4. En **Texto**, escribe tu primera pregunta. Con un portátil, conecta el cargador.
+5. Si quieres afinarlo, abre **Este PC**, **Ajustes del motor**, y pulsa **Medir este equipo**.
+
+<details>
+<summary>Desde el código</summary>
+
+Con Python 3.10 o posterior de 64 bits:
+
+```
+git clone https://github.com/kiboki1234/kiboengine
+cd kiboengine
+python -m venv .venv
+.venv\Scripts\pip install -e .
+```
+
+Con eso ya se puede conversar con los modelos de expertos. Abre `KiboEngine.cmd`, o ejecuta `python -m kiboengine`. Para imágenes, vídeo, 3D y modelos densos hace falta además PyTorch:
+
+```
+.venv\Scripts\pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+.venv\Scripts\pip install -e ".[crear]"
+```
+
+</details>
+
+## Investigación
+
+Resumen del informe del 27 de diciembre de 2026. El completo, con el método, todas las tablas, 49 referencias y los datos de cada gráfico, está en el apartado **Investigación** de la aplicación. No tiene revisión por pares.
+
+### Las cuatro preguntas
+
+| Pregunta | Respuesta corta |
+|---|---|
+| ¿Qué limita la velocidad? | Si el modelo no cabe en memoria, lo que se lee del disco. Si cabe, el cálculo |
+| ¿Se puede acelerar sin cambiar la respuesta? | Sí en los modelos de expertos comprobados. No en Loyal 6GB, donde a veces cambia una palabra |
+| ¿Cuánta RAM hace falta como mínimo? | Menos de 200 KB de memoria de trabajo con KiboMicro, a cambio de decenas de segundos por token |
+| ¿Y con textos y conversaciones largas? | Leer 4.000 tokens tarda entre 2,6 y 4,7 veces menos que antes. Lo que ya no cabe se resume sin borrar el original |
+
+Un token es una palabra corta o parte de una larga.
+
+### Cómo funciona
+
+Un modelo de expertos tiene muchos bloques de pesos y usa unos pocos en cada token. El motor deja los pesos en el SSD, lee los que hacen falta, adelanta los probables y guarda en RAM y en la tarjeta los más usados.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="imagenes/informe/arch-oscuro.png">
+  <img alt="Arquitectura de KiboEngine: de la pregunta al token, con lo que calcula el procesador, la tarjeta y lo que lee el disco" src="imagenes/informe/arch-claro.png" width="720">
+</picture>
+
+### Velocidad al escribir
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="imagenes/informe/now-oscuro.png">
+  <img alt="Tokens por segundo de cada modelo: Gemma 10,5; Loyal 6,6 y 6,9; gpt-oss-20b 5,9 y 6,5; OLMoE 5,9; gpt-oss-120b 2,2" src="imagenes/informe/now-claro.png" width="720">
+</picture>
+
+*Medido el 25 de diciembre, una ejecución por barra. El 27, con menos RAM disponible, todos fueron más lentos: Gemma, 7,3; gpt-oss-20b, 5,6; gpt-oss-120b, entre 1,9 y 2.*
+
+Frente a llama.cpp, con el mismo archivo y la misma pregunta:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="imagenes/informe/rivals-oscuro.png">
+  <img alt="KiboEngine y llama.cpp con Gemma 4 26B y Loyal 6GB" src="imagenes/informe/rivals-claro.png" width="720">
+</picture>
+
+*Una ejecución de cada uno. Puede haber ajustes mejores de llama.cpp.*
+
+Con gpt-oss-120b, leer de dos discos a la vez subió la velocidad un 28 % y un 20 % en dos sesiones:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="imagenes/informe/disks-oscuro.png">
+  <img alt="gpt-oss-120b con un disco y con dos" src="imagenes/informe/disks-claro.png" width="720">
+</picture>
+
+### Velocidad al leer
+
+Al leer un texto, un experto traído del disco sirve para muchos tokens. Por eso conviene calcular por bloques en la tarjeta. Lo leído se guarda en el SSD y no se calcula dos veces.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="imagenes/informe/reading-oscuro.png">
+  <img alt="Segundos para leer 4.000 tokens: Gemma de 232 a 50, gpt-oss-20b de 79 a 28, gpt-oss-120b de 139 a 54, OLMoE 19" src="imagenes/informe/reading-claro.png" width="720">
+</picture>
+
+*Una ejecución por barra. OLMoE no se pudo medir con la versión 0.22.*
+
+### Conversaciones largas
+
+Cada chat dispone de hasta 32.768 tokens. Al llegar al 75 %, el modelo resume lo antiguo en un grafo de datos. El texto original queda entero, con un índice para buscar en él.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="imagenes/informe/long-oscuro.png">
+  <img alt="Recorrido de una conversación larga: leer, recordar, resumir en un grafo y buscar" src="imagenes/informe/long-claro.png" width="720">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="imagenes/informe/compact-oscuro.png">
+  <img alt="Tokens antes y después de compactar: 1.003 a 210 con Gemma y 989 a 137 con gpt-oss-20b" src="imagenes/informe/compact-claro.png" width="720">
+</picture>
+
+*Después de compactar, Gemma respondió bien 9 de 9 datos y gpt-oss-20b, 8 de 9. Es una sola conversación inventada.*
+
+<details>
+<summary>Más gráficos: bytes por token, historia de gpt-oss-120b, escritura entre versiones y energía</summary>
+
+**Cuánto lee cada modelo por token.** Cuenta más que su tamaño en disco.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="imagenes/informe/cost-oscuro.png">
+  <img alt="GB de expertos por token de cada modelo" src="imagenes/informe/cost-claro.png" width="720">
+</picture>
+
+**gpt-oss-120b, etapa a etapa.**
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="imagenes/informe/story-oscuro.png">
+  <img alt="Velocidad de gpt-oss-120b en cada etapa del proyecto" src="imagenes/informe/story-claro.png" width="720">
+</picture>
+
+**Escribir, antes y después de los cambios en la lectura.** Donde hay dos ejecuciones, la barra es su media.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="imagenes/informe/writing-oscuro.png">
+  <img alt="Tokens por segundo con la versión 0.22 y con la actual" src="imagenes/informe/writing-claro.png" width="720">
+</picture>
+
+**Energía por token, el 24 de diciembre.** Solo procesador y tarjeta.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="imagenes/informe/energy-oscuro.png">
+  <img alt="Julios por token de cuatro modelos" src="imagenes/informe/energy-claro.png" width="720">
+</picture>
+
+</details>
+
+### Limitaciones
+
+- Todo se midió en un solo equipo, casi siempre con una ejecución por cifra. Diferencias de un 10 % pueden ser azar.
+- No se han pasado pruebas estándar de calidad ni se ha comparado con Colibri, el programa más parecido.
+- La memoria de conversaciones se probó con un solo chat, y Qwen-Image no se ha medido con el modelo real.
+- KiboMicro no se ha probado en una placa.
+
+Los gráficos se crean con `python scripts/export_figures.py`, a partir de los mismos datos que el informe.
+
+## Si tienes un segundo disco
+
+Una copia de parte del modelo en otro SSD permite leer de los dos a la vez. La aplicación la prepara sola si compensa. Para hacerla a mano, conversa primero con el modelo, para saber qué expertos conviene copiar, y ejecuta:
+
+```
+python -m kiboengine.core.twin models/gpt-oss-120b E:/kibo --gb 15
+```
+
+Tiene que ser otro disco físico, no otra partición del mismo. Con gpt-oss-120b, la velocidad subió un 20 y un 28 % en dos sesiones.
+
+## Ayuda a medirlo
+
+Solo se ha medido en un PC. Si lo pruebas en otro, abre **Este PC**, pulsa **Medir mi PC** y comparte el informe. No incluye tu nombre, tus carpetas ni tus conversaciones.
+
+## Documentación
+
+| Documento | Contenido |
+|---|---|
+| [docs/APLICACION.md](docs/APLICACION.md) | La aplicación, cómo se adapta a cada equipo y la API local |
+| [docs/MOTOR.md](docs/MOTOR.md) | Piezas del motor y cómo añadir una familia de modelos |
+| [docs/MODELOS3D.md](docs/MODELOS3D.md) | De una imagen a un modelo 3D |
+| [micro/README.md](micro/README.md) | KiboMicro: gpt-oss completo con menos de 200 KB de RAM |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Cómo hacer un fork, probar tus cambios y proponerlos |
+| [artifacts](artifacts) | Las medidas originales de los gráficos |
+
+## Colaborar
+
+Puedes hacer un fork, cambiar lo que quieras y proponerlo. Lo más útil ahora: medidas en otros equipos, tarjetas AMD e Intel, y más familias de modelos. Empieza por [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Trabajos parecidos
+
+Leer expertos desde el SSD no es una idea exclusiva de este proyecto. [Zorlo](https://scholarbro.com/p/489538-zorlo-running-large-mixture-of-experts-models-on-low-ram-pcs-by-strea) y [ExpertStream](https://github.com/arancool3000/expertstream) siguen el mismo enfoque. [Colibri](https://github.com/JustVugg/colibri) es el más parecido y admite más modelos y equipos. [llama.cpp](https://github.com/ggml-org/llama.cpp) es la referencia con la que se compara.
+
+## Autores
+
+Andres Espin, Claude Opus 5.6 y GPT Astra 3.6. Los dos últimos son modelos de IA.
+
+## Licencia
+
+[Apache 2.0](LICENSE). Copyright 2026 Andres Espin. En resumen:
+
+- Puedes usarlo, modificarlo y distribuirlo, también en productos comerciales y de código cerrado.
+- Si lo distribuyes, incluye la licencia y el archivo [NOTICE](NOTICE), y señala los archivos que hayas cambiado.
+- Quien aporta código concede también el uso de sus patentes sobre ese código.
+- No permite usar el nombre KiboEngine como marca propia, y se ofrece sin garantía.
+
+Vale el texto de la licencia, no este resumen. Los modelos de IA y los programas de terceros tienen sus propias licencias: la aplicación muestra la de cada modelo antes de descargarlo, y `AVISOS.txt`, en la carpeta instalada, enumera los componentes.

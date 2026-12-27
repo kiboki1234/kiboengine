@@ -1,0 +1,22 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+*.log
+*.part
+
+# Datos de quien usa el programa: nunca se suben
+/models/
+/conversaciones/
+/memoria/
+/lecturas/
+/creaciones/
+/mediciones/
+/equipo.json
+/.ventana/
+/.componente/
+/instalador/

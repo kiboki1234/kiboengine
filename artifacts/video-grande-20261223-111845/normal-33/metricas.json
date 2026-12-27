@@ -1,0 +1,128 @@
+{
+  "settings": {
+    "model": "models\\Wan2.2-T2V-A14B",
+    "prompt": "A bright red electric passenger train speeds past the camera from left to right on straight horizontal tracks. Static tripod shot, unobstructed broadside view of the entire train moving quickly across the frame. The streamlined red locomotive enters from the left edge, travels past the center and exits the right edge, pulling matching red coaches with a white stripe and evenly spaced dark windows. The solid connected carriages roll smoothly along the rails at constant speed. A low stone railway bridge spans a green alpine meadow. Snowy peaks and evergreen forest in the distance, clear morning sunlight. Realistic railfan footage, sharp detail, continuous motion.",
+    "width": "832",
+    "height": "480",
+    "frames": "33",
+    "seed": "2025"
+  },
+  "status": "complete",
+  "steps": [
+    {
+      "step": 1,
+      "expert": "ruido alto",
+      "elapsed_s": 82.0,
+      "read_gb": 28.58,
+      "wait_read_s": 2.0,
+      "ahead": {
+        "ahead_ready": 406,
+        "ahead_missed": 1,
+        "ahead_wasted": 0
+      },
+      "ram_peak_mib": 2786,
+      "vram_peak_mib": 1142
+    },
+    {
+      "step": 2,
+      "expert": "ruido alto",
+      "elapsed_s": 80.9,
+      "read_gb": 28.57,
+      "wait_read_s": 1.2,
+      "ahead": {
+        "ahead_ready": 812,
+        "ahead_missed": 2,
+        "ahead_wasted": 0
+      },
+      "ram_peak_mib": 2786,
+      "vram_peak_mib": 1144
+    },
+    {
+      "step": 3,
+      "expert": "ruido bajo",
+      "elapsed_s": 81.8,
+      "read_gb": 28.58,
+      "wait_read_s": 2.4,
+      "ahead": {
+        "ahead_ready": 406,
+        "ahead_missed": 1,
+        "ahead_wasted": 0
+      },
+      "ram_peak_mib": 2786,
+      "vram_peak_mib": 1144
+    },
+    {
+      "step": 4,
+      "expert": "ruido bajo",
+      "elapsed_s": 83.7,
+      "read_gb": 28.57,
+      "wait_read_s": 1.5,
+      "ahead": {
+        "ahead_ready": 812,
+        "ahead_missed": 2,
+        "ahead_wasted": 0
+      },
+      "ram_peak_mib": 2786,
+      "vram_peak_mib": 1144
+    }
+  ],
+  "sessions": 1,
+  "seconds": {
+    "text": 42.6,
+    "diffusion": 330.5,
+    "decode": 64.3
+  },
+  "device": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+  "vram_free_mib": 3295,
+  "text_token_counts": [
+    147
+  ],
+  "text_encoder": {
+    "ahead_ready": 0,
+    "ahead_missed": 168,
+    "ahead_wasted": 0,
+    "weight_bytes": 11361820672,
+    "dtypes": [
+      "BF16"
+    ],
+    "tensors": 242,
+    "file_read_bytes": 9262415872,
+    "weight_h2d_bytes": 9262727168,
+    "cache_hit_bytes": 0,
+    "shared_projection_hit_bytes": 0,
+    "shared_projection_peak_bytes": 0,
+    "resident_bytes": 0,
+    "weight_read_s": 7.746307599823922,
+    "elapsed_s": 21.428606499976013
+  },
+  "tiles": [
+    256,
+    256,
+    192,
+    192
+  ],
+  "video": {
+    "frames": 33,
+    "width": 832,
+    "height": 480,
+    "fps": 16,
+    "seconds": 2.0625,
+    "sha256": "7feb5c7d3f9aae7803fe76e8a013ed6c57381e7859a8e8bb8b0621a6bea6f761",
+    "unique_frames": 33,
+    "rgb_std": 57.69271871407508,
+    "mean_absolute_frame_delta": 6.825198885925813
+  },
+  "ram_peak_mib": 2786,
+  "vram_peak_mib": 2982,
+  "courtesy": {
+    "mode": "equilibrado",
+    "paused_s": 40.346,
+    "worked_s": 334.125,
+    "min_duty": 0.685,
+    "max_duty": 0.9,
+    "samples": 340,
+    "low_memory_samples": 0,
+    "reserve_mib": 1257
+  },
+  "total_minutes": 7.3
+}

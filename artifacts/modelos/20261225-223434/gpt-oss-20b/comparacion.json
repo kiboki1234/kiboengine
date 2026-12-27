@@ -1,0 +1,110 @@
+{
+  "kibo-normal": {
+    "tokens": 128,
+    "tokens_per_s": 5.909,
+    "prompt_s": 6.82,
+    "total_s": 28.32,
+    "text": "<|channel|>analysis<|message|>Need 3 sentences Spanish.<|end|><|start|>assistant<|channel|>final<|message|>El eje de la Tierra está inclinado unos 23,5 grados respecto a su plano orbital, lo que hace que la cantidad de luz solar que incide sobre cada zona varíe a lo largo del año. Cuando el hemisferio que observamos está inclinado hacia el Sol, los días son más largos porque el Sol permanece más tiempo sobre el horizonte; cuando está inclinado alejándose, los días acortan. Este cambio periódico en la longitud de los días se repite cada 365,25 días, dando lugar a",
+    "hit_rate": 0.988,
+    "gb_per_token": 0.064,
+    "gpu_mib": 1491,
+    "gpu_hits": 6343,
+    "gpu_s": 6.97,
+    "gpu_error": null,
+    "guesses": 517,
+    "guesses_right": 357,
+    "look_chance": [
+      [
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.2,
+        0.01,
+        0.18,
+        0.82,
+        1.0,
+        1.0,
+        0.97,
+        0.89,
+        0.75,
+        0.75,
+        0.75
+      ]
+    ],
+    "cache_final_mib": 6114,
+    "stage_s": {
+      "attention": 5.85,
+      "experts": 18.68,
+      "head": 3.53
+    },
+    "decode_s": {
+      "attention": 4.77,
+      "experts": 13.03,
+      "head": 3.49,
+      "thread_read": 16.56,
+      "thread_compute": 26.12,
+      "gpu": 5.88
+    },
+    "thread_read_s": 42.15,
+    "thread_compute_s": 40.74,
+    "process_ram_peak_mib": 6931,
+    "system_ram_free_min_mib": 2253,
+    "disk_read_gb": 19.2
+  },
+  "kibo-ultra": {
+    "tokens": 128,
+    "tokens_per_s": 6.529,
+    "prompt_s": 6.35,
+    "total_s": 25.8,
+    "text": "<|channel|>analysis<|message|>Need 3 sentences Spanish.<|end|><|start|>assistant<|channel|>final<|message|>El eje de la Tierra está inclinado unos 23,5 grados respecto a su plano orbital, lo que hace que la cantidad de luz solar que incide sobre cada zona varíe a lo largo del año. Cuando el hemisferio que observamos está inclinado hacia el Sol, los días son más largos porque el Sol permanece más tiempo sobre el horizonte; cuando está inclinado alejándose, los días acortan. Este cambio periódico en la longitud de los días se repite cada 365,25 días, dando lugar a",
+    "hit_rate": 0.991,
+    "gb_per_token": 0.048,
+    "gpu_mib": 1744,
+    "gpu_hits": 7001,
+    "gpu_s": 7.31,
+    "gpu_error": null,
+    "guesses": 399,
+    "guesses_right": 281,
+    "look_chance": [
+      [
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.2,
+        0.01,
+        0.19,
+        0.83,
+        0.99,
+        1.0,
+        0.98,
+        0.89,
+        0.75,
+        0.75,
+        0.75
+      ]
+    ],
+    "cache_final_mib": 6215,
+    "stage_s": {
+      "attention": 5.81,
+      "experts": 16.21,
+      "head": 3.58
+    },
+    "decode_s": {
+      "attention": 4.75,
+      "experts": 10.97,
+      "head": 3.55,
+      "thread_read": 12.25,
+      "thread_compute": 29.08,
+      "gpu": 6.24
+    },
+    "thread_read_s": 36.25,
+    "thread_compute_s": 44.71,
+    "process_ram_peak_mib": 7038,
+    "system_ram_free_min_mib": 2204,
+    "disk_read_gb": 17.2
+  }
+}

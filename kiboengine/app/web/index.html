@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KiboEngine</title>
+<link rel="icon" href="/icono.svg?v=2">
+<script src="/tema.js"></script>
+<link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+<div id="splash" role="status"><img src="/icono.svg?v=2" alt=""><strong>KiboEngine</strong><p>Abriendo</p><i></i></div>
+<aside>
+  <h1><img src="/icono.svg?v=2" alt="">KiboEngine</h1>
+  <nav aria-label="Secciones">
+    <button data-go="text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>Texto</button>
+    <button data-go="image"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5M15.5 9.5h.01"/></svg>Imágenes</button>
+    <button data-go="video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h12v12H3zM15 10.5l6-3.5v10l-6-3.5"/></svg>Vídeo</button>
+    <button data-go="audio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 6.5v11M12 3.5v17M16 7.5v9M20 10v4"/></svg>Audio<small>Pronto</small></button>
+    <button data-go="shape"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>Modelos 3D</button>
+    <hr>
+    <button data-go="models"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5"/></svg>Biblioteca</button>
+    <button data-go="pc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zM8 20h8M12 16v4"/></svg>Este PC<i id="pc-mark" hidden></i></button>
+    <button data-go="paper"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7"/></svg>Investigación</button>
+  </nav>
+  <section id="talks" aria-label="Conversaciones guardadas">
+    <button id="new-talk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Nueva conversación</button>
+    <div></div>
+  </section>
+  <section id="machine" aria-live="off">
+    <button id="activity" hidden></button>
+    <button id="fold" aria-expanded="true" aria-controls="meters">Uso del PC<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div id="meters" title="Uso de todo el PC en este momento, no solo de KiboEngine"></div>
+    <p><button id="version" title="Ver este PC"></button><button id="theme"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 8 8 6 6 0 0 1-8-8z"/></svg></button></p>
+  </section>
+</aside>
+
+<main>
+  <nav id="tabs" aria-label="Opciones" hidden></nav>
+  <section id="chat" class="page">
+    <div id="thread" tabindex="0" aria-label="Conversación"></div>
+    <form id="ask">
+      <textarea id="prompt" rows="1" placeholder="Escribe un mensaje" aria-label="Mensaje"></textarea>
+      <div>
+        <select id="chat-model" aria-label="Modelo"></select>
+        <select id="effort" aria-label="Razonamiento"><option value="low">Razonamiento breve</option><option value="medium">Razonamiento medio</option><option value="high">Razonamiento profundo</option></select>
+        <select id="pace" aria-label="Cuánto usa del PC" title="Cuánto usa del PC. Tranquilo deja más memoria y procesador libres. Ultra usa todo lo que puede y las demás aplicaciones pueden ir lentas. Cambiarlo vuelve a cargar el modelo."><option value="tranquilo">Modo tranquilo</option><option value="normal">Modo normal</option><option value="ultra">Modo ultra</option></select>
+        <span id="chat-state"></span>
+        <button id="release" type="button" hidden>Liberar memoria</button>
+        <button id="send" aria-label="Enviar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        <button id="halt" type="button" aria-label="Detener" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg></button>
+      </div>
+    </form>
+  </section>
+
+  <section id="image" class="page" hidden>
+    <div class="columns">
+      <form id="image-form">
+        <div id="image-model" class="picker"><label>Modelo <select></select></label><button type="button" class="main" hidden></button><p class="hint"></p></div>
+        <h2>Describe la imagen</h2>
+        <textarea id="image-prompt" aria-label="Descripción de la imagen" placeholder="A wooden sign that reads &quot;Quito&quot; on a green hill, morning light, photo"></textarea>
+        <p class="hint">Este modelo entiende mejor las descripciones en inglés. Di qué se ve, el lugar, la luz y el estilo. Si quieres un texto dentro de la imagen, ponlo entre comillas.</p>
+        <div class="fields">
+          <label>Tamaño <select id="image-size"><option value="1024x1024">1024×1024, más rápido</option><option value="1328x1328" selected>1328×1328, cuadrado</option><option value="1664x928">1664×928, horizontal</option><option value="928x1664">928×1664, vertical</option><option value="1472x1104">1472×1104, foto horizontal</option><option value="1104x1472">1104×1472, foto vertical</option></select></label>
+          <label>Uso del PC <select id="image-pace"><option value="silencioso">Suave</option><option value="equilibrado" selected>Equilibrado</option><option value="maximo">Máximo</option></select></label>
+          <label>Semilla <input id="image-seed" inputmode="numeric" placeholder="Al azar"></label>
+        </div>
+        <p id="image-guess" class="hint"></p>
+        <button class="main">Generar imagen</button>
+        <p class="error" role="alert"></p>
+      </form>
+      <div class="works" id="image-works"></div>
+    </div>
+  </section>
+
+  <section id="video" class="page" hidden>
+    <div class="columns">
+      <form id="video-form">
+        <div id="video-model" class="picker"><label>Modelo <select></select></label><button type="button" class="main" hidden></button><p class="hint"></p></div>
+        <h2>Describe la escena</h2>
+        <div id="scenes"></div>
+        <button type="button" id="add-scene" class="quiet">Añadir otra escena</button>
+        <label id="start" class="quiet"><input type="file" id="start-image" accept="image/png,image/jpeg,image/webp"><span>Empezar desde una imagen (opcional)</span></label>
+        <p class="hint">Las escenas se unen en un solo vídeo. Si cortas a otra toma, repite cómo es el protagonista con las mismas palabras. Este modelo entiende mejor las descripciones en inglés, con la cámara, el lugar, la luz y el movimiento.</p>
+        <div class="fields">
+          <label>Tamaño <select id="video-size"><option value="480x272">480×272, borrador</option><option value="832x480" selected>832×480, horizontal</option><option value="480x832">480×832, vertical</option><option value="640x640">640×640, cuadrado</option></select></label>
+          <label>Duración de cada escena <select id="video-frames"><option value="17">1 segundo</option><option value="33" selected>2 segundos</option><option value="49">3 segundos</option><option value="65">4 segundos</option><option value="81">5 segundos</option><option value="162">10 segundos</option><option value="243">15 segundos</option><option value="324">20 segundos</option><option value="486">30 segundos</option><option value="729">45 segundos</option><option value="972">1 minuto</option></select></label>
+          <label>Uso del PC <select id="video-pace"><option value="silencioso">Suave</option><option value="equilibrado" selected>Equilibrado</option><option value="maximo">Máximo</option></select></label>
+          <label>Semilla <input id="video-seed" inputmode="numeric" placeholder="Al azar"></label>
+        </div>
+        <p id="video-guess" class="hint"></p>
+        <button class="main">Generar vídeo</button>
+        <p class="error" role="alert"></p>
+      </form>
+      <div class="works" id="video-works"></div>
+    </div>
+  </section>
+
+  <section id="shape" class="page" hidden>
+    <div class="columns">
+      <form id="shape-form">
+        <div id="shape-model" class="picker"><label>Modelo <select></select></label><button type="button" class="main" hidden></button><p class="hint"></p></div>
+        <h2>Foto de frente</h2>
+        <label id="drop"><input type="file" id="image" accept="image/png,image/jpeg,image/webp"><img id="picked" alt="" hidden><span>Arrastra una imagen aquí o haz clic para buscarla</span></label>
+        <p class="hint">Un solo objeto, visto entero y sin cortar, sobre fondo liso y claro o transparente.</p>
+        <h3 id="sides-title">Más fotos, para el color</h3>
+        <div id="sides">
+          <label><input type="file" data-side="atras" accept="image/png,image/jpeg,image/webp"><img alt="" hidden><span>Por detrás</span></label>
+          <label><input type="file" data-side="izquierda" accept="image/png,image/jpeg,image/webp"><img alt="" hidden><span>Su lado izquierdo</span></label>
+          <label><input type="file" data-side="derecha" accept="image/png,image/jpeg,image/webp"><img alt="" hidden><span>Su lado derecho</span></label>
+        </div>
+        <p class="hint"><span id="sides-use"></span> Usa el mismo objeto, con la misma postura y una luz parecida. En una persona, su lado izquierdo es el de su mano izquierda.</p>
+        <div class="fields">
+          <label>Detalle <select id="shape-detail"><option value="512">Alto</option><option value="256">Medio</option></select></label>
+          <label>Uso del PC <select id="shape-pace"><option value="silencioso">Suave</option><option value="equilibrado" selected>Equilibrado</option><option value="maximo">Máximo</option></select></label>
+          <label class="check"><input type="checkbox" id="shape-color" checked> Poner el color de la imagen</label>
+        </div>
+        <button class="main">Generar 3D</button>
+        <p class="error" role="alert"></p>
+      </form>
+      <div class="works" id="shape-works"></div>
+    </div>
+  </section>
+
+  <section id="audio" class="page" hidden>
+    <h2>Audio</h2>
+    <p class="hint">Todavía no hay ningún modelo de audio que KiboEngine sepa ejecutar. El siguiente previsto es Qwen3-Omni, que escucha y habla. Cuando funcione, aparecerá aquí y en la Biblioteca.</p>
+  </section>
+
+  <section id="models" class="page" hidden>
+    <h2 id="models-title">Tus modelos, a escala de tu memoria</h2>
+    <p class="hint" id="scale-text"></p>
+    <div id="library"></div>
+    <h2>Biblioteca</h2>
+    <p class="hint">Modelos que KiboEngine sabe ejecutar. Se descargan de la página de su autor, con los pesos originales.</p>
+    <div id="shelf-tools"><input id="shelf-text" type="search" placeholder="Buscar en la biblioteca" aria-label="Buscar en la biblioteca"><select id="shelf-use" aria-label="Para qué"><option value="">Para todo</option><option value="conversar">Conversar</option><option value="razonar">Razonar</option><option value="programar">Programar</option><option value="imagen">Crear imágenes</option><option value="video">Crear vídeo</option><option value="3d">Crear 3D</option></select></div>
+    <div id="catalog"></div>
+    <form id="find">
+      <h2>¿No está en la biblioteca?</h2>
+      <p class="hint">Pega el nombre o el enlace de un modelo de texto de Hugging Face. Antes de descargar nada compruebo si puede funcionar aquí.</p>
+      <div class="row"><input id="repo" placeholder="Qwen/Qwen3-4B" aria-label="Modelo de Hugging Face"><button class="main">Comprobar</button></div>
+      <p class="error" role="alert"></p>
+      <div id="found"></div>
+    </form>
+  </section>
+
+  <section id="pc" class="page" hidden>
+    <div data-part="equipo">
+    <h2>Este PC</h2>
+    <div id="driver" class="notice" hidden></div>
+    <dl id="facts"></dl>
+    <div id="graphics" class="notice" hidden></div>
+    <div id="twins" class="notice" hidden></div>
+    <div id="memo" class="notice" hidden></div>
+    </div>
+    <div data-part="ajustes">
+    <h2>Ajustes del motor</h2>
+    <p class="hint">KiboEngine elige estos valores según tu equipo. Puedes cambiarlos: las respuestas son las mismas, solo cambian la velocidad y lo que usa del PC. Valen para los modelos de texto de expertos, como gpt-oss, Gemma u OLMoE.</p>
+    <div class="row"><label>Ver el efecto en <select id="tune-model"></select></label><button type="button" id="tune-measure" class="quiet">Medir este equipo</button><span id="tune-measured" class="hint"></span></div>
+    <p id="tune-effect" class="notice" role="status" hidden></p>
+    <form id="tune"><div id="knobs"></div>
+      <div class="row"><button class="main">Guardar</button><button type="button" id="tune-auto" class="quiet">Todo en automático</button><span role="status"></span></div>
+      <p class="error" role="alert"></p>
+    </form>
+    </div>
+    <div data-part="medir">
+    <h2>Medir este PC</h2>
+    <p class="hint">Hace tres veces la misma prueba con un modelo de texto y prepara un informe con tu equipo, la velocidad y el consumo de electricidad. Con el cargador desconectado también mide lo que gasta el equipo entero. Sirve para comparar KiboEngine en distintos PC. No incluye tu nombre, tus carpetas ni tus conversaciones, y no se envía a ninguna parte.</p>
+    <form id="bench">
+      <div class="row"><select id="bench-model" aria-label="Modelo para la prueba"></select><button class="main">Medir mi PC</button><button type="button" id="bench-stop" class="quiet" hidden>Detener</button></div>
+      <div id="bench-live" hidden><progress max="1"></progress><p class="hint"></p></div>
+      <p class="error" role="alert"></p>
+    </form>
+    <div id="report" hidden><pre></pre><div class="row"><button id="report-copy" class="main">Copiar informe</button><a id="report-file" class="quiet" download>Guardar como archivo</a><span role="status"></span></div></div>
+    </div>
+    <div data-part="equipo">
+    <h2>La aplicación</h2>
+    <p class="hint" id="about"></p>
+    <div class="row"><button id="shortcut" class="quiet">Crear acceso directo en el escritorio</button><button id="quit" class="quiet">Cerrar KiboEngine del todo</button><span id="shortcut-text"></span></div>
+    </div>
+  </section>
+
+  <section id="lab" class="page" hidden>
+    <h2>KiboMicro</h2>
+    <p class="hint">Un modelo gigante con menos de 200 KB de RAM en el motor. Lee los pesos del disco línea a línea, los usa y los olvida, así que es muy lento. Es una demostración: no conversa, continúa la frase que empieces.</p>
+    <form id="micro">
+      <label for="micro-text">Principio de la frase</label>
+      <textarea id="micro-text" rows="2" maxlength="300">La capital de Ecuador es</textarea>
+      <div class="fields">
+        <label>Modelo <select id="micro-model"></select></label>
+        <label>Cuánto añadir <select id="micro-count"><option value="4">4 trozos</option><option value="8" selected>8 trozos</option><option value="16">16 trozos</option><option value="32">32 trozos</option></select></label>
+      </div>
+      <p class="hint">Un trozo es una palabra corta o parte de una larga. Mientras trabaja, no se puede conversar ni crear vídeos.</p>
+      <div class="row"><button class="main">Continuar la frase</button><button type="button" id="micro-stop" class="quiet" hidden>Detener</button></div>
+      <p class="error" role="alert"></p>
+    </form>
+    <div id="micro-out" hidden>
+      <progress max="1"></progress>
+      <p class="hint" id="micro-stage" role="status"></p>
+      <blockquote><span></span><strong></strong></blockquote>
+      <dl></dl>
+    </div>
+  </section>
+
+  <section id="paper" class="page" hidden></section>
+</main>
+
+<dialog id="viewer"><button class="quiet close">Cerrar</button><canvas aria-label="Modelo 3D. Arrastra para girarlo"></canvas><p class="hint">Arrastra para girar. Rueda para acercar.</p></dialog>
+<dialog id="confirm"><form method="dialog"><p></p><div class="row"><button value="no" class="quiet">Cancelar</button><button value="yes" class="main stop"></button></div></form></dialog>
+<script src="/visor.js"></script>
+<script src="/investigacion.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

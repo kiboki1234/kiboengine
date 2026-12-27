@@ -1,0 +1,1204 @@
+{
+ "cost": [
+  {
+   "label": "Mixtral 8x7B, BF16",
+   "total": 93.4,
+   "gb": 22.55
+  },
+  {
+   "label": "Mixtral 8x7B, comprimido sin pérdida",
+   "total": 62,
+   "gb": 14.97
+  },
+  {
+   "label": "gpt-oss-120b",
+   "total": 65.2,
+   "gb": 1.91
+  },
+  {
+   "label": "OLMoE 1B-7B, BF16",
+   "total": 13.8,
+   "gb": 1.61
+  },
+  {
+   "label": "gpt-oss-20b",
+   "total": 13.8,
+   "gb": 1.27
+  }
+ ],
+ "story": [
+  {
+   "label": "Primera versión, solo CPU",
+   "speed": 0.684,
+   "tokens": 64,
+   "prompt": 36.0,
+   "total": 128.2,
+   "ram": 5.8,
+   "free": 2.4,
+   "disk": 106
+  },
+  {
+   "label": "Expertos frecuentes en la GPU",
+   "speed": 0.787,
+   "tokens": 64,
+   "prompt": 49.8,
+   "total": 129.8,
+   "ram": 9.2,
+   "free": 0.4,
+   "disk": 75
+  },
+  {
+   "label": "Lectura y cálculo en hilos nativos",
+   "speed": 0.933,
+   "tokens": 128,
+   "prompt": 42.8,
+   "total": 178.8,
+   "ram": 9.3,
+   "free": 1.4,
+   "disk": 104
+  },
+  {
+   "label": "Pesos compartidos en RAM",
+   "speed": 1.625,
+   "tokens": 128,
+   "prompt": 25.0,
+   "total": 103.2,
+   "ram": 8.8,
+   "free": 1.5,
+   "disk": 106
+  },
+  {
+   "label": "Menos RAM, sin adelantar",
+   "speed": 1.378,
+   "tokens": 128,
+   "prompt": 25.5,
+   "total": 117.7,
+   "ram": 6.2,
+   "free": 2.4,
+   "disk": 130
+  },
+  {
+   "label": "Menos RAM y selector adelantado",
+   "speed": 1.66,
+   "tokens": 128,
+   "prompt": 24.8,
+   "total": 101.3,
+   "ram": 6.1,
+   "free": 2.5,
+   "disk": 143
+  },
+  {
+   "label": "Más RAM para la caché, un disco",
+   "speed": 1.96,
+   "tokens": 128,
+   "prompt": 25.5,
+   "total": 90.3,
+   "ram": 8.3,
+   "free": 0.6,
+   "disk": 118
+  },
+  {
+   "label": "Dos discos y atención en la GPU",
+   "speed": 2.492,
+   "tokens": 128,
+   "prompt": 18.7,
+   "total": 69.6,
+   "ram": 5.9,
+   "free": 1.2,
+   "disk": 136
+  }
+ ],
+ "versus": [
+  {
+   "label": "KiboEngine, 8 hilos y GPU",
+   "speed": 1.625,
+   "tokens": 128,
+   "prompt": 25.0,
+   "total": 103.2,
+   "ram": 8.8,
+   "free": 1.5,
+   "disk": 106,
+   "who": "kibo"
+  },
+  {
+   "label": "KiboEngine, 4 hilos y GPU",
+   "speed": 1.517,
+   "tokens": 128,
+   "prompt": 25.9,
+   "total": 109.7,
+   "ram": 7.3,
+   "free": 2.1,
+   "disk": 118,
+   "who": "kibo"
+  },
+  {
+   "label": "llama.cpp, 8 hilos",
+   "speed": 1.368,
+   "tokens": 119,
+   "prompt": 59.6,
+   "total": 145.8,
+   "ram": 11.3,
+   "free": 0.2,
+   "disk": 120,
+   "who": "llama"
+  }
+ ],
+ "sessions": [
+  {
+   "label": "22 dic, 17:46",
+   "speed": 0.684,
+   "tokens": 64,
+   "prompt": 36.0,
+   "total": 128.2,
+   "ram": 5.8,
+   "free": 2.4,
+   "disk": 106,
+   "who": "kibo"
+  },
+  {
+   "label": "22 dic, 20:17",
+   "speed": 0.961,
+   "tokens": 64,
+   "prompt": 208.8,
+   "total": 274.3,
+   "ram": 10.9,
+   "free": 0.2,
+   "disk": 92,
+   "who": "llama",
+   "note": "GPU y expertos en CPU"
+  },
+  {
+   "label": "22 dic, 20:24",
+   "speed": 1.095,
+   "tokens": 64,
+   "prompt": 64.8,
+   "total": 122.4,
+   "ram": 11.3,
+   "free": 0.0,
+   "disk": 100,
+   "who": "llama",
+   "note": "CPU"
+  },
+  {
+   "label": "22 dic, 21:11",
+   "speed": 0.933,
+   "tokens": 128,
+   "prompt": 42.8,
+   "total": 178.8,
+   "ram": 9.3,
+   "free": 1.4,
+   "disk": 104,
+   "who": "kibo"
+  },
+  {
+   "label": "22 dic, 21:11",
+   "speed": 1.04,
+   "tokens": 119,
+   "prompt": 61.1,
+   "total": 174.5,
+   "ram": 11.6,
+   "free": 0.0,
+   "disk": 120,
+   "who": "llama",
+   "note": "CPU"
+  },
+  {
+   "label": "22 dic, 21:26",
+   "speed": 1.625,
+   "tokens": 128,
+   "prompt": 25.0,
+   "total": 103.2,
+   "ram": 8.8,
+   "free": 1.5,
+   "disk": 106,
+   "who": "kibo"
+  },
+  {
+   "label": "22 dic, 21:26",
+   "speed": 1.368,
+   "tokens": 119,
+   "prompt": 59.6,
+   "total": 145.8,
+   "ram": 11.3,
+   "free": 0.2,
+   "disk": 120,
+   "who": "llama",
+   "note": "CPU"
+  }
+ ],
+ "look": [
+  {
+   "label": "Sin adelantar",
+   "speed": 1.378,
+   "tokens": 128,
+   "prompt": 25.5,
+   "total": 117.7,
+   "ram": 6.2,
+   "free": 2.4,
+   "disk": 130,
+   "per_token": 0.73
+  },
+  {
+   "label": "1 capa",
+   "speed": 1.66,
+   "tokens": 128,
+   "prompt": 24.8,
+   "total": 101.3,
+   "ram": 6.1,
+   "free": 2.5,
+   "disk": 143,
+   "per_token": 0.83
+  },
+  {
+   "label": "2 capas",
+   "speed": 1.599,
+   "tokens": 128,
+   "prompt": 25.2,
+   "total": 104.6,
+   "ram": 6.1,
+   "free": 2.5,
+   "disk": 156,
+   "per_token": 0.93
+  },
+  {
+   "label": "1 capa, repetición",
+   "speed": 1.66,
+   "tokens": 128,
+   "prompt": 24.0,
+   "total": 100.5,
+   "ram": 6.1,
+   "free": 2.6,
+   "disk": 144,
+   "per_token": 0.84
+  },
+  {
+   "label": "Sin adelantar, repetición",
+   "speed": 1.393,
+   "tokens": 128,
+   "prompt": 25.0,
+   "total": 116.1,
+   "ram": 6.1,
+   "free": 2.5,
+   "disk": 132,
+   "per_token": 0.74
+  }
+ ],
+ "forecasts": [
+  {
+   "label": "Expertos de la capa anterior",
+   "covers": 22,
+   "right": 24
+  },
+  {
+   "label": "Índice por palabra",
+   "covers": 22,
+   "right": 16
+  },
+  {
+   "label": "Selector, 1 capa antes",
+   "covers": 76,
+   "right": 76
+  },
+  {
+   "label": "Selector, 2 capas antes",
+   "covers": 66,
+   "right": 65
+  },
+  {
+   "label": "Selector, 3 capas antes",
+   "covers": 60,
+   "right": 57
+  }
+ ],
+ "context": [
+  {
+   "label": "926 tokens, antes",
+   "attention": 16.1,
+   "experts": 43.9,
+   "total": 60.1,
+   "ram": 8.2,
+   "found": true
+  },
+  {
+   "label": "926 tokens, con GPU",
+   "attention": 10.2,
+   "experts": 32.9,
+   "total": 43.2,
+   "ram": 6.0,
+   "found": true
+  },
+  {
+   "label": "10.074 tokens, antes",
+   "attention": 380.2,
+   "experts": 508.4,
+   "total": 889.1,
+   "ram": 8.8,
+   "found": true
+  },
+  {
+   "label": "10.074 tokens, con GPU",
+   "attention": 239.5,
+   "experts": 170.8,
+   "total": 410.5,
+   "ram": 6.7,
+   "found": true
+  }
+ ],
+ "tree": [
+  {
+   "label": "Auxiliar de 0,5B",
+   "points": [
+    [
+     1,
+     1.538,
+     -4.7
+    ],
+    [
+     4,
+     2.402,
+     -14.9
+    ],
+    [
+     8,
+     2.842,
+     -19.2
+    ],
+    [
+     16,
+     3.25,
+     -16.7
+    ],
+    [
+     32,
+     3.502,
+     -12.9
+    ],
+    [
+     64,
+     3.91,
+     -2.0
+    ],
+    [
+     128,
+     4.351,
+     8.2
+    ],
+    [
+     256,
+     4.771,
+     16.2
+    ],
+    [
+     512,
+     5.073,
+     21.2
+    ],
+    [
+     1024,
+     5.361,
+     25.4
+    ]
+   ]
+  },
+  {
+   "label": "Auxiliar de 1,5B",
+   "points": [
+    [
+     1,
+     1.576,
+     -2.2
+    ],
+    [
+     4,
+     2.574,
+     -7.2
+    ],
+    [
+     8,
+     3.2,
+     -5.9
+    ],
+    [
+     16,
+     3.91,
+     3.0
+    ],
+    [
+     32,
+     4.388,
+     9.9
+    ],
+    [
+     64,
+     4.976,
+     19.8
+    ],
+    [
+     128,
+     5.333,
+     25.1
+    ],
+    [
+     256,
+     5.746,
+     30.4
+    ],
+    [
+     512,
+     6.42,
+     37.7
+    ],
+    [
+     1024,
+     6.933,
+     42.3
+    ]
+   ]
+  }
+ ],
+ "video": [
+  {
+   "label": "480×272, 17 fotogramas",
+   "text": 41,
+   "diffusion": 110,
+   "decode": 8,
+   "total": 2.6,
+   "ram": 2.6,
+   "vram": 2.9,
+   "step": [
+    31,
+    26,
+    27,
+    25
+   ],
+   "wait": [
+    3.8,
+    1.3,
+    3.7,
+    1.1
+   ],
+   "read": 28.58
+  },
+  {
+   "label": "832×480, 33 fotogramas",
+   "text": 43,
+   "diffusion": 330,
+   "decode": 64,
+   "total": 7.3,
+   "ram": 2.7,
+   "vram": 2.9,
+   "step": [
+    82,
+    81,
+    82,
+    84
+   ],
+   "wait": [
+    2.0,
+    1.2,
+    2.4,
+    1.5
+   ],
+   "read": 28.58
+  },
+  {
+   "label": "832×480, 81 fotogramas",
+   "text": 46,
+   "diffusion": 946,
+   "decode": 149,
+   "total": 19.0,
+   "ram": 2.8,
+   "vram": 3.0,
+   "step": [
+    240,
+    251,
+    242,
+    211
+   ],
+   "wait": [
+    2.2,
+    1.2,
+    3.2,
+    1.3
+   ],
+   "read": 28.58
+  }
+ ],
+ "disk": [
+  [
+   1,
+   1.07
+  ],
+  [
+   2,
+   1.85
+  ],
+  [
+   4,
+   1.87
+  ],
+  [
+   8,
+   1.87
+  ],
+  [
+   16,
+   1.87
+  ]
+ ],
+ "energy": [
+  {
+   "label": "gpt-oss-120b",
+   "size": 65.3,
+   "times": 1,
+   "speed": 1.21,
+   "cpu": 5.4,
+   "gpu": 9.7,
+   "idle": 11.0,
+   "joules": 12.5,
+   "base": 9.1,
+   "extra": 3.4
+  },
+  {
+   "label": "gpt-oss-20b",
+   "size": 13.8,
+   "times": 2,
+   "speed": 3.48,
+   "cpu": 6.0,
+   "gpu": 13.3,
+   "idle": 16.5,
+   "joules": 5.6,
+   "base": 4.7,
+   "extra": 0.8
+  },
+  {
+   "label": "OLMoE 1B-7B",
+   "size": 13.8,
+   "times": 2,
+   "speed": 3.75,
+   "cpu": 5.5,
+   "gpu": 14.5,
+   "idle": 16.2,
+   "joules": 5.3,
+   "base": 4.3,
+   "extra": 1.0
+  },
+  {
+   "label": "Qwen3-4B, denso",
+   "size": 8.1,
+   "times": 1,
+   "speed": 0.33,
+   "cpu": 4.5,
+   "gpu": 20.3,
+   "idle": 16.6,
+   "joules": 75.1,
+   "base": 50.4,
+   "extra": 24.7
+  }
+ ],
+ "now": {
+  "models": [
+   {
+    "label": "Gemma 4 26B",
+    "normal": {
+     "label": "Gemma 4 26B",
+     "speed": 10.512,
+     "tokens": 79,
+     "prompt": 4.0,
+     "total": 11.4,
+     "ram": 6.2,
+     "free": 2.5,
+     "disk": 12
+    }
+   },
+   {
+    "label": "Loyal 6GB (27B)",
+    "normal": {
+     "label": "Loyal 6GB (27B)",
+     "speed": 6.606,
+     "tokens": 110,
+     "prompt": 3.3,
+     "total": 19.8,
+     "ram": 4.2,
+     "free": 3.2,
+     "disk": 6
+    },
+    "ultra": {
+     "label": "Loyal 6GB (27B)",
+     "speed": 6.914,
+     "tokens": 89,
+     "prompt": 3.2,
+     "total": 15.9,
+     "ram": 3.9,
+     "free": 4.4,
+     "disk": 6
+    }
+   },
+   {
+    "label": "gpt-oss-20b",
+    "normal": {
+     "label": "gpt-oss-20b",
+     "speed": 5.909,
+     "tokens": 128,
+     "prompt": 6.8,
+     "total": 28.3,
+     "ram": 6.8,
+     "free": 2.2,
+     "disk": 19
+    },
+    "ultra": {
+     "label": "gpt-oss-20b",
+     "speed": 6.529,
+     "tokens": 128,
+     "prompt": 6.3,
+     "total": 25.8,
+     "ram": 6.9,
+     "free": 2.2,
+     "disk": 17
+    }
+   },
+   {
+    "label": "OLMoE 1B-7B",
+    "normal": {
+     "label": "OLMoE 1B-7B",
+     "speed": 5.889,
+     "tokens": 128,
+     "prompt": 7.1,
+     "total": 28.7,
+     "ram": 6.3,
+     "free": 2.6,
+     "disk": 38
+    },
+    "ultra": {
+     "label": "OLMoE 1B-7B",
+     "speed": 5.937,
+     "tokens": 128,
+     "prompt": 7.1,
+     "total": 28.5,
+     "ram": 7.8,
+     "free": 1.2,
+     "disk": 29
+    }
+   },
+   {
+    "label": "gpt-oss-120b, dos discos",
+    "normal": {
+     "label": "gpt-oss-120b, dos discos",
+     "speed": 2.173,
+     "tokens": 128,
+     "prompt": 18.3,
+     "total": 76.8,
+     "ram": 7.0,
+     "free": 2.0,
+     "disk": 133
+    }
+   }
+  ],
+  "ternary": [
+   {
+    "label": "KiboEngine, Ultra",
+    "speed": 6.914,
+    "tokens": 89,
+    "prompt": 3.2,
+    "total": 15.9,
+    "ram": 3.9,
+    "free": 4.4,
+    "disk": 6,
+    "who": "kibo"
+   },
+   {
+    "label": "KiboEngine, Normal",
+    "speed": 6.606,
+    "tokens": 110,
+    "prompt": 3.3,
+    "total": 19.8,
+    "ram": 4.2,
+    "free": 3.2,
+    "disk": 6,
+    "who": "kibo"
+   },
+   {
+    "label": "llama.cpp, CPU y GPU",
+    "speed": 3.316,
+    "tokens": 89,
+    "prompt": 3.7,
+    "total": 30.3,
+    "ram": 6.1,
+    "free": 2.0,
+    "disk": 6,
+    "who": "llama"
+   },
+   {
+    "label": "KiboEngine, solo CPU",
+    "speed": 4.95,
+    "tokens": 108,
+    "prompt": 3.9,
+    "total": 25.5,
+    "ram": 6.2,
+    "free": 2.3,
+    "disk": 6,
+    "who": "kibo"
+   },
+   {
+    "label": "llama.cpp, solo CPU",
+    "speed": 3.434,
+    "tokens": 101,
+    "prompt": 10.0,
+    "total": 39.2,
+    "ram": 5.9,
+    "free": 2.4,
+    "disk": 6,
+    "who": "llama"
+   }
+  ],
+  "gemma": [
+   {
+    "label": "KiboEngine, Ultra",
+    "speed": 11.337,
+    "tokens": 79,
+    "prompt": 3.9,
+    "total": 10.8,
+    "ram": 8.4,
+    "free": 1.5,
+    "disk": 10,
+    "who": "kibo"
+   },
+   {
+    "label": "KiboEngine, Normal",
+    "speed": 9.805,
+    "tokens": 79,
+    "prompt": 3.8,
+    "total": 11.8,
+    "ram": 5.9,
+    "free": 2.3,
+    "disk": 12,
+    "who": "kibo"
+   },
+   {
+    "label": "llama.cpp, CPU y GPU",
+    "speed": 7.204,
+    "tokens": 79,
+    "prompt": 18.5,
+    "total": 29.3,
+    "ram": 9.1,
+    "free": 0.5,
+    "disk": 15,
+    "who": "llama"
+   }
+  ],
+  "disks": [
+   {
+    "label": "25 dic, 18:42, Ultra",
+    "one": {
+     "label": "Un disco",
+     "speed": 1.859,
+     "tokens": 128,
+     "prompt": 24.1,
+     "total": 92.4,
+     "ram": 8.1,
+     "free": 0.7,
+     "disk": 135
+    },
+    "two": {
+     "label": "Dos discos",
+     "speed": 2.379,
+     "tokens": 128,
+     "prompt": 19.4,
+     "total": 72.8,
+     "ram": 7.7,
+     "free": 1.0,
+     "disk": 138
+    },
+    "second": 43.4
+   },
+   {
+    "label": "25 dic, 22:34, Normal",
+    "one": {
+     "label": "Un disco",
+     "speed": 1.816,
+     "tokens": 128,
+     "prompt": 22.6,
+     "total": 92.6,
+     "ram": 7.0,
+     "free": 2.2,
+     "disk": 126
+    },
+    "two": {
+     "label": "Dos discos",
+     "speed": 2.173,
+     "tokens": 128,
+     "prompt": 18.3,
+     "total": 76.8,
+     "ram": 7.0,
+     "free": 2.0,
+     "disk": 133
+    },
+    "second": 34.9
+   }
+  ],
+  "sleep": {
+   "alone": {
+    "ms": 0.535,
+    "mhz": 1035,
+    "watts": 14.32
+   },
+   "idle": {
+    "ms": 4.097,
+    "mhz": 210,
+    "watts": 9.5
+   },
+   "awake": {
+    "ms": 0.434,
+    "mhz": 1710,
+    "watts": 26.33
+   }
+  }
+ },
+ "reading": {
+  "models": [
+   {
+    "label": "Gemma 4 26B",
+    "before": {
+     "seconds": 231.7,
+     "tokens": 4027,
+     "attention": 156.2,
+     "experts": 75.4,
+     "disk": 13.8,
+     "ram": 5.6,
+     "recalled": 0
+    },
+    "now": {
+     "seconds": 49.8,
+     "tokens": 4027,
+     "attention": 27.9,
+     "experts": 21.4,
+     "disk": 14.0,
+     "ram": 5.8,
+     "recalled": 0
+    },
+    "saved": {
+     "seconds": 9.5,
+     "tokens": 4027,
+     "attention": 2.6,
+     "experts": 6.0,
+     "disk": 11.5,
+     "ram": 5.5,
+     "recalled": 3840
+    }
+   },
+   {
+    "label": "gpt-oss-20b",
+    "before": {
+     "seconds": 79.0,
+     "tokens": 4080,
+     "attention": 47.6,
+     "experts": 31.2,
+     "disk": 12.2,
+     "ram": 5.1,
+     "recalled": 0
+    },
+    "now": {
+     "seconds": 27.7,
+     "tokens": 4080,
+     "attention": 11.8,
+     "experts": 15.7,
+     "disk": 12.2,
+     "ram": 5.5,
+     "recalled": 0
+    },
+    "saved": {
+     "seconds": 6.7,
+     "tokens": 4080,
+     "attention": 1.4,
+     "experts": 5.1,
+     "disk": 11.2,
+     "ram": 4.4,
+     "recalled": 3840
+    }
+   },
+   {
+    "label": "gpt-oss-120b",
+    "before": {
+     "seconds": 139.1,
+     "tokens": 4080,
+     "attention": 76.2,
+     "experts": 62.7,
+     "disk": 56.2,
+     "ram": 5.7,
+     "recalled": 0
+    },
+    "now": {
+     "seconds": 54.4,
+     "tokens": 4080,
+     "attention": 19.6,
+     "experts": 34.5,
+     "disk": 56.4,
+     "ram": 6.1,
+     "recalled": 0
+    },
+    "saved": {
+     "seconds": 22.3,
+     "tokens": 4080,
+     "attention": 2.8,
+     "experts": 19.1,
+     "disk": 42.7,
+     "ram": 5.9,
+     "recalled": 3840
+    }
+   },
+   {
+    "label": "OLMoE 1B-7B",
+    "before": null,
+    "now": {
+     "seconds": 18.6,
+     "tokens": 3929,
+     "attention": 8.5,
+     "experts": 9.9,
+     "disk": 13.5,
+     "ram": 5.8,
+     "recalled": 0
+    },
+    "saved": {
+     "seconds": 10.0,
+     "tokens": 3929,
+     "attention": 1.4,
+     "experts": 7.9,
+     "disk": 12.5,
+     "ram": 5.4,
+     "recalled": 3840
+    }
+   }
+  ],
+  "steps": [
+   {
+    "version": "0.22",
+    "card": null,
+    "seconds": [
+     232,
+     79,
+     139,
+     null
+    ]
+   },
+   {
+    "version": "0.23",
+    "card": null,
+    "seconds": [
+     89,
+     44,
+     84,
+     null
+    ]
+   },
+   {
+    "version": "0.24.0",
+    "card": 1435,
+    "seconds": [
+     null,
+     40,
+     null,
+     27
+    ]
+   },
+   {
+    "version": "0.24.1",
+    "card": 816,
+    "seconds": [
+     108,
+     54,
+     99,
+     30
+    ]
+   },
+   {
+    "version": "0.24.2",
+    "card": 1609,
+    "seconds": [
+     103,
+     43,
+     81,
+     28
+    ]
+   },
+   {
+    "version": "0.24.3",
+    "card": 1827,
+    "seconds": [
+     73,
+     36,
+     70,
+     24
+    ]
+   },
+   {
+    "version": "0.25",
+    "card": 1890,
+    "seconds": [
+     50,
+     28,
+     54,
+     19
+    ]
+   }
+  ],
+  "names": [
+   "Gemma 4 26B",
+   "gpt-oss-20b",
+   "gpt-oss-120b",
+   "OLMoE 1B-7B"
+  ],
+  "check": [
+   {
+    "label": "Gemma 4 26B",
+    "antes": 169.3,
+    "ahora": 33.5
+   },
+   {
+    "label": "gpt-oss-20b",
+    "antes": 50.5,
+    "ahora": 20.8
+   }
+  ]
+ },
+ "writing": {
+  "rows": [
+   {
+    "label": "Gemma 4 26B",
+    "session": "27 dic, 00:43",
+    "prompt": 37,
+    "tokens": 128,
+    "before": [
+     5.79,
+     7.79
+    ],
+    "now": [
+     7.28
+    ]
+   },
+   {
+    "label": "Gemma 4 26B",
+    "session": "27 dic, 00:43",
+    "prompt": 3027,
+    "tokens": 89,
+    "before": [
+     5.32
+    ],
+    "now": [
+     4.81
+    ]
+   },
+   {
+    "label": "gpt-oss-20b",
+    "session": "27 dic, 00:43",
+    "prompt": 91,
+    "tokens": 128,
+    "before": [
+     5.66,
+     5.65
+    ],
+    "now": [
+     5.62
+    ]
+   },
+   {
+    "label": "gpt-oss-20b",
+    "session": "27 dic, 00:43",
+    "prompt": 3081,
+    "tokens": 128,
+    "before": [
+     4.48
+    ],
+    "now": [
+     4.23
+    ]
+   },
+   {
+    "label": "gpt-oss-120b",
+    "session": "27 dic, 00:43",
+    "prompt": 91,
+    "tokens": 128,
+    "before": [
+     2.2,
+     1.71
+    ],
+    "now": [
+     1.29
+    ]
+   },
+   {
+    "label": "gpt-oss-120b",
+    "session": "27 dic, 01:18",
+    "prompt": 91,
+    "tokens": 96,
+    "before": [
+     1.89,
+     1.65
+    ],
+    "now": [
+     1.88,
+     2.0
+    ]
+   }
+  ],
+  "disk": {
+   "gb": [
+    1.019,
+    1.003,
+    0.947,
+    0.938
+   ],
+   "hits": [
+    88.7,
+    88.8,
+    89.4,
+    89.5
+   ],
+   "cache": [
+    3.1,
+    3.2,
+    3.7,
+    3.8
+   ],
+   "old": {
+    "gb": 0.75,
+    "hits": 91.8,
+    "cache": 6.0,
+    "speed": 2.17
+   }
+  }
+ },
+ "compact": [
+  {
+   "label": "Gemma 4 26B",
+   "before": 1003,
+   "after": 210,
+   "seconds": 75,
+   "right": 9,
+   "total": 9,
+   "stale": 0,
+   "answers": [
+    28,
+    8,
+    22,
+    16
+   ],
+   "lines": 14
+  },
+  {
+   "label": "gpt-oss-20b",
+   "before": 989,
+   "after": 137,
+   "seconds": 145,
+   "right": 8,
+   "total": 9,
+   "stale": 0,
+   "answers": [
+    41,
+    33,
+    58,
+    38
+   ],
+   "lines": 11
+  }
+ ]
+}

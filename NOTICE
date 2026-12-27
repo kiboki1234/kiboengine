@@ -1,0 +1,13 @@
+KiboEngine
+Copyright 2026 Andres Espin (KiboTech)
+
+https://github.com/kiboki1234/kiboengine
+
+The native library for ARM is built with SIMDe (MIT License),
+https://github.com/simd-everywhere/simde
+
+The sample images in ejemplos/3d come from the TripoSG repository
+(VAST-AI-Research, MIT License), resized.
+
+AI models and third-party programs that KiboEngine downloads or includes
+keep their own licenses.

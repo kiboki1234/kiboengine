@@ -1,0 +1,96 @@
+{
+  "positions": 789,
+  "serial_pairs": 64.0,
+  "rows": [
+    {
+      "budget": 1,
+      "tokens_per_pass": 1.576,
+      "exact": true,
+      "position_mean": 1.583,
+      "pairs": 103.1,
+      "pairs_per_token": 65.4,
+      "saving": -0.022
+    },
+    {
+      "budget": 4,
+      "tokens_per_pass": 2.574,
+      "exact": true,
+      "position_mean": 2.64,
+      "pairs": 176.6,
+      "pairs_per_token": 68.6,
+      "saving": -0.072
+    },
+    {
+      "budget": 8,
+      "tokens_per_pass": 3.2,
+      "exact": true,
+      "position_mean": 3.368,
+      "pairs": 216.8,
+      "pairs_per_token": 67.8,
+      "saving": -0.059
+    },
+    {
+      "budget": 16,
+      "tokens_per_pass": 3.91,
+      "exact": true,
+      "position_mean": 4.146,
+      "pairs": 242.8,
+      "pairs_per_token": 62.1,
+      "saving": 0.03
+    },
+    {
+      "budget": 32,
+      "tokens_per_pass": 4.388,
+      "exact": true,
+      "position_mean": 4.996,
+      "pairs": 253.1,
+      "pairs_per_token": 57.7,
+      "saving": 0.099
+    },
+    {
+      "budget": 64,
+      "tokens_per_pass": 4.976,
+      "exact": true,
+      "position_mean": 5.739,
+      "pairs": 255.3,
+      "pairs_per_token": 51.3,
+      "saving": 0.198
+    },
+    {
+      "budget": 128,
+      "tokens_per_pass": 5.333,
+      "exact": true,
+      "position_mean": 6.279,
+      "pairs": 255.7,
+      "pairs_per_token": 47.9,
+      "saving": 0.251
+    },
+    {
+      "budget": 256,
+      "tokens_per_pass": 5.746,
+      "exact": true,
+      "position_mean": 6.762,
+      "pairs": 256.0,
+      "pairs_per_token": 44.6,
+      "saving": 0.304
+    },
+    {
+      "budget": 512,
+      "tokens_per_pass": 6.42,
+      "exact": true,
+      "position_mean": 7.198,
+      "pairs": 256.0,
+      "pairs_per_token": 39.9,
+      "saving": 0.377
+    },
+    {
+      "budget": 1024,
+      "tokens_per_pass": 6.933,
+      "exact": true,
+      "position_mean": 7.611,
+      "pairs": 256.0,
+      "pairs_per_token": 36.9,
+      "saving": 0.423
+    }
+  ]
+}

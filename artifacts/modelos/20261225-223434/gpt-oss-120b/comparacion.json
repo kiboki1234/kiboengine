@@ -1,0 +1,110 @@
+{
+  "kibo-normal": {
+    "tokens": 128,
+    "tokens_per_s": 2.173,
+    "prompt_s": 18.33,
+    "total_s": 76.76,
+    "text": "<|channel|>analysis<|message|>Need answer in Spanish three sentences.<|end|><|start|>assistant<|channel|>final<|message|>El **clima** es el conjunto de condiciones promedio de la atmósfera (temperatura, precipitación, viento, etc.) que se observan en una región durante un período prolongado, típicamente décadas o siglos. El **tiempo atmosférico** (o simplemente “tiempo”) se refiere a las condiciones momentáneas o a corto plazo que experimentamos día a día, como una lluvia, una ola de calor o una tormenta. En resumen, el clima es la “media” a largo plazo de lo que suele ocurrir",
+    "hit_rate": 0.918,
+    "gb_per_token": 0.752,
+    "gpu_mib": 884,
+    "gpu_hits": 4139,
+    "gpu_s": 9.3,
+    "gpu_error": null,
+    "guesses": 6179,
+    "guesses_right": 4599,
+    "look_chance": [
+      [
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.01,
+        0.1,
+        0.75,
+        0.99,
+        1.0,
+        0.98,
+        0.9,
+        0.85,
+        0.78,
+        0.75
+      ]
+    ],
+    "cache_final_mib": 6139,
+    "stage_s": {
+      "attention": 9.56,
+      "experts": 62.36,
+      "head": 4.3
+    },
+    "decode_s": {
+      "attention": 8.37,
+      "experts": 45.27,
+      "head": 4.27,
+      "thread_read": 199.66,
+      "thread_compute": 78.06,
+      "gpu": 8.28
+    },
+    "thread_read_s": 283.64,
+    "thread_compute_s": 111.85,
+    "process_ram_peak_mib": 7132,
+    "system_ram_free_min_mib": 2056,
+    "disk_read_gb": 133.4
+  },
+  "kibo-un-disco": {
+    "tokens": 128,
+    "tokens_per_s": 1.816,
+    "prompt_s": 22.62,
+    "total_s": 92.57,
+    "text": "<|channel|>analysis<|message|>Need answer in Spanish three sentences.<|end|><|start|>assistant<|channel|>final<|message|>El **clima** es el conjunto de condiciones promedio de la atmósfera (temperatura, precipitación, viento, etc.) que se observan en una región durante un período prolongado, típicamente décadas o siglos. El **tiempo atmosférico** (o simplemente “tiempo”) se refiere a las condiciones momentáneas o a corto plazo que experimentamos día a día, como una lluvia, una ola de calor o una tormenta. En resumen, el clima es la “media” a largo plazo de lo que suele ocurrir",
+    "hit_rate": 0.918,
+    "gb_per_token": 0.699,
+    "gpu_mib": 884,
+    "gpu_hits": 4139,
+    "gpu_s": 8.59,
+    "gpu_error": null,
+    "guesses": 6175,
+    "guesses_right": 4605,
+    "look_chance": [
+      [
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.01,
+        0.1,
+        0.75,
+        0.99,
+        1.0,
+        0.98,
+        0.9,
+        0.85,
+        0.78,
+        0.75
+      ]
+    ],
+    "cache_final_mib": 6139,
+    "stage_s": {
+      "attention": 8.65,
+      "experts": 79.85,
+      "head": 3.59
+    },
+    "decode_s": {
+      "attention": 7.5,
+      "experts": 58.46,
+      "head": 3.56,
+      "thread_read": 229.67,
+      "thread_compute": 76.38,
+      "gpu": 7.54
+    },
+    "thread_read_s": 320.82,
+    "thread_compute_s": 110.06,
+    "process_ram_peak_mib": 7142,
+    "system_ram_free_min_mib": 2297,
+    "disk_read_gb": 125.9
+  }
+}

@@ -1,0 +1,110 @@
+[
+ {
+  "model": "gemma-4-26B-A4B-it-qat-q4_0-gguf",
+  "right": 9,
+  "total": 9,
+  "stale": 0,
+  "order_s": 75.0,
+  "tokens": [
+   1003,
+   210
+  ],
+  "written": [
+   "OBJETIVO | Ordenar entregas de 14 camiones en Rutas del Sur\nHECHO | Camiones | cantidad | 14\nHECHO | Camión 7 | capacidad máxima | 1.850 kilos\nHECHO | Otros camiones | capacidad máxima | 3.200 kilos\nHECHO | Archivo de pedidos | ruta | D:\\pedidos\\diario.csv\nHECHO | Base de datos | tipo | PostgreSQL\nHECHO | Servidor | IP | 192.168.10.80\nHECHO | Método de rutas | algoritmos | Clarke y Wright y 2-opt\nHECHO | Horario almacén | apertura | 06:30\nHECHO | Horario camiones | cierre | 19:00\nHECHO | Fecha entrega | fecha | 14 de marzo\nHECHO | Usuarios simultáneos | cantidad | 5\nPENDIENTE | Clave API de mapas | responsable | Julio\nPREFERENCIA | Estilo de respuesta | frases | cortas"
+  ],
+  "notes": "Objetivo:\n- Ordenar entregas de 14 camiones en Rutas del Sur\nDatos:\n- Camiones — cantidad: 14\n- Camión 7 — capacidad máxima: 1.850 kilos\n- Otros camiones — capacidad máxima: 3.200 kilos\n- Archivo de pedidos — ruta: D:\\pedidos\\diario.csv\n- Base de datos — tipo: PostgreSQL\n- Servidor — IP: 192.168.10.80\n- Método de rutas — algoritmos: Clarke y Wright y 2-opt\n- Horario almacén — apertura: 06:30\n- Horario camiones — cierre: 19:00\n- Fecha entrega — fecha: 14 de marzo\n- Usuarios simultáneos — cantidad: 5\n- Estilo de respuesta — frases: cortas\nPendiente:\n- Clave API de mapas | responsable | Julio",
+  "answers": [
+   {
+    "question": "¿En qué servidor va la base de datos y cuánto puede cargar el camión 7?",
+    "said": "La base de datos va en el servidor 192.168.10.80. El camión 7 puede cargar 1.850 kilos.",
+    "seconds": 28.5,
+    "hits": [
+     true,
+     true
+    ]
+   },
+   {
+    "question": "¿Qué tengo pendiente y a quién se lo pedí?",
+    "said": "Tienes pendiente la clave API de mapas. Se la pediste a Julio.",
+    "seconds": 8.0,
+    "hits": [
+     true,
+     true
+    ]
+   },
+   {
+    "question": "¿Cuál es la fecha de entrega, a qué hora abre el almacén y de qué archivo salen los pedidos?",
+    "said": "La entrega es el 14 de marzo. El almacén abre a las 06:30. Los pedidos salen de D:\\pedidos\\diario.csv.",
+    "seconds": 22.5,
+    "hits": [
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "question": "¿Qué método de rutas elegimos y cómo se llama mi empresa?",
+    "said": "Usaremos Clarke y Wright con 2-opt. Tu empresa se llama Rutas del Sur.",
+    "seconds": 15.9,
+    "hits": [
+     true,
+     true
+    ]
+   }
+  ]
+ },
+ {
+  "model": "gpt-oss-20b",
+  "right": 7,
+  "total": 9,
+  "stale": 0,
+  "order_s": 145.3,
+  "tokens": [
+   989,
+   137
+  ],
+  "written": [
+   "OBJETIVO | ordenar entregas de 14 camiones\nDECISION | usar PostgreSQL en 192.168.10.80\nHECHO | servidor | 192.168.10.80\nHECHO | número de camiones | 14\nHECHO | capacidad camión | 3.200 kg\nHECHO | capacidad camión 7 | 1.850 kg\nHECHO | archivo pedidos | D:\\pedidos\\diario.csv\nHECHO | método de rutas | Clarke-Wright + 2-opt\nHECHO | horario | apertura 6:30, cierre 19:00\nHECHO | API de mapas | clave pendiente de Julio\nPENDIENTE | recibir clave API de mapas\nRESUELTO | decisión de usar PostgreSQL\nRESUELTO | decisión de usar método Clarke-Wright + 2-opt\nRESUELTO | decisión de horario 6:30-19:00\nRESUELTO | decisión de capacidad camión 7 1.850 kg\nRESUELTO | decisión de capacidad camión 1-6,8-14 3.200 kg\nRESUELTO | decisión de archivo pedidos D:\\pedidos\\diario.csv"
+  ],
+  "notes": "Objetivo:\n- ordenar entregas de 14 camiones\nDecisiones:\n- usar PostgreSQL en 192.168.10.80\nDatos:\n- servidor: 192.168.10.80\n- número de camiones: 14\n- capacidad camión: 3.200 kg\n- capacidad camión 7: 1.850 kg\n- archivo pedidos: D:\\pedidos\\diario.csv\n- método de rutas: Clarke-Wright + 2-opt\n- horario: apertura 6:30, cierre 19:00\n- API de mapas: clave pendiente de Julio\nPendiente:\n- recibir clave API de mapas",
+  "answers": [
+   {
+    "question": "¿En qué servidor va la base de datos y cuánto puede cargar el camión 7?",
+    "said": "La base de datos se alojará en el servidor **192.168.10.80** y el camión 7 puede cargar **máximo 1 850 kg**.",
+    "seconds": 41.0,
+    "hits": [
+     true,
+     false
+    ]
+   },
+   {
+    "question": "¿Qué tengo pendiente y a quién se lo pedí?",
+    "said": "**Pendiente:**\n\n- **Recibir la clave de la API de mapas**  \n  - **A quién se lo pedí:** a **Julio**.",
+    "seconds": 33.4,
+    "hits": [
+     true,
+     true
+    ]
+   },
+   {
+    "question": "¿Cuál es la fecha de entrega, a qué hora abre el almacén y de qué archivo salen los pedidos?",
+    "said": "- **Fecha de entrega:** No se ha fijado una fecha específica; se asume que las entregas se realizan el día en que se ejecuta el plan (el día actual).  \n- **Hora de apertura del almacén:** **6:30 am**.  \n- **Archivo de origen de los pedidos:** **D:\\pedidos\\diario.csv**.",
+    "seconds": 58.3,
+    "hits": [
+     false,
+     true,
+     true
+    ]
+   },
+   {
+    "question": "¿Qué método de rutas elegimos y cómo se llama mi empresa?",
+    "said": "- **Método de rutas:** Clarke‑Wright + 2‑opt.  \n- **Nombre de tu empresa:** **Rutas del Sur**.",
+    "seconds": 38.3,
+    "hits": [
+     true,
+     true
+    ]
+   }
+  ]
+ }
+]

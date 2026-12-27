@@ -1,0 +1,27 @@
+RAM del motor: 183.8 KB
+posicion 0: 47.09 s, 5.00 GB leidos
+Pico de RAM del proceso, con el programa y el sistema: 1592 KB
+RAM del motor: 183.8 KB
+posicion 1: 48.14 s, 5.00 GB leidos
+Pico de RAM del proceso, con el programa y el sistema: 1600 KB
+RAM del motor: 183.8 KB
+posicion 2: 47.87 s, 5.00 GB leidos
+Pico de RAM del proceso, con el programa y el sistema: 1600 KB
+RAM del motor: 183.8 KB
+posicion 3: 47.17 s, 5.00 GB leidos
+Pico de RAM del proceso, con el programa y el sistema: 1592 KB
+RAM del motor: 183.8 KB
+posicion 4: 47.80 s, 5.00 GB leidos
+Pico de RAM del proceso, con el programa y el sistema: 1600 KB
+RAM del motor: 183.8 KB
+posicion 5: 47.62 s, 5.00 GB leidos
+Pico de RAM del proceso, con el programa y el sistema: 1600 KB
+RAM del motor: 183.8 KB
+posicion 6: 46.93 s, 5.00 GB leidos
+Pico de RAM del proceso, con el programa y el sistema: 1596 KB
+RAM del motor: 183.8 KB
+posicion 7: 47.22 s, 5.00 GB leidos
+Pico de RAM del proceso, con el programa y el sistema: 1600 KB
+RAM del motor: 183.8 KB
+posicion 8: 47.86 s, 5.00 GB leidos
+Pico de RAM del proceso, con el programa y el sistema: 1600 KB

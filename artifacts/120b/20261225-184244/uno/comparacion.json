@@ -1,0 +1,110 @@
+{
+  "kibo-antes": {
+    "tokens": 128,
+    "tokens_per_s": 1.96,
+    "prompt_s": 25.54,
+    "total_s": 90.35,
+    "text": "<|channel|>analysis<|message|>Need concise answer three sentences in Spanish.<|end|><|start|>assistant<|channel|>final<|message|>La duración del día varía a lo largo del año porque la Tierra está inclinada ≈ 23,5 ° respecto a su plano orbital y esa inclinación hace que, durante su movimiento alrededor del Sol, diferentes latitudes reciban distintas cantidades de luz solar. Cuando el hemisferio donde estás está inclinado hacia el Sol, el Sol sale antes y se pone más tarde, alargándose el día; cuando está inclinado en sentido contrario, el Sol recorre un arco más bajo en el cielo y el día se acorta.",
+    "hit_rate": 0.924,
+    "gb_per_token": 0.635,
+    "gpu_mib": 2957,
+    "gpu_hits": 6833,
+    "gpu_s": 19.99,
+    "gpu_error": null,
+    "guesses": 5451,
+    "guesses_right": 3979,
+    "look_chance": [
+      [
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.22,
+        0.01,
+        0.12,
+        0.76,
+        0.99,
+        1.0,
+        0.98,
+        0.94,
+        0.86,
+        0.8,
+        0.75
+      ]
+    ],
+    "cache_final_mib": 5786,
+    "stage_s": {
+      "attention": 17.42,
+      "experts": 69.2,
+      "head": 3.32
+    },
+    "decode_s": {
+      "attention": 13.78,
+      "experts": 47.59,
+      "head": 3.08,
+      "thread_read": 190.03,
+      "thread_compute": 64.46,
+      "gpu": 17.63
+    },
+    "thread_read_s": 279.77,
+    "thread_compute_s": 101.82,
+    "process_ram_peak_mib": 8479,
+    "system_ram_free_min_mib": 646,
+    "disk_read_gb": 118.0
+  },
+  "kibo-un-disco": {
+    "tokens": 128,
+    "tokens_per_s": 1.814,
+    "prompt_s": 24.02,
+    "total_s": 94.02,
+    "text": "<|channel|>analysis<|message|>Need concise answer three sentences in Spanish.<|end|><|start|>assistant<|channel|>final<|message|>La duración del día varía a lo largo del año porque la Tierra está inclinada ≈ 23,5 ° respecto a su plano orbital y esa inclinación hace que, durante su movimiento alrededor del Sol, diferentes latitudes reciban distintas cantidades de luz solar. Cuando el hemisferio donde estás está inclinado hacia el Sol, el Sol sale antes y se pone más tarde, alargándose el día; cuando está inclinado en sentido contrario, el Sol recorre un arco más bajo en el cielo y el día se acorta.",
+    "hit_rate": 0.914,
+    "gb_per_token": 0.742,
+    "gpu_mib": 1137,
+    "gpu_hits": 4056,
+    "gpu_s": 26.55,
+    "gpu_error": null,
+    "guesses": 6383,
+    "guesses_right": 4749,
+    "look_chance": [
+      [
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.01,
+        0.11,
+        0.74,
+        0.99,
+        0.99,
+        0.98,
+        0.93,
+        0.87,
+        0.78,
+        0.75
+      ]
+    ],
+    "cache_final_mib": 5647,
+    "stage_s": {
+      "attention": 24.77,
+      "experts": 65.7,
+      "head": 3.19
+    },
+    "decode_s": {
+      "attention": 22.73,
+      "experts": 43.79,
+      "head": 3.16,
+      "thread_read": 221.76,
+      "thread_compute": 92.93,
+      "gpu": 24.28
+    },
+    "thread_read_s": 311.2,
+    "thread_compute_s": 135.15,
+    "process_ram_peak_mib": 8473,
+    "system_ram_free_min_mib": 1011,
+    "disk_read_gb": 131.6
+  }
+}

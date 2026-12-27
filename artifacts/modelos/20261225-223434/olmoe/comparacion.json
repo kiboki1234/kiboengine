@@ -1,0 +1,110 @@
+{
+  "kibo-normal": {
+    "tokens": 128,
+    "tokens_per_s": 5.889,
+    "prompt_s": 7.14,
+    "total_s": 28.71,
+    "text": "The sky appears blue because of a phenomenon called Rayleigh scattering. When sunlight enters Earth's atmosphere, it encounters tiny molecules of gases such as nitrogen and oxygen. These molecules scatter the light in all directions, but blue light is scattered more than other colors because it travels as shorter, smaller waves. This is why the sky appears blue during the daytime, as the blue light is more visible to our eyes. Additionally, at sunrise and sunset, the sky can take on hues of red, orange, and pink due to the longer path the sunlight takes through the atmosphere, allowing more of the shorter, smaller blue wavelengths to be scattered away",
+    "hit_rate": 0.973,
+    "gb_per_token": 0.182,
+    "gpu_mib": 2232,
+    "gpu_hits": 7183,
+    "gpu_s": 9.01,
+    "gpu_error": null,
+    "guesses": 1652,
+    "guesses_right": 1124,
+    "look_chance": [
+      [
+        0.25,
+        0.25,
+        0.25,
+        0.2,
+        0.1,
+        0.01,
+        0.0,
+        0.16,
+        0.73,
+        0.99,
+        1.0,
+        0.99,
+        0.98,
+        0.91,
+        0.75,
+        0.75
+      ]
+    ],
+    "cache_final_mib": 6144,
+    "stage_s": {
+      "attention": 5.31,
+      "experts": 22.34,
+      "head": 0.81
+    },
+    "decode_s": {
+      "attention": 4.41,
+      "experts": 16.14,
+      "head": 0.8,
+      "thread_read": 48.72,
+      "thread_compute": 20.9,
+      "gpu": 8.98
+    },
+    "thread_read_s": 74.93,
+    "thread_compute_s": 24.75,
+    "process_ram_peak_mib": 6466,
+    "system_ram_free_min_mib": 2620,
+    "disk_read_gb": 37.6
+  },
+  "kibo-ultra": {
+    "tokens": 128,
+    "tokens_per_s": 5.937,
+    "prompt_s": 7.14,
+    "total_s": 28.53,
+    "text": "The sky appears blue because of a phenomenon called Rayleigh scattering. When sunlight enters Earth's atmosphere, it encounters tiny molecules of gases such as nitrogen and oxygen. These molecules scatter the light in all directions, but blue light is scattered more than other colors because it travels as shorter, smaller waves. This is why the sky appears blue during the daytime, as the blue light is more visible to our eyes. Additionally, at sunrise and sunset, the sky can take on hues of red, orange, and pink due to the longer path the sunlight takes through the atmosphere, allowing more of the shorter, smaller blue wavelengths to be scattered away",
+    "hit_rate": 0.982,
+    "gb_per_token": 0.121,
+    "gpu_mib": 2484,
+    "gpu_hits": 7670,
+    "gpu_s": 10.55,
+    "gpu_error": null,
+    "guesses": 1006,
+    "guesses_right": 742,
+    "look_chance": [
+      [
+        0.25,
+        0.25,
+        0.25,
+        0.22,
+        0.12,
+        0.02,
+        0.01,
+        0.19,
+        0.77,
+        0.99,
+        1.0,
+        0.99,
+        0.97,
+        0.9,
+        0.75,
+        0.78
+      ]
+    ],
+    "cache_final_mib": 7704,
+    "stage_s": {
+      "attention": 6.09,
+      "experts": 21.29,
+      "head": 0.91
+    },
+    "decode_s": {
+      "attention": 5.13,
+      "experts": 15.14,
+      "head": 0.91,
+      "thread_read": 32.64,
+      "thread_compute": 33.41,
+      "gpu": 10.51
+    },
+    "thread_read_s": 58.2,
+    "thread_compute_s": 37.75,
+    "process_ram_peak_mib": 8033,
+    "system_ram_free_min_mib": 1249,
+    "disk_read_gb": 28.6
+  }
+}

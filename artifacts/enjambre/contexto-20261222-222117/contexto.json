@@ -1,0 +1,47 @@
+[
+  {
+    "size": 1000,
+    "memory_gb": 0.15,
+    "prompt_tokens": 926,
+    "prompt_s": 60.1,
+    "prompt_tokens_per_s": 15.4,
+    "prompt_gb": 44.5,
+    "prompt_stage_s": {
+      "attention": 16.1,
+      "experts": 43.9,
+      "head": 0.0
+    },
+    "tokens": 40,
+    "tokens_per_s": 1.131,
+    "found": true,
+    "text": "<|channel|>analysis<|message|>The answer given in note: \"girasol-4827\".<|end|><|start|>assistant<|channel|>final<|message|>La clave del laboratorio de Quito es **girasol‑4827**.<|return|>",
+    "rss_peak_mib": 8433,
+    "ram_free_min_mib": 2065,
+    "result": "Completado"
+  },
+  {
+    "size": 10000,
+    "memory_gb": 0.82,
+    "prompt_tokens": 10074,
+    "prompt_s": 889.1,
+    "prompt_tokens_per_s": 11.3,
+    "prompt_gb": 116.3,
+    "prompt_stage_s": {
+      "attention": 380.2,
+      "experts": 508.4,
+      "head": 0.2
+    },
+    "tokens": 43,
+    "tokens_per_s": 0.869,
+    "found": true,
+    "text": "<|channel|>analysis<|message|>The key given in note: \"girasol-4827\". So answer that.<|end|><|start|>assistant<|channel|>final<|message|>La clave del laboratorio de Quito es girasol‑4827.<|return|>",
+    "rss_peak_mib": 9055,
+    "ram_free_min_mib": 408,
+    "result": "Completado"
+  },
+  {
+    "size": 1000000,
+    "memory_gb": 73.81,
+    "result": "Imposible: el modelo admite 131072 tokens como máximo"
+  }
+]

@@ -1,0 +1,662 @@
+"""Servidor de la aplicación. Solo escucha en este equipo y rechaza peticiones de otras páginas web.
+
+Además de la ventana, ofrece la API de OpenAI para otros programas:
+    GET  /v1/models
+    POST /v1/chat/completions   (con o sin stream)
+"""
+
+import base64
+import json
+import mimetypes
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+import psutil
+
+from .. import __version__, memo, tuning
+from ..hilo import TITLES, Hilo
+from .bench import Bench
+from .components import Graphics, driver
+from .gauge import Gauge
+from .jobs import HIDDEN, IDLE, Chat, Downloads, Runner
+from .library import CATALOG, Library, consult
+from .machine import Machine, estimate, nvidia_card, recommend, verdict
+from .micro import Micro
+from .twins import Twins
+
+WEB = Path(__file__).parent / "web"
+PORT = 11500
+PICTURES = {"1024x1024": (1024, 1024), "1328x1328": (1328, 1328), "1664x928": (1664, 928), "928x1664": (928, 1664), "1472x1104": (1472, 1104), "1104x1472": (1104, 1472)}
+SIZES = {"832x480": (832, 480), "480x832": (480, 832), "480x272": (480, 272), "640x640": (640, 640)}
+# Lo que se puede hacer mientras se mide el equipo sin estropear la medida.
+MODES = "tranquilo", "normal", "ultra"
+CALM = r"/api/(lista|medicion/parar|experimental/parar|salir|chat/parar|acceso-directo|conversaciones/[^/]+|modelos/consultar)"
+PACES = ("silencioso", "equilibrado", "maximo")
+
+
+class App:
+    def __init__(self, home, models=None):
+        self.home = Path(home).resolve()
+        self.data = self.home / "creaciones"
+        self.talks = self.home / "conversaciones"
+        self.talks.mkdir(parents=True, exist_ok=True)
+        self.memo = self.home / "lecturas"  # lo que los modelos ya leyeron
+        self.hilo = Hilo(self.home / "memoria" / "hilo.sqlite")  # lo resumido de las conversaciones largas
+        self.log_path = self.home / "app.log"
+        self.log = open(self.log_path, "a", encoding="utf-8")  # noqa: SIM115
+        self.library = Library(models or self.home / "models")
+        self.lock, self.chat, self.seen = threading.RLock(), None, time.time()
+        self.runner = Runner(self.data, self.library, self.unload, self.log)
+        self.downloads = Downloads(self.library, self.log)
+        self.graphics, self.leaving = Graphics(self.home, self.log), threading.Event()
+        self.gpu, self.closed = read_gpu(), threading.Event()
+        self.machine = Machine(self.home, self.library.models)
+        self.shown = threading.Event()  # la ventana ya tiene todo cargado
+        self.gauge = Gauge(self.library.models)
+        self.micro = Micro(self)
+        self.twins = Twins(self)
+        self.bench, self.card = Bench(self), self.gpu is None and nvidia_card()
+        threading.Thread(target=self.watch, daemon=True).start()
+
+    def watch(self):
+        """Mide la GPU y suelta el modelo de texto si nadie lo usa."""
+        while not self.closed.wait(4):
+            self.gpu = read_gpu() or self.gpu
+            chat = self.chat
+            if chat and chat.state == "listo" and time.time() - chat.last > IDLE:
+                self.unload()
+            self.twins.tick()
+
+    def unload(self):
+        with self.lock:
+            chat, self.chat = self.chat, None
+        if chat:
+            if chat.state == "respondiendo":
+                chat.stop()
+            chat.close()
+            self.twins.soon()
+
+    def judge(self, card):
+        """Añade a la ficha lo que cabe esperar de ella en este equipo."""
+        ram = psutil.virtual_memory()
+        # Lo que quedaría libre sin el modelo que esté cargado ahora.
+        free, vram = ram.available / 1e9 + (3 if self.chat else 0), (self.gpu or {}).get("total", 0)
+        each = estimate(card, free, vram, self.machine.disk) if card.get("mode") in ("enjambre", "universal") else None
+        level, reason = verdict(card, self.machine.view(self.gpu), each)
+        return {**card, "sources": None, "seconds_per_word": round(each, 2) if each else None, "level": level, "reason": reason}
+
+    def demand(self, card, usable=True):
+        """Se niega con el motivo si este equipo no llega al mínimo o le falta el componente gráfico."""
+        level, reason = verdict(card, self.machine.view(self.gpu))
+        if level == "no":
+            raise ValueError(reason)
+        if usable:
+            self.graphics.demand(card.get("mode"))
+
+    def load(self, name, pace=None):
+        """``pace``: tranquilo, normal o ultra. Sin él se conserva el que haya. Cambiarlo vuelve a cargar el modelo."""
+        if pace not in (None, *MODES):
+            raise ValueError("Modo no válido")
+        folder, card = self.library.ready(name, "enjambre", "universal")
+        self.demand(card)
+        with self.lock:
+            if job := self.runner.current():
+                raise ValueError(f"Se está generando «{job['title']}». Espera a que termine o detenlo para conversar")
+            if self.chat and self.chat.id == name and self.chat.state != "cerrado" and pace in (None, self.chat.pace):
+                return self.chat
+            if self.chat and self.chat.state == "respondiendo":
+                raise ValueError(f"{self.chat.name} está respondiendo. Detenlo antes de cambiar de modelo o de modo")
+            self.twins.stop()  # el motor necesita los discos enteros
+            pace = pace or (self.chat.pace if self.chat else "normal")
+            self.unload()
+            self.chat = Chat(folder, card, self.log_path, pace=pace, memo=self.memo if memo.allowed(self.memo) else None, hilo=self.hilo.path)
+            return self.chat
+
+    def tune(self, body):
+        """Ajustes del motor: con ``values`` y sin ``save``, solo dice qué pasaría."""
+        pc, values = tuning.machine(self.gpu or {}, self.library.models), body.get("values")
+        if self.chat:
+            pc["free"] += 3  # lo que devuelve el modelo cargado
+        if values is not None and body.get("save"):
+            if self.chat and self.chat.state == "respondiendo":
+                raise ValueError("Espera a que termine la respuesta para guardar los ajustes")
+            tuning.store({**dict.fromkeys(tuning.NAMES), **values}, pc)
+            self.unload()  # se aplican al cargar el modelo
+            values = None
+        plan = next((c for c in self.library.installed() if c["id"] == body.get("model")), None)
+        return tuning.view(pc, values, plan)
+
+    def busy(self):
+        return self.bench.running or self.micro.running or self.runner.pending() or bool(self.downloads.active) or self.graphics.process is not None or bool(self.chat and self.chat.state == "respondiendo")
+
+    def status(self):
+        ram, chat = psutil.virtual_memory(), self.chat
+        return dict(
+            version=__version__,
+            graphics=self.graphics.view(self.gpu),
+            driver=driver(self.gpu, self.card),
+            bench=self.bench.view(),
+            micro=self.micro.view(),
+            twins=self.twins.view(),
+            memo=dict(auto=memo.allowed(self.memo), gb=round(memo.usage(self.memo)[0] / 1e9, 1)),
+            ram=dict(total=round(ram.total / 2**30, 1), used=round((ram.total - ram.available) / 2**30, 1)),
+            gpu=self.gpu,
+            disk_free_gb=round(shutil.disk_usage(self.library.models).free / 1e9),
+            chat=dict(id=chat.id, name=chat.name, state=chat.state, where=chat.where, pace=chat.pace) if chat else None,
+            jobs=[j.view() for j in sorted(self.runner.jobs.values(), key=lambda j: -j["created"])],
+            downloads=self.downloads.view(),
+            download_errors=self.downloads.errors,
+        )
+
+    def models(self):
+        if self.machine.disk is None and not self.busy():
+            self.machine.measure()
+        have = [self.judge(c) for c in self.library.installed()]
+        listed, ids = [self.judge(c) for c in CATALOG], {c["id"] for c in have}
+        best = recommend([c for c in listed if c["kind"] == "texto" and not c.get("check")])
+        return dict(
+            installed=have, catalog=[c for c in listed if c["id"] not in ids], best=best, machine=self.machine.view(self.gpu)
+        )
+
+    def download(self, body):
+        name = body.get("id")
+        if name:
+            card = next((c for c in CATALOG if c["id"] == name), None)
+            if card is None:
+                card = {"name": name, **self.downloads.again(name)}
+            elif card.get("check"):  # la página pudo cambiar desde que se hizo esta versión
+                card = {**consult(card["sources"][0]["repo"]), "name": card["name"]}
+        else:
+            card = consult(body["repo"])
+            if self.library.path(card["id"]).exists():
+                raise ValueError(f"{card['id']} ya está en la biblioteca")
+        self.demand({"kind": "texto", **card}, usable=False)
+        self.downloads.start(card)
+        return dict(ok=True)
+
+    def make_video(self, body):
+        scenes = [s.strip() for s in body.get("scenes", []) if s.strip()]
+        if not 1 <= len(scenes) <= 24 or max(map(len, scenes)) > 3000:
+            raise ValueError("Escribe entre 1 y 24 escenas")
+        if body.get("size") not in SIZES or body.get("frames") not in (17, 33, 49, 65, 81):
+            raise ValueError("Tamaño o duración no válidos")
+        self.demand(self.library.ready(body["model"], "video-grande")[1])
+        width, height = SIZES[body["size"]]
+        links = self.links(body, len(scenes), first=True)
+        options = dict(model=body["model"], scenes=scenes, links=links, width=width, height=height, frames=body["frames"])
+        options["guess"] = max(1.0, float(body.get("guess") or 1)) if body.get("guess") else None  # para corregir la siguiente
+        start = picture(body["image"]).convert("RGB") if links[0] == "imagen" else None
+        with self.runner.wake:  # la imagen tiene que estar antes de que empiece
+            job = self.runner.add("video", scenes[0][:80], **options, **common(body))
+            if start:
+                start.save(job.folder / "inicio.png")
+        return job.view()
+
+    def make_image(self, body):
+        prompt = str(body.get("prompt") or "").strip()
+        if not 1 <= len(prompt) <= 4000:
+            raise ValueError("Describe la imagen, en menos de 4.000 letras")
+        if body.get("size") not in PICTURES:
+            raise ValueError("Tamaño no válido")
+        self.demand(self.library.ready(body["model"], "imagen")[1])
+        width, height = PICTURES[body["size"]]
+        return self.runner.add("imagen", prompt[:80], model=body["model"], prompt=prompt, width=width, height=height, **common(body)).view()
+
+    def links(self, body, count, first):
+        """Cómo empieza cada escena: 'corte', 'sigue' desde la anterior o, la primera, 'imagen'."""
+        links = body.get("links") or ["corte"] * count
+        if len(links) != count or any(k not in ("corte", "sigue", "imagen") for k in links):
+            raise ValueError("Enlace entre escenas no válido")
+        if (first and links[0] == "sigue") or "imagen" in links[1 if first else 0 :]:
+            raise ValueError("Enlace entre escenas no válido")
+        if any(k != "corte" for k in links):
+            self.demand(self.library.continuer()[1])
+        return links
+
+    def extend_video(self, name, body):
+        scenes = [s.strip() for s in body.get("scenes", []) if s.strip()]
+        have = len(self.runner.get(name)["options"].get("scenes", []))
+        if not scenes or have + len(scenes) > 24 or max(map(len, scenes)) > 3000:
+            raise ValueError("Escribe qué pasa a continuación. Un vídeo admite hasta 24 escenas")
+        self.runner.extend(name, scenes, self.links(body, len(scenes), first=False), float(body.get("guess") or 0))
+
+    def make_shape(self, body):
+        self.demand(self.library.ready(body["model"], "3d")[1])
+        if body.get("resolution") not in (256, 512):
+            raise ValueError("Detalle no válido")
+        image = picture(body["image"])
+        title = str(body.get("name") or "Imagen")[:80]
+        extra = body.get("sides") or {}
+        if not isinstance(extra, dict) or set(extra) - {"atras", "izquierda", "derecha"}:
+            raise ValueError("Foto adicional no válida")
+        photos = {side: picture(data) for side, data in extra.items()}
+        with self.runner.wake:  # la imagen tiene que estar antes de que empiece
+            job = self.runner.add("3d", title, model=body["model"], resolution=body["resolution"], color=bool(body.get("color", True)), sides=sorted(photos), **common(body))
+            image.save(job.folder / "imagen.png")
+            for side, photo in photos.items():
+                photo.save(job.folder / f"{side}.png")
+        return job.view()
+
+    def conversation(self, name):
+        if not re.fullmatch(r"[a-z0-9]{8,40}", name):
+            raise ValueError("Conversación no válida")
+        return self.talks / f"{name}.json"
+
+    def conversations(self):
+        out = []
+        for p in self.talks.glob("*.json"):
+            try:
+                d = json.loads(p.read_text(encoding="utf-8"))
+                out.append(dict(id=p.stem, title=d["title"], model=d.get("model"), time=p.stat().st_mtime))
+            except (OSError, ValueError, KeyError):
+                continue
+        return sorted(out, key=lambda d: -d["time"])
+
+    def close(self):
+        self.closed.set()
+        self.twins.stop()
+        self.bench.stop()
+        self.micro.stop()
+        self.downloads.close()
+        self.graphics.stop()
+        self.runner.close()
+        self.unload()
+
+
+def picture(data):
+    import io
+
+    from PIL import Image, ImageOps
+
+    try:
+        image = Image.open(io.BytesIO(base64.b64decode(data, validate=True)))
+        if image.width * image.height > 60e6:
+            raise ValueError("La imagen es demasiado grande")
+        return ImageOps.exif_transpose(image).convert("RGBA")
+    except ValueError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - Pillow lanza muchos tipos
+        raise ValueError("No se pudo leer la imagen. Usa PNG, JPG o WebP") from exc
+
+
+def common(body):
+    seed, pace = body.get("seed"), body.get("pace", "equilibrado")
+    if pace not in PACES:
+        raise ValueError("Ritmo no válido")
+    seed = int(seed) if seed not in (None, "") else int.from_bytes(os.urandom(3), "big")
+    return dict(seed=max(0, min(seed, 2**31 - 100)), pace=pace)
+
+
+def read_gpu():
+    try:
+        query = ["nvidia-smi", "--query-gpu=name,memory.used,memory.total,utilization.gpu,driver_version", "--format=csv,noheader,nounits"]
+        line = subprocess.run(query, capture_output=True, text=True, timeout=8, check=True, **HIDDEN).stdout.splitlines()[0]
+        name, used, total, load, version = (x.strip() for x in line.split(","))
+        name = name.replace("NVIDIA GeForce ", "").replace(" Laptop GPU", "")
+        return dict(name=name, used=round(int(used) / 1024, 1), total=round(int(total) / 1024, 1), load=int(load) if load.isdigit() else 0, driver=version)
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        return None
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    app = None
+
+    def log_message(self, *_):
+        pass
+
+    def allowed(self):
+        """Una página web cualquiera no puede usar este servidor desde el navegador del usuario."""
+        port = self.server.server_address[1]
+        hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        origin = self.headers.get("Origin")
+        good = self.headers.get("Host") in hosts and (origin is None or origin.removeprefix("http://") in hosts)
+        if not good or self.headers.get("Sec-Fetch-Site") == "cross-site":
+            self.reply(dict(error="Petición no permitida"), 403)
+            return False
+        return True
+
+    def head(self, status, kind, length=None, **extra):
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        if length is not None:
+            self.send_header("Content-Length", str(length))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; media-src 'self'; frame-ancestors 'none'")
+        for k, v in extra.items():
+            self.send_header(k.replace("_", "-"), v)
+        self.end_headers()
+
+    def reply(self, data, status=200):
+        raw = json.dumps(data, ensure_ascii=False).encode()
+        if status >= 400:
+            self.close_connection = True
+        self.head(status, "application/json; charset=utf-8", len(raw))
+        self.wfile.write(raw)
+
+    def file(self, path):
+        if not path.is_file():
+            return self.reply(dict(error="No encontrado"), 404)
+        size, start, end = path.stat().st_size, 0, None
+        kind = {".js": "text/javascript", ".glb": "model/gltf-binary"}.get(path.suffix) or mimetypes.guess_type(path.name)[0]
+        kind = (kind or "application/octet-stream") + ("; charset=utf-8" if path.suffix in (".html", ".js", ".css", ".txt") else "")
+        if m := re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", "")):
+            start, end = int(m[1]), min(int(m[2]) if m[2] else size - 1, size - 1)
+            if start > end:
+                return self.reply(dict(error="Rango no válido"), 416)
+            self.head(206, kind, end - start + 1, Content_Range=f"bytes {start}-{end}/{size}", Accept_Ranges="bytes")
+        else:
+            end = size - 1
+            self.head(200, kind, size, Accept_Ranges="bytes")
+        with path.open("rb") as f:
+            f.seek(start)
+            left = end - start + 1
+            while left > 0 and (block := f.read(min(left, 2**20))):
+                self.wfile.write(block)
+                left -= len(block)
+
+    def body(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > 60 * 2**20:
+            raise ValueError("El envío pasa de 60 MB")
+        raw = self.rfile.read(length)
+        if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+            raise ValueError("Se esperaba JSON")
+        data = json.loads(raw or b"{}")
+        if not isinstance(data, dict):
+            raise ValueError("Se esperaba un objeto JSON")
+        return data
+
+    def handle_safely(self, action):
+        if not self.allowed():
+            return
+        try:
+            action()
+        except (BrokenPipeError, ConnectionError):
+            self.close_connection = True
+        except KeyError as exc:
+            self.reply(dict(error=f"Falta {exc}"), 400)
+        except (ValueError, OSError) as exc:
+            self.reply(dict(error=str(exc)), 400)
+
+    def do_GET(self):  # noqa: N802
+        self.handle_safely(self.get)
+
+    def do_POST(self):  # noqa: N802
+        self.handle_safely(self.post)
+
+    def do_DELETE(self):  # noqa: N802
+        self.handle_safely(self.delete)
+
+    def get(self):
+        path, app = unquote(urlsplit(self.path).path), self.app
+        if path == "/":
+            return self.file(WEB / "index.html")
+        if path in ("/app.js", "/tema.js", "/visor.js", "/estilo.css", "/icono.svg", "/investigacion.html", "/investigacion.js", "/investigacion.json"):
+            return self.file(WEB / path[1:])
+        if path == "/api/estado":
+            app.seen = time.time()
+            return self.reply(app.status())
+        if path == "/api/medidor":
+            return self.reply(app.gauge.read())
+        if path == "/api/modelos":
+            return self.reply(app.models())
+        if path == "/api/conversaciones":
+            return self.reply(app.conversations())
+        if m := re.fullmatch(r"/api/memoria/([a-z0-9]{8,40})", path):
+            return self.reply([dict(id=f["id"], kind=TITLES[f["kind"]], text=app.hilo.line(f)) for f in app.hilo.facts(m[1])])
+        if m := re.fullmatch(r"/api/conversaciones/([^/]+)", path):
+            return self.file(app.conversation(m[1]))
+        if m := re.fullmatch(r"/creaciones/([\w-]+)/(video\.mp4|modelo\.glb|vista\.png|portada\.png|entrada\.png|imagen\.png)", path):
+            return self.file(app.runner.get(m[1]).folder / m[2])
+        if m := re.fullmatch(r"/mediciones/([\w-]+)\.txt", path):
+            return self.file(app.bench.file(m[1]))
+        if path == "/v1/models":
+            ready = [c for c in app.library.installed() if c["kind"] == "texto" and not c["problem"]]
+            return self.reply(dict(object="list", data=[dict(id=c["id"], object="model", owned_by="local") for c in ready]))
+        return self.reply(dict(error="No encontrado"), 404)
+
+    def post(self):
+        path, app = unquote(urlsplit(self.path).path), self.app
+        body = self.body()
+        if app.bench.running and not re.fullmatch(CALM, path):
+            raise ValueError("Se está midiendo el PC. Espera a que termine o detén la medición en Este PC")
+        if path == "/api/medicion":
+            app.twins.stop()
+            app.bench.start(body["model"])
+            return self.reply(dict(ok=True))
+        if path == "/api/medicion/parar":
+            app.bench.stop()
+            return self.reply(dict(ok=True))
+        if path == "/api/experimental":
+            app.twins.stop()
+            app.micro.start(body["model"], str(body["text"]), body.get("count", 8))
+            return self.reply(dict(ok=True))
+        if path == "/api/experimental/parar":
+            app.micro.stop()
+            return self.reply(dict(ok=True))
+        if path == "/v1/chat/completions":
+            return self.completions(body)
+        if path == "/api/chat":
+            return self.talk(body)
+        if path == "/api/chat/parar":
+            if app.chat:
+                app.chat.stop()
+            return self.reply(dict(ok=True))
+        if path == "/api/chat/cargar":
+            app.load(body["model"])
+            return self.reply(dict(ok=True))
+        if path == "/api/chat/soltar":
+            app.unload()
+            return self.reply(dict(ok=True))
+        if path == "/api/modelos/consultar":
+            return self.reply(app.judge(consult(body["repo"])))
+        if path == "/api/segundo-disco":
+            app.twins.set(bool(body.get("auto")))
+            return self.reply(app.twins.view())
+        if path == "/api/ajustes":
+            return self.reply(app.tune(body))
+        if path == "/api/ajustes/medir":
+            if app.busy():
+                raise ValueError("Espera a que termine el trabajo en curso: la medida saldría mal")
+            app.twins.stop()
+            app.unload()
+            tuning.measure(app.library.models, tuning.machine(app.gpu or {}, app.library.models))
+            return self.reply(app.tune(body))
+        if path == "/api/lecturas":
+            if "auto" in body:
+                memo.allow(app.memo, bool(body["auto"]))
+                if not (app.chat and app.chat.state == "respondiendo"):
+                    app.unload()  # el modelo lo tiene en cuenta al cargarse
+            if body.get("clear") or not body.get("auto", True):
+                memo.clear(app.memo)
+            return self.reply(dict(ok=True))
+        if path == "/api/componente":
+            app.graphics.stop() if body.get("stop") else app.graphics.install(app.gpu)
+            return self.reply(dict(ok=True))
+        if path == "/api/lista":
+            app.shown.set()
+            return self.reply(dict(ok=True))
+        if path == "/api/salir":
+            app.leaving.set()
+            return self.reply(dict(ok=True))
+        if path == "/api/equipo/medir":
+            if app.busy():
+                raise ValueError("Espera a que termine el trabajo en curso: la medida saldría mal")
+            app.machine.measure()
+            return self.reply(app.machine.view(app.gpu))
+        if path == "/api/modelos/descargar":
+            return self.reply(app.download(body))
+        if path == "/api/modelos/pausar":
+            app.downloads.pause(body["id"])
+            return self.reply(dict(ok=True))
+        if path == "/api/video":
+            return self.reply(app.make_video(body))
+        if path == "/api/imagen":
+            return self.reply(app.make_image(body))
+        if path == "/api/3d":
+            return self.reply(app.make_shape(body))
+        if m := re.fullmatch(r"/api/trabajos/([\w-]+)/(parar|continuar|carpeta|escenas|quitar)", path):
+            if m[2] == "escenas":
+                app.extend_video(m[1], body)
+            elif m[2] == "carpeta":
+                folder = app.runner.get(m[1]).folder
+                if os.name == "nt":
+                    os.startfile(folder)  # noqa: S606 - carpeta creada por la aplicación
+            else:
+                dict(parar=app.runner.stop, continuar=app.runner.resume, quitar=app.runner.shorten)[m[2]](m[1])
+            return self.reply(dict(ok=True))
+        if m := re.fullmatch(r"/api/conversaciones/([^/]+)", path):
+            target = app.conversation(m[1])
+            part = target.with_suffix(".part")
+            part.write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
+            part.replace(target)
+            return self.reply(dict(ok=True))
+        if path == "/api/acceso-directo":
+            from .desktop import shortcut
+
+            return self.reply(dict(path=shortcut(app.home)))
+        return self.reply(dict(error="No encontrado"), 404)
+
+    def delete(self):
+        path, app = unquote(urlsplit(self.path).path), self.app
+        if m := re.fullmatch(r"/api/modelos/([^/]+)", path):
+            if app.bench.running:
+                raise ValueError("Se está midiendo el PC. Espera a que termine")
+            if app.micro.running and app.micro.model == m[1]:
+                raise ValueError("Ese modelo se está usando en Experimental")
+            if app.chat and app.chat.id == m[1]:
+                app.unload()
+            if app.runner.pending() and any(j["options"]["model"] == m[1] for j in app.runner.jobs.values() if j["status"] in ("en marcha", "en cola")):
+                raise ValueError("Ese modelo se está usando")
+            app.downloads.pause(m[1])
+            app.twins.forget(app.library.path(m[1]))
+            app.library.remove(m[1])
+            memo.clear(app.memo)
+        elif m := re.fullmatch(r"/api/memoria/([a-z0-9]{8,40})/(\d+)", path):
+            app.hilo.drop(m[1], int(m[2]))
+        elif m := re.fullmatch(r"/api/trabajos/([\w-]+)", path):
+            app.runner.remove(m[1])
+        elif m := re.fullmatch(r"/api/conversaciones/([^/]+)", path):
+            app.conversation(m[1]).unlink(missing_ok=True)
+            app.hilo.forget(m[1])
+            memo.clear(app.memo)  # las lecturas salen de las conversaciones: no debe quedar rastro de la borrada
+        else:
+            return self.reply(dict(error="No encontrado"), 404)
+        return self.reply(dict(ok=True))
+
+    def pieces(self, body):
+        """Valida los mensajes, carga el modelo y devuelve los trozos de la respuesta."""
+        messages = []
+        for m in body["messages"]:
+            content = m["content"]
+            if isinstance(content, list):  # formato por partes de la API de OpenAI
+                if any(p.get("type") != "text" for p in content):
+                    raise ValueError("Solo se admite texto")
+                content = "".join(p["text"] for p in content)
+            role = "system" if m["role"] == "developer" else m["role"]
+            if role not in ("system", "user", "assistant") or not isinstance(content, str):
+                raise ValueError("Mensaje no válido")
+            messages.append(dict(role=role, content=content))
+        if not messages or messages[-1]["role"] != "user" or not messages[-1]["content"].strip():
+            raise ValueError("El último mensaje debe ser del usuario")
+        limit = max(1, min(int(body.get("max_completion_tokens") or body.get("max_tokens") or 4096), 16384))
+        effort = body.get("reasoning_effort") or body.get("effort") or "low"
+        if effort not in ("low", "medium", "high"):
+            raise ValueError("Esfuerzo no válido")
+        talk = body.get("talk")
+        if talk is not None and not re.fullmatch(r"[a-z0-9]{8,40}", str(talk)):
+            raise ValueError("Conversación no válida")
+        return self.app.load(body["model"], body.get("pace")).ask(messages, limit, effort, talk)
+
+    def stream(self):
+        self.close_connection = True
+        self.head(200, "text/event-stream; charset=utf-8", Connection="close")
+
+    def event(self, data):
+        self.wfile.write(f"data: {data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)}\n\n".encode())
+        self.wfile.flush()
+
+    def talk(self, body):
+        pieces = self.pieces(body)
+        try:
+            first = next(pieces)  # un error aquí todavía puede ser una respuesta normal
+            self.stream()
+            self.event(first)
+            try:
+                for data in pieces:
+                    self.event(data)
+            except ValueError as exc:  # con la respuesta empezada, el error viaja dentro de ella
+                self.event(dict(error=str(exc)))
+        finally:
+            pieces.close()
+
+    def completions(self, body):
+        for name in ("tools", "functions"):
+            if body.get(name):
+                raise ValueError("Las herramientas no están admitidas todavía")
+        pieces, name, made = self.pieces(body), f"chatcmpl-{uuid.uuid4().hex}", int(time.time())
+        base = dict(id=name, created=made, model=body["model"])
+
+        def chunk(delta, reason=None):
+            return dict(base, object="chat.completion.chunk", choices=[dict(index=0, delta=delta, finish_reason=reason)])
+
+        def safe():
+            try:
+                yield from pieces
+            except ValueError as exc:
+                yield dict(error=str(exc))
+
+        said, done, streaming = [], {}, False
+        try:
+            for data in safe():
+                if "error" in data:
+                    if streaming:
+                        return self.event(dict(error=dict(message=data["error"])))
+                    raise ValueError(data["error"])
+                if body.get("stream") and not streaming:
+                    self.stream()
+                    self.event(chunk(dict(role="assistant", content="")))
+                    streaming = True
+                if "text" in data:
+                    said.append(data["text"])
+                    if streaming:
+                        self.event(chunk(dict(content=data["text"])))
+                elif streaming and "think" in data:
+                    self.event(chunk(dict(reasoning_content=data["think"])))
+                elif streaming and "done" not in data:
+                    self.wfile.write(b": espera\n\n")
+                    self.wfile.flush()
+                done = data.get("done", done)
+            if streaming:
+                self.event(chunk({}, "stop"))
+                return self.event("[DONE]")
+            message = dict(role="assistant", content="".join(said))
+            usage = dict(completion_tokens=done.get("tokens"))
+            return self.reply(dict(base, object="chat.completion", choices=[dict(index=0, message=message, finish_reason="stop")], usage=usage))
+        finally:
+            pieces.close()
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = os.name != "nt"  # en Windows permitiría dos servidores en el mismo puerto
+
+
+def serve(home, port=PORT, models=None):
+    server = Server(("127.0.0.1", port), type("H", (Handler,), {}))
+    try:
+        server.RequestHandlerClass.app = App(home, models)
+    except BaseException:
+        server.server_close()
+        raise
+    return server
