@@ -2,6 +2,8 @@
 
 Ejecuta en tu PC modelos de IA más grandes que tu memoria: conversación, imágenes, vídeo y 3D, sin enviar nada a internet.
 
+**[Página web](https://kiboki1234.github.io/kiboengine/)** · **[Descargar](https://github.com/kiboki1234/kiboengine/releases)** · **[Informe](https://kiboki1234.github.io/kiboengine/informe.html)**
+
 ![Ventana de KiboEngine](imagenes/conversar.png)
 
 El motor deja los pesos en el SSD y lee en cada palabra solo los que esa palabra usa. En un portátil con 16 GB de RAM y una RTX 3050 Ti de 4 GB:

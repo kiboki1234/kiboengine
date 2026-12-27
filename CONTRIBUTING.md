@@ -29,6 +29,7 @@ La aplicación es para Windows. El motor y las pruebas también funcionan en Lin
 | `micro` | KiboMicro, en C |
 | `scripts` | Compilar, medir y crear el instalador |
 | `artifacts` | Medidas originales de los gráficos |
+| `web` | Página del proyecto. Se publica desde la rama `gh-pages`. `scripts/build_web.py` actualiza el informe |
 
 ## Probar
 
