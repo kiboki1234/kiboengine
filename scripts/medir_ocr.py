@@ -14,12 +14,12 @@ root, image = Path(sys.argv[1]), Image.open(sys.argv[2])
 out = Path("artifacts/ocr") / time.strftime("%Y%m%d-%H%M%S")
 out.mkdir(parents=True, exist_ok=True)
 rows = []
-for name, gpu, detail in (("tarjeta", None, False), ("tarjeta-detalle", None, True), ("procesador", 0, False)):
+for name, gpu, detail, turns in (("tarjeta", None, False, 2), ("tarjeta-detalle", None, True, 1), ("procesador", 0, False, 1)):
     print(f"\n=== {name} ===", flush=True)
     row = dict(prueba=name)
     try:
         with Ocr(root, context=16384, **settings(root, "normal", gpu_mib=gpu)) as m:
-            for turn in (1, 2):  # la segunda página ya encuentra el modelo en la memoria
+            for turn in range(1, turns + 1):  # la segunda página ya encuentra el modelo en la memoria
                 t, marks = time.perf_counter(), {}
 
                 def step(part, done, total):

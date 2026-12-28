@@ -78,7 +78,7 @@ static const struct Scales {
     Scales() { for (int i = 0; i < 256; i++) half[i] = std::ldexp(0.5f, i - 127); }
 } SCALES;
 
-API int kibo_swarm_version() { return 17; }
+API int kibo_swarm_version() { return 18; }
 
 static inline __m256 sum8(const __m256* s) {
     __m256 a = _mm256_hadd_ps(_mm256_hadd_ps(s[0], s[1]), _mm256_hadd_ps(s[2], s[3]));
@@ -1801,6 +1801,147 @@ API void kibo_add(float* out, ptrdiff_t h, const int64_t* tokens, const float* w
 }
 
 #include "ternary.inc"
+
+// ----- La vista: atención de todos con todos y curvas sencillas -----
+
+struct Look {
+    const float *qkv, *tall, *broad;  // qkv: [grupos * n, 3, cabezas, d]. tall y broad: [lado, lado, d] o nada
+    float* out;                       // [grupos * n, cabezas, d]
+    ptrdiff_t groups, n, heads, d, side;
+};
+static const ptrdiff_t LOOK_ROWS = 256;
+
+// R filas de preguntas contra las claves en paneles de 16 columnas.
+template <int R>
+static void look_scores(const float* const* q, const float* panels, ptrdiff_t wide, ptrdiff_t d, float scale, float* out) {
+    const __m256 s = _mm256_set1_ps(scale);
+    for (ptrdiff_t c = 0; c < wide; c += 16) {
+        const float* k = panels + c * d;
+        __m256 a[R], b[R];
+        for (int r = 0; r < R; r++) a[r] = b[r] = _mm256_setzero_ps();
+        for (ptrdiff_t j = 0; j < d; j++) {
+            const __m256 u = _mm256_loadu_ps(k + 16 * j), v = _mm256_loadu_ps(k + 16 * j + 8);
+            for (int r = 0; r < R; r++) {
+                const __m256 z = _mm256_broadcast_ss(q[r] + j);
+                a[r] = _mm256_fmadd_ps(z, u, a[r]), b[r] = _mm256_fmadd_ps(z, v, b[r]);
+            }
+        }
+        for (int r = 0; r < R; r++) {
+            _mm256_storeu_ps(out + r * wide + c, _mm256_mul_ps(a[r], s));
+            _mm256_storeu_ps(out + r * wide + c + 8, _mm256_mul_ps(b[r], s));
+        }
+    }
+}
+
+static void look_part(void* arg, ptrdiff_t part) {
+    const Look& p = *(const Look*)arg;
+    const ptrdiff_t parts = (p.n + LOOK_ROWS - 1) / LOOK_ROWS, d = p.d, n = p.n, wide = (n + 15) / 16 * 16, line = 3 * p.heads * d;
+    const ptrdiff_t from = part % parts * LOOK_ROWS, to = from + LOOK_ROWS < n ? from + LOOK_ROWS : n, head = part / parts % p.heads;
+    const float* q = p.qkv + part / parts / p.heads * n * line + head * d;
+    const float *k = q + p.heads * d, *v = k + p.heads * d;
+    float* out = p.out + part / parts / p.heads * n * p.heads * d + head * d;
+    static thread_local std::vector<float> room;
+    const size_t need = wide * (2 * d + 6) + 2 * p.side + d + 32;
+    if (room.size() < need) room.resize(need);
+    float *panels = room.data(), *values = panels + wide * d, *score = values + wide * d, *extra = score + 6 * wide;
+    std::fill(panels, panels + wide * d, 0.0f);
+    for (ptrdiff_t i = 0; i < n; i++) {
+        for (ptrdiff_t j = 0; j < d; j++) panels[i / 16 * 16 * d + 16 * j + i % 16] = k[i * line + j];
+        std::copy(v + i * line, v + i * line + d, values + i * d);
+    }
+    const float scale = 1 / std::sqrt((float)d);
+    for (ptrdiff_t a = from; a < to;) {
+        const int many = to - a >= 6 ? 6 : 1;
+        const float* rows[6];
+        for (int r = 0; r < many; r++) rows[r] = q + (a + r) * line;
+        if (many == 6) look_scores<6>(rows, panels, wide, d, scale, score);
+        else look_scores<1>(rows, panels, wide, d, scale, score);
+        for (int r = 0; r < many; r++) {
+            float* s = score + r * wide;
+            if (p.side) {
+                const float *u = p.tall + (a + r) / p.side * p.side * d, *w = p.broad + (a + r) % p.side * p.side * d;
+                for (ptrdiff_t i = 0; i < 2 * p.side; i++) {
+                    const float* t = i < p.side ? u + i * d : w + (i - p.side) * d;
+                    __m256 sum = _mm256_setzero_ps();
+                    for (ptrdiff_t j = 0; j < d; j += 8) sum = _mm256_fmadd_ps(_mm256_loadu_ps(rows[r] + j), _mm256_loadu_ps(t + j), sum);
+                    extra[i] = hsum(sum);
+                }
+                for (ptrdiff_t y = 0; y < p.side; y++)
+                    for (ptrdiff_t x = 0; x < p.side; x++) s[y * p.side + x] += extra[y] + extra[p.side + x];
+            }
+            for (ptrdiff_t i = n; i < wide; i++) s[i] = -1e30f;
+            __m256 top = _mm256_loadu_ps(s);
+            for (ptrdiff_t i = 8; i < wide; i += 8) top = _mm256_max_ps(top, _mm256_loadu_ps(s + i));
+            alignas(32) float peak[8];
+            _mm256_store_ps(peak, top);
+            const __m256 most = _mm256_set1_ps(*std::max_element(peak, peak + 8));
+            __m256 total = _mm256_setzero_ps();
+            for (ptrdiff_t i = 0; i < wide; i += 8) {
+                __m256 e = exp8(_mm256_sub_ps(_mm256_loadu_ps(s + i), most));
+                _mm256_storeu_ps(s + i, e);
+                total = _mm256_add_ps(total, e);
+            }
+            const __m256 share = _mm256_set1_ps(1 / hsum(total));
+            float* o = out + (a + r) * p.heads * d;
+            for (ptrdiff_t j = 0; j < d; j += 64) {  // de 64 en 64 números para que las sumas no salgan de los registros
+                const int lanes = (int)((d - j < 64 ? d - j : 64) / 8);
+                __m256 sum[8];
+                for (auto& z : sum) z = _mm256_setzero_ps();
+                if (lanes == 8)
+                    for (ptrdiff_t i = 0; i < n; i++) {
+                        const __m256 z = _mm256_broadcast_ss(s + i);
+                        for (int c = 0; c < 8; c++) sum[c] = _mm256_fmadd_ps(z, _mm256_loadu_ps(values + i * d + j + 8 * c), sum[c]);
+                    }
+                else
+                    for (ptrdiff_t i = 0; i < n; i++) {
+                        const __m256 z = _mm256_broadcast_ss(s + i);
+                        for (int c = 0; c < lanes; c++) sum[c] = _mm256_fmadd_ps(z, _mm256_loadu_ps(values + i * d + j + 8 * c), sum[c]);
+                    }
+                for (int c = 0; c < lanes; c++) _mm256_storeu_ps(o + j + 8 * c, _mm256_mul_ps(sum[c], share));
+            }
+        }
+        a += many;
+    }
+}
+// ``d`` debe ser múltiplo de 8. El resultado no depende de cuántos hilos haya.
+API void kibo_look(Engine* e, const float* qkv, ptrdiff_t groups, ptrdiff_t n, ptrdiff_t heads, ptrdiff_t d, ptrdiff_t side,
+                   const float* tall, const float* broad, float* out) {
+    Look p{qkv, tall, broad, out, groups, n, heads, d, side};
+    together(e, groups * heads * ((n + LOOK_ROWS - 1) / LOOK_ROWS), look_part, &p);
+}
+
+// kind 0: GELU exacta. 1: x / (1 + e^(-1,702 x)). Sobre el propio ``x``.
+static void curve_part(void* arg, ptrdiff_t part) {
+    const Plain& p = *(const Plain*)arg;
+    const ptrdiff_t last = (part + 1) * p.step < p.n ? (part + 1) * p.step : p.n;
+    const __m256 one = _mm256_set1_ps(1), sign = _mm256_set1_ps(-0.0f);
+    for (ptrdiff_t i = part * p.step; i < last; i += 8) {
+        alignas(32) float few[8] = {};
+        const bool cut = last - i < 8;
+        if (cut) std::copy(p.x + i, p.x + last, few);
+        const __m256 x = cut ? _mm256_load_ps(few) : _mm256_loadu_ps(p.x + i);
+        __m256 y;
+        if (p.wide) y = _mm256_div_ps(x, _mm256_add_ps(one, exp8(_mm256_min_ps(_mm256_mul_ps(x, _mm256_set1_ps(-1.702f)), _mm256_set1_ps(87)))));
+        else {
+            const __m256 z = _mm256_mul_ps(_mm256_andnot_ps(sign, x), _mm256_set1_ps(0.70710678f));
+            const __m256 t = _mm256_div_ps(one, _mm256_fmadd_ps(z, _mm256_set1_ps(0.3275911f), one));
+            __m256 s = _mm256_set1_ps(1.061405429f);
+            for (float c : {-1.453152027f, 1.421413741f, -0.284496736f, 0.254829592f}) s = _mm256_fmadd_ps(s, t, _mm256_set1_ps(c));
+            // La mitad de la cola de la campana: exacta también lejos del cero.
+            const __m256 tail = _mm256_mul_ps(_mm256_mul_ps(_mm256_mul_ps(s, t), exp8(_mm256_xor_ps(_mm256_mul_ps(z, z), sign))), _mm256_set1_ps(0.5f));
+            y = _mm256_mul_ps(x, _mm256_blendv_ps(_mm256_sub_ps(one, tail), tail, x));
+        }
+        if (cut) {
+            _mm256_store_ps(few, y);
+            std::copy(few, few + (last - i), p.out + i);
+        } else _mm256_storeu_ps(p.out + i, y);
+    }
+}
+API void kibo_curve(Engine* e, float* x, ptrdiff_t n, int kind) {
+    Plain p{x, nullptr, nullptr, nullptr, x, n, 1, 1, 1, kind, 0};
+    p.step = n > 256 * 512 ? (n / 256 + 8) / 8 * 8 : 512;
+    together(e, (n + p.step - 1) / p.step, curve_part, &p);
+}
 
 API void kibo_stats(Engine* e, int64_t* out) {
     Guard g(e->mu);

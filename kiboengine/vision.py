@@ -1,6 +1,6 @@
 """La vista de Unlimited-OCR: dos redes que miran una página, SAM y CLIP, y una capa que las une.
 
-Solo usa NumPy. Los pesos se leen del SSD capa a capa y se sueltan, así que no ocupan RAM entre páginas.
+Los productos los reparte el motor entre el procesador y la tarjeta, y la atención va en el núcleo nativo. Los pesos se leen del SSD capa a capa y se sueltan, así que no ocupan RAM entre páginas.
 La aritmética es FP32 con los pesos publicados en BF16.
 """
 
@@ -52,26 +52,6 @@ def stretched(table, size):
     return table[low] * (1 - part) + table[high] * part
 
 
-def gelu(x):
-    """GELU exacta. La función de error, con un polinomio de error menor de 1,5e-7."""
-    z = np.abs(x) * np.float32(1 / math.sqrt(2))
-    t = 1 / (1 + np.float32(0.3275911) * z)
-    p = t * (np.float32(0.254829592) + t * (np.float32(-0.284496736) + t * (np.float32(1.421413741) + t * (np.float32(-1.453152027) + t * np.float32(1.061405429)))))
-    erf = 1 - p * np.exp(-z * z)
-    return np.float32(0.5) * x * (1 + np.copysign(erf, x))
-
-
-def quick_gelu(x):
-    return x / (1 + np.exp(np.float32(-1.702) * x))
-
-
-def softmax(x):
-    x -= x.max(-1, keepdims=True)
-    np.exp(x, x)
-    x /= x.sum(-1, keepdims=True)
-    return x
-
-
 def normal(x, weight, bias, eps):
     mean = x.mean(-1, keepdims=True)
     y = x - mean
@@ -110,10 +90,16 @@ class Vision:
         return out.reshape(x.shape)
 
     def linear(self, x, name):
-        weight, bias = self.get(name + ".weight", name + ".bias")
-        y = x.reshape(-1, x.shape[-1]) @ weight.T
+        """x @ W.T + sesgo, con la matriz en su BF16 original."""
+        (bias,) = self.get(name + ".bias")
+        (y,) = self.reader.linears(x.reshape(-1, x.shape[-1]), (self.reader.view(f"model.{name}.weight"), None))
         y += bias
         return y.reshape(*x.shape[:-1], -1)
+
+    def curve(self, x, kind):
+        """Sobre el propio ``x``. 0: GELU exacta. 1: la rápida de CLIP."""
+        self.reader.lib.kibo_curve(self.reader.engine[1], x.ctypes.data, x.size, kind)
+        return x
 
     def norm(self, x, name, eps):
         weight, bias = self.get(name + ".weight", name + ".bias")
@@ -125,24 +111,15 @@ class Vision:
         """Atención de todos con todos. x: [grupos, n, d]. ``size``: lado de la rejilla, con distancias relativas."""
         b, n, wide = x.shape
         d = wide // heads
-        q, k, v = self.linear(x, name + (".qkv" if size else ".qkv_proj")).reshape(b, n, 3, heads, d).transpose(2, 0, 3, 1, 4)
+        parts = np.ascontiguousarray(self.linear(x, name + (".qkv" if size else ".qkv_proj")))
+        tables = []
         if size:
             place = np.arange(size)[:, None] - np.arange(size)[None] + size - 1
-            tall, broad = (stretched(t, 2 * size - 1)[place] for t in self.get(name + ".rel_pos_h", name + ".rel_pos_w"))  # [lado, lado, d]
-        out = np.empty((b, heads, n, d), np.float32)
-
-        def one(at):
-            g, h = at
-            score = (q[g, h] * np.float32(d**-0.5)) @ k[g, h].T
-            if size:
-                grid = q[g, h].reshape(size, size, d)
-                rows = grid @ tall.transpose(0, 2, 1)  # [alto, ancho, lado]
-                cols = (grid.transpose(1, 0, 2) @ broad.transpose(0, 2, 1)).transpose(1, 0, 2)
-                score.reshape(size, size, size, size)[:] += rows[:, :, :, None] + cols[:, :, None, :]
-            out[g, h] = softmax(score) @ v[g, h]
-
-        list(self.pool.map(one, np.ndindex(b, heads)))
-        return self.linear(out.transpose(0, 2, 1, 3).reshape(b, n, wide), name + (".proj" if size else ".out_proj"))
+            tables = [np.ascontiguousarray(stretched(t, 2 * size - 1)[place]) for t in self.get(name + ".rel_pos_h", name + ".rel_pos_w")]  # [lado, lado, d]
+        out = np.empty((b, n, wide), np.float32)
+        near = [t.ctypes.data for t in tables] or [None, None]
+        self.reader.lib.kibo_look(self.reader.engine[1], parts.ctypes.data, b, n, heads, d, size or 0, *near, out.ctypes.data)
+        return self.linear(out, name + (".proj" if size else ".out_proj"))
 
     def windows(self, x, size):
         """Parte [b, h, w, d] en cuadros de ``size``, con relleno."""
@@ -186,7 +163,7 @@ class Vision:
                 y = self.joined(self.look(parts, name + "attn", self.heads[0], 14), 14, grid, x.shape)
             x = x + y
             y = self.linear(self.norm(x, name + "norm2", 1e-6), name + "mlp.lin1")
-            x += self.linear(self.spread(gelu, y), name + "mlp.lin2")
+            x += self.linear(self.curve(y, 0), name + "mlp.lin2")
             self.step()
         first, second, two, three = self.get(p + "neck.0.weight", p + "neck.2.weight", p + "net_2.weight", p + "net_3.weight")
         x = (x.reshape(-1, x.shape[-1]) @ first.reshape(first.shape[:2]).T).reshape(b, n, n, -1)
@@ -209,7 +186,7 @@ class Vision:
             name = f"{p}transformer.layers.{l}."
             x = x + self.look(self.norm(x, name + "layer_norm1", 1e-5), name + "self_attn", self.heads[1])
             y = self.linear(self.norm(x, name + "layer_norm2", 1e-5), name + "mlp.fc1")
-            x += self.linear(self.spread(quick_gelu, y), name + "mlp.fc2")
+            x += self.linear(self.curve(y, 1), name + "mlp.fc2")
             self.step()
         return x[:, 1:]
 
