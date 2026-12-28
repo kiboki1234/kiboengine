@@ -143,7 +143,8 @@ class Vision:
         for i in range(3):
             for j in range(3):
                 part = x[:, i : i + stride * (h - 1) + 1 : stride, j : j + stride * (w - 1) + 1 : stride]
-                y += (part.reshape(-1, c) @ weight[:, :, i, j].T).reshape(y.shape)
+                # Copias seguidas en memoria: sin ellas, algunas versiones de NumPy multiplican número a número.
+                y += (np.ascontiguousarray(part).reshape(-1, c) @ np.ascontiguousarray(weight[:, :, i, j].T)).reshape(y.shape)
         return y
 
     def shapes(self, images):
