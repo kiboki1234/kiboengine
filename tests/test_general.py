@@ -98,6 +98,8 @@ def fake(tmp_path, monkeypatch):
 def test_any_format_and_family_can_be_studied(tmp_path):
     s = general.study(small(tmp_path / "a.gguf", experts=8))
     assert (s["total"], s["word"]) == (35200, 3200 + 32000 // 4) and s["token_bytes"] == 2 * 4 * 32 * 2 and s["tools"]
+    mixed = small(tmp_path / "mixta.gguf", **{"marte.full_attention_interval": 2})
+    assert general.study(mixed)["token_bytes"] == s["token_bytes"] // 2
     folder = tmp_path / "m"
     folder.mkdir()
     small(folder / "a.gguf")

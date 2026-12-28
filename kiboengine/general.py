@@ -118,6 +118,11 @@ def study(path, facts=None, sizes=None):
     heads = max(heads) if isinstance(heads, (tuple, list)) else heads
     kv = heads if kv is None else kv
     many = kv if isinstance(kv, (tuple, list)) else [kv] * layers
+    # Las familias mixtas solo guardan la conversación entera en algunas capas (en Qwen 3.6, una de cada cuatro).
+    if isinstance(brief := get("attention.recurrent_layers"), (tuple, list)):
+        many = [0 if r else n for n, r in zip(many, brief)]
+    elif (gap := int(get("full_attention_interval", 0) or 0)) > 1:
+        many = [n if (i + 1) % gap == 0 else 0 for i, n in enumerate(many)]
     each = get("embedding_length", 0) // max(1, heads or 1)
     remembers = sum(many) * (get("attention.key_length", each) + get("attention.value_length", each)) * 2
     total = sum(sizes.values())
