@@ -393,7 +393,7 @@ def test_what_can_run_is_decided_before_downloading():
     assert library.judge(dict(model_type="llama", architectures=["LlamaForCausalLM"]), files) == "universal"
     assert library.repo_name("https://huggingface.co/Qwen/Qwen3-4B/tree/main?x=1") == "Qwen/Qwen3-4B"
     cases = [
-        (dict(model_type="llama"), ["m.gguf"], "GGUF"),
+        (dict(model_type="llama"), ["m.bin"], "GGUF"),
         (dict(model_type="llama", quantization_config={}, architectures=["X"]), files, "modelo de texto"),
         (dict(model_type="llama", quantization_config=dict(bits=4)), files, "cuantizada"),
         (dict(model_type="x", auto_map={"a": "b"}), files, "código"),

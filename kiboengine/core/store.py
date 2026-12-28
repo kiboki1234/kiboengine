@@ -4,6 +4,7 @@ import json
 import math
 import mmap
 import os
+import re
 import struct
 import threading
 from pathlib import Path
@@ -14,6 +15,7 @@ from .gguf import header as gguf_header
 from .gguf import packed
 from .native import MIB, SECTOR, native
 
+LINK = "origen.json"  # apunta a un GGUF que está fuera de la biblioteca
 CHUNK = 2 * MIB  # Trozo de lectura: mantiene varias peticiones en el SSD hasta el final.
 
 
@@ -22,7 +24,15 @@ def gguf_file(root):
     root = Path(root)
     if root.is_file():
         return root if root.suffix == ".gguf" else None
-    found = [p for p in sorted(root.glob("*.gguf")) if "mmproj" not in p.name.lower()]
+    if (link := root / LINK).is_file():  # el archivo está en otra carpeta del usuario
+        path = Path(json.loads(link.read_text(encoding="utf-8"))["archivo"])
+        if not path.is_file():
+            raise ValueError(f"Ya no está el archivo {path}")
+        return path
+    found = [p for p in sorted(root.glob("*.gguf")) or sorted(root.glob("*/*.gguf")) if "mmproj" not in p.name.lower()]
+    if len(found) > 1 and len(found) == len({p.name for p in found if re.search(r"-\d{5}-of-\d{5}\.gguf$", p.name)}):
+        first = [p for p in found if "-00001-of-" in p.name]
+        found = first if len(first) == 1 else found
     if len(found) > 1:
         raise ValueError("Hay varios archivos GGUF en la carpeta: deja solo uno")
     return found[0] if found else None

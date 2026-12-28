@@ -36,6 +36,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--work", type=Path, required=True)
     p.add_argument("--micromamba", required=True)
+    p.add_argument("--llama", type=Path, required=True, help="El paquete oficial de llama.cpp que indica kiboengine/general.py")
     a = p.parse_args()
     work, stage = a.work.resolve(), a.work.resolve() / "stage"
     base, wheels = work / "python", work / "wheels"
@@ -69,13 +70,19 @@ def main():
         kind = meta["License-Expression"] or next((c.split(" :: ")[-1] for c in meta.get_all("Classifier", []) if c.startswith("License")), None)
         links = [meta["Home-page"], *(u.split(",", 1)[1].strip() for u in meta.get_all("Project-URL", []))]
         notices.append(f"{meta['Name']} {meta['Version']}: {kind or (meta['License'] or 'ver su carpeta').splitlines()[0]}. {next(filter(None, links), '')}")
+    notices.append("llama.cpp: MIT. https://github.com/ggml-org/llama.cpp. Su licencia, en python/Lib/site-packages/kiboengine/_llama")
     notices.append("\nPython 3.12: PSF License. https://www.python.org")
     notices.append("FFmpeg, dentro de imageio-ffmpeg, es un programa aparte con licencia GPL. Código: https://ffmpeg.org y https://www.gyan.dev/ffmpeg/builds")
     shutil.copyfile(ROOT / "LICENSE", stage / "LICENSE.txt")
     shutil.copyfile(ROOT / "NOTICE", stage / "NOTICE.txt")
     # No se incluyen modelos: cada uno se descarga con su propia licencia.
     (stage / "AVISOS.txt").write_text("\n".join(notices), encoding="utf-8-sig")
-    shutil.copytree(ROOT / "kiboengine", site / "kiboengine", ignore=shutil.ignore_patterns("__pycache__", "*.so", "*.lib", "_micro", "*.pdb"))
+    shutil.copytree(ROOT / "kiboengine", site / "kiboengine", ignore=shutil.ignore_patterns("__pycache__", "*.so", "*.lib", "_micro", "*.pdb", "_llama"))
+    sys.path.insert(0, str(ROOT))
+    from kiboengine import general
+
+    general.PROGRAM = "llama-server.exe"  # se construye en Linux para Windows
+    general.unpack(a.llama, site / "kiboengine" / "_llama")
     icon = ROOT / "kiboengine" / "app" / "web" / "icono.ico"
     shutil.copyfile(icon, stage / f"icono-{VERSION}.ico")
     build = work / "exe"

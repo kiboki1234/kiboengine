@@ -6,6 +6,11 @@ https://github.com/kiboki1234/kiboengine
 The native library for ARM is built with SIMDe (MIT License),
 https://github.com/simd-everywhere/simde
 
+GGUF models without their own KiboEngine profile run on llama.cpp (MIT License),
+Copyright (c) 2023-2026 The ggml authors,
+https://github.com/ggml-org/llama.cpp
+The Windows installer includes its official binaries, unmodified.
+
 The sample images in ejemplos/3d come from the TripoSG repository
 (VAST-AI-Research, MIT License), resized.
 

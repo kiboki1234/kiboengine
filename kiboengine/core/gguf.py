@@ -2,6 +2,7 @@
 
 import math
 import struct
+from contextlib import nullcontext
 from pathlib import Path
 
 SIMPLE = {0: "B", 1: "b", 2: "H", 3: "h", 4: "I", 5: "i", 6: "f", 7: "?", 10: "Q", 11: "q", 12: "d"}
@@ -17,11 +18,33 @@ def packed(shape, kind):
     return math.prod(shape) // group * size
 
 
-def header(path):
+def known(shape, kind):
+    """Lo que ocupa un tensor, o cero si su formato no está en la lista."""
+    try:
+        return 0 if kind.startswith("tipo") else packed(shape, kind)
+    except ValueError:
+        return 0
+
+
+def layout(path, source=None, total=None):
+    """(datos, bytes de cada tensor). Sirve para cualquier formato de pesos, también los que ``header`` no conoce.
+
+    ``source`` y ``total``: un archivo ya abierto y su tamaño, por ejemplo uno que se lee por internet.
+    """
+    data, found = header(path, source, total, strict=False)
+    total = Path(path).stat().st_size if total is None else total
+    order = sorted((at, name) for name, (at, _, _) in found.items())
+    ends = [at for at, _ in order[1:]] + [total]
+    if any(at + known(shape, kind) > total for at, shape, kind in found.values()):
+        raise ValueError(f"Descarga incompleta: {Path(path).name}")
+    return data, {name: end - at for (at, name), end in zip(order, ends)}
+
+
+def header(path, source=None, total=None, strict=True):
     """(datos, tensores): tensores es nombre -> (posición, forma, tipo), con la forma en el orden de numpy."""
     path = Path(path)
-    total = path.stat().st_size
-    with path.open("rb") as f:
+    total = path.stat().st_size if total is None else total
+    with nullcontext(source) if source else path.open("rb") as f:
 
         def read(n):
             if n > LIMIT:
@@ -73,7 +96,7 @@ def header(path):
         align = data.get("general.alignment", 32)
         start = -(-f.tell() // align) * align
     for name, (at, shape, kind) in out.items():
-        if not kind.startswith("tipo") and start + at + packed(shape, kind) > total:
+        if strict and not kind.startswith("tipo") and start + at + packed(shape, kind) > total:
             raise ValueError(f"Descarga incompleta: {path.name}")
         out[name] = start + at, shape, kind
     return data, out

@@ -23,7 +23,7 @@ MIB = 2**20
 def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("model", type=Path)
-    p.add_argument("--mode", choices=("enjambre", "universal"), required=True)
+    p.add_argument("--mode", choices=("enjambre", "universal", "general"), required=True)
     p.add_argument("--pace", default="normal")
     p.add_argument("--context", type=int, default=32768)
     p.add_argument("--hilo", type=Path, help="Archivo con lo resumido de las conversaciones largas")
@@ -45,6 +45,10 @@ def main(argv=None):
     try:
         if a.mode == "enjambre":
             chat = SwarmChat(a.model, a.context, tell, a.pace, a.memo, a.hilo)
+        elif a.mode == "general":
+            from ..general import GeneralChat
+
+            chat = GeneralChat(a.model, a.context, tell, a.pace)
         else:
             psutil.Process().nice(psutil.BELOW_NORMAL_PRIORITY_CLASS if os.name == "nt" else 10)
             chat = UniversalChat(a.model, a.context, tell)
@@ -60,6 +64,8 @@ def main(argv=None):
                 chat.stop()
             else:
                 wanted.put(order)
+        if hasattr(chat, "process"):
+            chat.close()  # llama.cpp es otro programa: no se cierra solo
         os._exit(0)  # el servidor se cerró
 
     threading.Thread(target=listen, daemon=True).start()
@@ -87,7 +93,7 @@ def main(argv=None):
                     tokens=len(marks),
                     first_s=round(marks[0] - start, 1) if marks else None,
                     speed=round((len(marks) - 1) / span, 2) if span else None,
-                    ram_mib=psutil.Process().memory_info().rss // MIB,
+                    ram_mib=(psutil.Process().memory_info().rss + (chat.memory() if hasattr(chat, "memory") else 0)) // MIB,
                     **chat.room(),
                 )
             )

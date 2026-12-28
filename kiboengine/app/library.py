@@ -4,7 +4,11 @@ import json
 import re
 import shutil
 from pathlib import Path
+from urllib.parse import unquote
 
+from .. import general
+from ..core.gguf import layout
+from ..core.store import LINK
 from ..families import FAMILIES, family
 from ..run import inspect
 
@@ -163,7 +167,7 @@ CATALOG += SHELF
 for entry in CATALOG:
     entry.setdefault("use", "conversar" if entry["kind"] == "texto" else entry["kind"])
     entry["page"] = f"https://huggingface.co/{entry['sources'][0]['repo']}"
-KINDS = {"lector": "lector", "enjambre": "texto", "universal": "texto", "video-grande": "video", "video-imagen": "video", "imagen": "imagen", "3d": "3d", "video": "video"}
+KINDS = {"general": "texto", "lector": "lector", "enjambre": "texto", "universal": "texto", "video-grande": "video", "video-imagen": "video", "imagen": "imagen", "3d": "3d", "video": "video"}
 
 
 def folder_bytes(folder):
@@ -233,18 +237,24 @@ class Library:
         elif card["mode"] == "video" or folder.name == WAN5:
             card.update(kind="video", name="Wan 2.2 5B", part=True, problem=None)
             card["note"] = "Aporta el codificador de texto a Wan 2.2 A14B. Su propio vídeo solo se genera por terminal."
+        elif card["mode"] == "general" and general.engine() is None:
+            card["problem"] = general.MISSING
         card["incomplete"] = (folder / MARK).exists()
         if card["incomplete"] and not listed:
             card["kind"] = "texto"
         card["gb"] = round(folder_bytes(folder) / GB, 1)
+        if (folder / LINK).is_file():
+            card.update(gb=card.get("total_gb", 0), linked=True, note=card["note"] or "Está en otra carpeta de este PC. Borrarlo aquí no borra el archivo.")
+        if card["problem"] == general.MISSING:  # puede instalarse en cualquier momento
+            return card
         self.known[folder.name] = stamp, card
         return card
 
     def installed(self):
         out = []
         for folder in sorted(self.models.iterdir()):
-            signs = ("config.json", "model_index.json", MARK, "text_encoder", "split_files")
-            if folder.is_dir() and (any((folder / s).exists() for s in signs) or any(folder.glob("hunyuan3d-dit*"))):
+            signs = ("config.json", "model_index.json", MARK, LINK, "text_encoder", "split_files")
+            if folder.is_dir() and (any((folder / s).exists() for s in signs) or any(any(folder.glob(p)) for p in ("hunyuan3d-dit*", "*.gguf", "*/*.gguf"))):
                 out.append(self.describe(folder))
         return out
 
@@ -258,6 +268,12 @@ class Library:
         if card["mode"] not in modes:
             raise ValueError(f"{card['name']} no sirve para esto")
         return folder, card
+
+    def link(self, card):
+        """Añade un GGUF que ya está en este PC, sin copiarlo."""
+        folder = self.path(card["id"])
+        folder.mkdir()
+        (folder / LINK).write_text(json.dumps(dict(archivo=card["local"]), ensure_ascii=False), encoding="utf-8")
 
     def reader(self):
         """La carpeta del modelo que lee imágenes, si está instalado y completo."""
@@ -288,12 +304,121 @@ def repo_name(value):
     return value
 
 
+ELSE = "su versión GGUF: búscala en Hugging Face con el nombre del modelo y «GGUF»"
+# Compresiones que se eligen solas, de más a menos calidad. Las de 3 bits o menos, solo si no cabe otra cosa.
+QUALITY = "Q8_0", "Q6_K", "Q5_K_M", "Q5_K_S", "Q4_K_M", "Q4_K_S", "Q4_0", "IQ4_XS", "Q3_K_L", "Q3_K_M", "IQ3_M", "IQ3_XXS", "Q2_K"
+OWN = re.compile(r"-Q(4_K_[MS]|5_K_[MS]|6_K)$", re.IGNORECASE)  # formatos que también ejecuta el motor propio
+
+
+def versions(files):
+    """Las versiones de un modelo en una página: {nombre: ([archivos], GB)}. Una versión puede ir en varias partes."""
+    out = {}
+    for name, size in sorted(files.items()):
+        base = name.split("/")[-1]
+        if not base.lower().endswith(".gguf") or re.search(r"mmproj|imatrix", base, re.IGNORECASE):
+            continue
+        stem = re.sub(r"-\d{5}-of-\d{5}$", "", base[:-5])
+        entry = out.setdefault(stem, ([], 0))
+        out[stem] = [*entry[0], name], entry[1] + size / GB
+    return out
+
+
+def suited(options, room):
+    """La versión que conviene: Q4_K_M, una mejor si sobra sitio y una menor si no cabe en ``room`` GB."""
+    ranked = [(QUALITY.index(q), n) for n in options for q in QUALITY if re.search(rf"(^|[-._]){q}$", n, re.IGNORECASE)]
+    if not ranked:
+        return min(options, key=lambda n: (options[n][1] > room, abs(options[n][1] - room)))
+    usual = QUALITY.index("Q4_K_M")
+    small = [r for r in ranked if r[0] < usual and options[r[1]][1] < room / 3]
+    fits = [r for r in ranked if r[0] >= usual and options[r[1]][1] <= room]
+    lower = [r for r in ranked if r[0] >= usual]
+    return min(small or fits or ([max(lower)] if lower else [max(ranked)]))[1]
+
+
+def comma(n):
+    return f"{n:.1f}".replace(".", ",")
+
+
+def gguf_card(name, facts, gb):
+    """Ficha de un GGUF antes de tenerlo en la biblioteca."""
+    word = facts["word"] / GB
+    advice = f"Familia {facts['arch']}. " + (
+        f"De expertos: cada palabra usa {comma(word)} de sus {comma(gb)} GB." if facts["experts"] else "Usa todos sus pesos en cada palabra. Va bien si cabe entre la RAM y la tarjeta."
+    )
+    clean = re.sub(r"[^\w.-]", "-", name).strip(".-") or "modelo"
+    return dict(id=clean, name=clean, kind="texto", mode="general", gb=round(gb, 1), total_gb=round(gb, 1), per_token_gb=round(word, 2), shared_gb=round(min(2.0, 0.4 + facts["token_bytes"] * 4096 / GB), 1), note="", license="", advice=advice)
+
+
+def local_file(value):
+    """La ruta, si lo que se pegó es un archivo de este PC."""
+    value = value.strip().strip('"')
+    path = Path(value).expanduser()
+    return path if value.lower().endswith(".gguf") and path.is_absolute() and "://" not in value else None
+
+
+def consult_local(path):
+    if not path.is_file():
+        raise ValueError(f"No encuentro el archivo {path}")
+    m = re.fullmatch(r"(.*)-\d{5}-of-(\d{5})\.gguf", path.name)
+    if m:  # se puede señalar cualquiera de sus partes
+        path = path.with_name(f"{m[1]}-00001-of-{m[2]}.gguf")
+    facts = general.study(path)
+    card = gguf_card(m[1] if m else path.stem, facts, sum(p.stat().st_size for p in general.parts(path)) / GB)
+    return {**card, "license": "archivo de este PC", "local": str(path.resolve())}
+
+
+def consult_gguf(repo, info, files, wanted=None):
+    """Un modelo en GGUF de Hugging Face. Lee solo la cabecera del archivo elegido."""
+    import psutil
+    from huggingface_hub import HfFileSystem
+
+    from ..tuning import read_gpu
+
+    options = versions(files)
+    if not options:
+        raise ValueError("No tiene ningún modelo de texto en GGUF")
+    chosen = next((n for n, (names, _) in options.items() if wanted in (n, *names)), None) if wanted else None
+    if wanted and not chosen:
+        raise ValueError(f"No está {wanted} en esa página")
+    room = max(2.0, psutil.virtual_memory().total / GB - 5 + max(0, ((read_gpu() or {}).get("total") or 0) - 1))
+    chosen = chosen or suited(options, room)
+    names, gb = options[chosen]
+    facts, sizes = None, {}
+    for name in names:
+        with HfFileSystem().open(f"{repo}/{name}", "rb", block_size=4 * 2**20) as f:
+            data, found = layout(name, f, files[name])
+        facts = facts or data
+        sizes.update(found)
+    facts = general.study(None, facts, sizes)
+    card, data = gguf_card(chosen, facts, gb), info.card_data or {}
+    card.update(license=data.get("license") or "sin indicar", repo=repo, file=chosen, page=f"https://huggingface.co/{repo}", choices=[dict(file=n, gb=round(g, 1)) for n, (_, g) in sorted(options.items(), key=lambda x: x[1][1])])
+    card["sources"] = [dict(repo=repo, allow=[*names, "LICENSE*", "README.md"])]
+    if facts["arch"] == "qwen3moe" and OWN.search(chosen) and len(names) == 1:
+        card["sources"] += original(data.get("base_model"))
+        if len(card["sources"]) > 1:
+            card["mode"] = "enjambre"
+    return card
+
+
+def original(base):
+    """La configuración y el tokenizador del modelo original, con los que trabaja el motor propio."""
+    from huggingface_hub import HfApi
+
+    base = base[0] if isinstance(base, list) and base else base
+    try:
+        names = {s.rfilename for s in HfApi().model_info(base).siblings} if base else set()
+    except Exception:  # noqa: BLE001 - sin ella se usa el modo general
+        return []
+    if not {"config.json", "tokenizer.json"} <= names:
+        return []
+    return [dict(repo=base, allow=["*.json", "*.jinja", "*.txt"], ignore=["*.index.json"])]
+
+
 def judge(cfg, names):
     """Modo que usaría un modelo de texto a partir de su config.json, o un error que explica por qué no."""
     kind = cfg.get("model_type")
     if not any(n.endswith(".safetensors") for n in names):
-        other = "GGUF" if any(n.endswith(".gguf") for n in names) else "otro formato"
-        raise ValueError(f"Sus pesos están en {other}. KiboEngine necesita SafeTensors, normalmente en la versión original del modelo")
+        raise ValueError("Sus pesos no están en GGUF ni en SafeTensors, los dos formatos que KiboEngine sabe leer")
     if kind == "unlimited_ocr":
         return "lector"
     if kind in FAMILIES and kind != "qwen3_5":
@@ -302,21 +427,23 @@ def judge(cfg, names):
         except ValueError as exc:
             raise ValueError(f"Esta variante de {kind} no está admitida: {exc}") from exc
         if cfg.get("quantization_config") and kind != "gpt_oss":
-            raise ValueError("Es una versión cuantizada. Usa la original en BF16")
+            raise ValueError(f"Es una versión cuantizada. Usa la original en BF16 o {ELSE}")
         return "enjambre"
     if cfg.get("quantization_config"):
-        raise ValueError("Es una versión cuantizada. Usa la original en BF16, F16 o F32")
+        raise ValueError(f"Es una versión cuantizada. Usa la original en BF16, F16 o F32, o {ELSE}")
     if cfg.get("auto_map"):
-        raise ValueError("Necesita ejecutar código incluido en el modelo, y KiboEngine no lo hace por seguridad")
+        raise ValueError(f"Necesita ejecutar código incluido en el modelo, y KiboEngine no lo hace por seguridad. Usa {ELSE}")
     if any(cfg.get(k) for k in ("num_experts", "num_local_experts", "n_routed_experts", "moe_num_experts")):
-        raise ValueError(f"Es un modelo de expertos de una familia que aún no tiene ficha ({kind})")
+        raise ValueError(f"Es un modelo de expertos de una familia que aún no tiene ficha ({kind}). Usa {ELSE}")
     if not any(str(a).endswith(("ForCausalLM", "LMHeadModel")) for a in cfg.get("architectures") or []):
         raise ValueError("No es un modelo de texto")
     return "universal"
 
 
-def consult(value):
-    """Mira en Hugging Face si un modelo se puede usar, antes de descargarlo."""
+def consult(value, wanted=None):
+    """Mira si un modelo se puede usar, antes de descargarlo: una página de Hugging Face o un archivo GGUF de este PC."""
+    if path := local_file(value):
+        return consult_local(path)
     import tempfile
     from fnmatch import fnmatch
 
@@ -324,9 +451,13 @@ def consult(value):
     from huggingface_hub.errors import GatedRepoError, HfHubHTTPError, RepositoryNotFoundError
 
     repo = repo_name(value)
+    if m := re.search(r"/(?:blob|resolve)/[^/]+/([^?#]+\.gguf)", value):  # enlace a un archivo concreto
+        wanted = wanted or unquote(m[1])
     try:
         info = HfApi().model_info(repo, files_metadata=True)
         files = {s.rfilename: s.size or 0 for s in info.siblings}
+        if wanted or not any(n.endswith(".safetensors") for n in files) and any(n.endswith(".gguf") for n in files):
+            return consult_gguf(repo, info, files, wanted)
         if "config.json" not in files:
             raise ValueError("No tiene config.json: no es un modelo de texto que se pueda ejecutar aquí")
         with tempfile.TemporaryDirectory() as tmp:

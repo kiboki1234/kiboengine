@@ -1,0 +1,73 @@
+"""El mismo GGUF de tres formas: motor propio, modo general y llama.cpp con sus valores de fábrica.
+
+    python scripts/medir_general.py models/Qwen3-30B-A3B-Instruct-2507-GGUF
+"""
+
+import argparse
+import json
+import sys
+import threading
+import time
+from pathlib import Path
+
+import psutil
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from kiboengine import Engine, general  # noqa: E402
+from kiboengine.core.store import gguf_file  # noqa: E402
+from kiboengine.run import inspect  # noqa: E402
+from kiboengine.tuning import read_gpu  # noqa: E402
+
+p = argparse.ArgumentParser()
+p.add_argument("model", type=Path)
+p.add_argument("--solo", nargs="*", default=["propio", "general", "general-ultra", "propio-ultra", "fabrica"])
+p.add_argument("--fuera", type=Path, default=ROOT / "artifacts" / "general")
+a = p.parse_args()
+file = gguf_file(a.model)
+out = a.fuera / time.strftime("%Y%m%d-%H%M%S")
+out.mkdir(parents=True)
+question = "¿Por qué cambia la duración del día a lo largo del año? Explícalo en español en tres oraciones."
+long = (ROOT / "README.md").read_text(encoding="utf-8")[:8000] + "\n\nResume este texto en tres oraciones."
+ours, rows = general.arrange, []
+if any(n.startswith("propio") for n in a.solo) and inspect(a.model)["mode"] == "general":
+    a.solo = [n for n in a.solo if not n.startswith("propio")]
+log = (out / "registro.txt").open("w", encoding="utf-8")
+sys.stderr = log
+
+for name in a.solo:
+    pace = "ultra" if name.endswith("ultra") else "normal"
+    general.arrange = ours
+    if name == "fabrica":
+        general.arrange = lambda path, s, pc, pace, context: (["--model", str(path), "--ctx-size", str(context)], dict(context=context, where="", fits=True))
+    ram, card = psutil.virtual_memory().available, read_gpu()
+    print(f"\n=== {name} === RAM libre: {ram / 2**30:.1f} GiB", flush=True)
+    print(f"\n=== {name} ===", file=log, flush=True)
+    low, over = [ram], threading.Event()
+
+    def sample():
+        while not over.wait(0.5):
+            low[0] = min(low[0], psutil.virtual_memory().available)
+
+    threading.Thread(target=sample, daemon=True).start()
+    row = dict(name=name, free_gib=round(ram / 2**30, 2))
+    try:
+        begin = time.perf_counter()
+        with Engine(a.model if name.startswith("propio") else file, context=6000, pace=pace) as e:
+            row["load_s"] = round(time.perf_counter() - begin, 1)
+            for kind, text, count in (("corta", question, 200), ("larga", long, 120)):
+                reply = e.chat(text, max_tokens=count)
+                said = reply.text
+                row[kind] = dict(reply.stats, read=e.info["used"], text=said)
+                print(f"{kind}: {reply.stats['speed']} tokens/s, primera palabra en {reply.stats['first_s']} s", flush=True)
+            now = read_gpu()
+            row.update(where=e.info["where"], used_gib=round((ram - low[0]) / 2**30, 2), video_gb=round(now["used"] - card["used"], 1) if now and card else None)
+            print(f"RAM {row['used_gib']} GiB, tarjeta {row['video_gb']} GB. {row['where']}", flush=True)
+    except Exception as exc:  # noqa: BLE001 - se sigue con las demás
+        row["error"] = str(exc)
+        print("ERROR:", exc, flush=True)
+    over.set()
+    rows.append(row)
+    (out / "resultado.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+    time.sleep(5)
+print("\nListo. Resultados en", out)

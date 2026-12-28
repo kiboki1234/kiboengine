@@ -93,7 +93,7 @@ class App:
         ram = psutil.virtual_memory()
         # Lo que quedaría libre sin el modelo que esté cargado ahora.
         free, vram = ram.available / 1e9 + (3 if self.chat else 0), (self.gpu or {}).get("total", 0)
-        each = estimate(card, free, vram, self.machine.disk) if card.get("mode") in ("enjambre", "universal") else None
+        each = estimate(card, free, vram, self.machine.disk) if card.get("mode") in ("enjambre", "universal", "general") else None
         level, reason = verdict(card, self.machine.view(self.gpu), each)
         return {**card, "sources": None, "seconds_per_word": round(each, 2) if each else None, "level": level, "reason": reason}
 
@@ -109,7 +109,7 @@ class App:
         """``pace``: tranquilo, normal o ultra. Sin él se conserva el que haya. Cambiarlo vuelve a cargar el modelo."""
         if pace not in (None, *MODES):
             raise ValueError("Modo no válido")
-        folder, card = self.library.ready(name, "enjambre", "universal")
+        folder, card = self.library.ready(name, "enjambre", "universal", "general")
         self.demand(card)
         with self.lock:
             if job := self.runner.current():
@@ -164,7 +164,7 @@ class App:
     def models(self):
         if self.machine.disk is None and not self.busy():
             self.machine.measure()
-        have = [dict(self.judge(c), tools=c["kind"] == "texto" and accepts_tools(self.library.path(c["id"]))) for c in self.library.installed()]
+        have = [dict(self.judge(c), tools=c["tools"] if c.get("mode") == "general" else c["kind"] == "texto" and accepts_tools(self.library.path(c["id"]))) for c in self.library.installed()]
         listed, ids = [self.judge(c) for c in CATALOG], {c["id"] for c in have}
         best = recommend([c for c in listed if c["kind"] == "texto" and not c.get("check")])
         return dict(
@@ -180,10 +180,13 @@ class App:
             elif card.get("check"):  # la página pudo cambiar desde que se hizo esta versión
                 card = {**consult(card["sources"][0]["repo"]), "name": card["name"]}
         else:
-            card = consult(body["repo"])
+            card = consult(body["repo"], body.get("file"))
             if self.library.path(card["id"]).exists():
                 raise ValueError(f"{card['id']} ya está en la biblioteca")
         self.demand({"kind": "texto", **card}, usable=False)
+        if card.get("local"):  # ya está en este PC: solo se apunta dónde
+            self.library.link(card)
+            return dict(ok=True)
         self.downloads.start(card)
         return dict(ok=True)
 
@@ -468,7 +471,7 @@ class Handler(BaseHTTPRequestHandler):
             app.unload()
             return self.reply(dict(ok=True))
         if path == "/api/modelos/consultar":
-            return self.reply(app.judge(consult(body["repo"])))
+            return self.reply(app.judge(consult(body["repo"], body.get("file"))))
         if path == "/api/segundo-disco":
             app.twins.set(bool(body.get("auto")))
             return self.reply(app.twins.view())

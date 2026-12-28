@@ -618,11 +618,18 @@ function drawDownloads() {
 $("#find").onsubmit = e => {
   e.preventDefault(); $("#found").replaceChildren();
   submit(e.target, async () => {
-    const m = await call("/api/modelos/consultar", {repo: $("#repo").value});
-    $("#found").replaceChildren(row({...m, note: `${m.level === "no" ? "" : "Puede funcionar. "}${m.advice}`}, m.gb, el("button", {type: "button", className: "main", textContent: "Descargar", disabled: m.level === "no", onclick: async ev => {
-      ev.target.disabled = true;
-      await attempt(async () => { await call("/api/modelos/descargar", {repo: m.repo}); $("#found").replaceChildren(); $("#repo").value = ""; })();
-    }})));
+    const repo = $("#repo").value, show = m => {
+      const pick = (m.choices || []).length > 1 ? el("select", {ariaLabel: "Versión del modelo", onchange: async () => {
+        pick.disabled = true;
+        try { show(await call("/api/modelos/consultar", {repo, file: pick.value})); } catch (e) { alert(e.message); pick.disabled = false; pick.value = m.file; }
+      }}, ...m.choices.map(c => el("option", {value: c.file, textContent: `${c.file}, ${number(c.gb)} GB`}))) : null;
+      if (pick) pick.value = m.file;
+      $("#found").replaceChildren(row({...m, note: `${m.level === "no" ? "" : "Puede funcionar. "}${m.advice}`}, m.gb, el("button", {type: "button", className: "main", textContent: m.local ? "Añadir" : "Descargar", disabled: m.level === "no", onclick: async ev => {
+        ev.target.disabled = true;
+        await attempt(async () => { await call("/api/modelos/descargar", {repo, file: m.file}); $("#found").replaceChildren(); $("#repo").value = ""; })();
+      }})), ...(pick ? [el("p", {className: "hint", textContent: "Versiones de este modelo. He elegido la que mejor va en este PC: las más grandes responden mejor y van más lentas."}), pick] : []));
+    };
+    show(await call("/api/modelos/consultar", {repo}));
   });
 };
 $("#quit").onclick = async () => {

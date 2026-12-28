@@ -148,6 +148,7 @@ def test_report_from_the_terminal(tiny, fake, tmp_path, monkeypatch, capsys):
 
 def test_is_offered_only_in_this_format(tiny):
     folder, _ = tiny
+    (folder / "tokenizer.json").touch()
     assert inspect(folder)["mode"] == "enjambre"
     total, fixed = weight_sizes(folder)
     assert total == fixed

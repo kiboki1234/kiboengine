@@ -2,6 +2,9 @@
 
 ## 0.30.0
 
+- **Modo general: modelos de texto en GGUF de casi cualquier familia y compresión.** Si KiboEngine no tiene ficha para un archivo, lo ejecuta llama.cpp y KiboEngine decide el reparto entre tarjeta, RAM y disco. Usa tarjetas NVIDIA, AMD e Intel. Las AMD e Intel no se han probado.
+- En la Biblioteca se puede pegar el enlace de un GGUF de Hugging Face, que elige la compresión para ese PC, o la ruta de un archivo que ya tengas, sin copiarlo.
+- El instalador incluye llama.cpp. En la librería, `python -m kiboengine general --instalar` lo descarga de su página oficial en Windows.
 - Modelos de expertos en GGUF con los formatos Q4_K, Q5_K y Q6_K, empezando por Qwen3 30B y Qwen3 Coder 30B. Cada palabra lee la cuarta parte que con los pesos originales.
 - En el equipo de pruebas, Qwen3 30B (18,6 GB) escribió entre 4,7 y 5,1 tokens por segundo en modo normal y 5,7 o 5,8 en ultra, con entre 2,2 y 4,1 GiB de RAM.
 - La tarjeta guarda los expertos GGUF más usados y también lee los textos: 2.761 tokens en 45 segundos en vez de 137. Da los mismos bits que el procesador.

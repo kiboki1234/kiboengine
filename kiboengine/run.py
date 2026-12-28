@@ -7,6 +7,7 @@
 
 Modos, por orden de preferencia:
   enjambre   texto con expertos: solo se leen los que elige cada palabra
+  general    cualquier otro GGUF de texto, con llama.cpp y el reparto de KiboEngine
   3d, video  TripoSG y Wan 2.2, por bloques
   universal  cualquier otro modelo de texto que conozca transformers, por bloques
 """
@@ -16,13 +17,32 @@ import json
 import sys
 from pathlib import Path
 
-from .core.store import Checkpoint
+from .core.gguf import header
+from .core.store import Checkpoint, gguf_file
 from .families import FAMILIES, family, read_config
+from .general import plan as general
+
+
+def own(root, weights):
+    """Si KiboEngine tiene ficha para este GGUF. Necesita también la configuración y el tokenizador originales."""
+    if not all((root / n).is_file() for n in ("config.json", "tokenizer.json")) or "-of-" in weights.name:
+        return False
+    try:
+        cfg = read_config(root)
+        card, info = family(cfg), {k: (weights, *v) for k, v in header(weights)[1].items()}
+        if card.experts:  # cada capa puede llevar su formato: tienen que servir todas
+            for l in range(card.layers):
+                card.expert_table(info, l)
+        return cfg.get("model_type") != "qwen3_moe" or {v[3] for v in info.values()} <= {"Q4_K", "Q5_K", "Q6_K", "F32"}
+    except (ValueError, KeyError):
+        return False
 
 
 def inspect(root):
     """Modo, motivo y tamaños. No lee pesos ni ejecuta código del modelo."""
     root = Path(root)
+    if root.is_file() and root.suffix == ".gguf":
+        return general(root)
     if not root.is_dir():
         raise ValueError(f"No existe la carpeta {root}")
     index = root / "model_index.json"
@@ -48,6 +68,9 @@ def inspect(root):
         if not any(list(f.glob("*.safetensors")) and (f / "config.yaml").exists() for f in folders):
             raise ValueError(f"Faltan los pesos en {folders[0]}")
         return dict(mode="3d", photos=True, reason="Hunyuan3D-2mv: cada paso recorre todos los bloques")
+    weights = gguf_file(root)
+    if weights and not own(root, weights):
+        return general(weights)
     if not (root / "config.json").exists():
         raise ValueError(f"{root} no tiene config.json")
     cfg = read_config(root)
@@ -77,8 +100,6 @@ def inspect(root):
             total_gb=round(total / 1e9, 1),
             per_token_gb=round(expert * card.top * card.layers / 1e9, 2),
         )
-    if packed:
-        raise ValueError(f"KiboEngine todavía no admite {kind} en GGUF")
     if cfg.get("quantization_config"):
         raise ValueError("Pesos cuantizados sin ficha propia: el modo universal solo admite BF16, F16 o F32")
     return dict(
@@ -113,6 +134,10 @@ def main(argv=None):
             from .swarm import main as go
         else:
             from .swarm_chat import main as go
+        return go([root, *rest])
+    if mode == "general":
+        from .general import main as go
+
         return go([root, *rest])
     if mode == "lector":
         from .ocr import main as go

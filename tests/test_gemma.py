@@ -201,6 +201,7 @@ def test_formats_match_the_reference():
 
 
 def test_plan_and_damaged_files(tiny, tmp_path):
+    (tiny[0] / "tokenizer.json").touch()
     plan = inspect(tiny[0])
     assert plan["mode"] == "enjambre" and "12 expertos" in plan["reason"]
     total, shared = weight_sizes(tiny[0])

@@ -125,7 +125,7 @@ def estimate(plan, ram_free, vram, disk=None):
         return None
     if plan["mode"] == "enjambre" and each > 0.9 * total:  # entero en la RAM y la tarjeta: lo limita la memoria, no el disco
         return max(0.05, each / 40)
-    if plan["mode"] == "enjambre":
+    if plan["mode"] == "enjambre" or (plan["mode"] == "general" and each < 0.9 * total):
         return tuning.per_word(total, each, min(6.0, max(0.25, ram_free / 2)) + min(4.0, vram * 0.7), disk)
     outside = max(0.0, total - max(0.0, vram - 1.8) - max(0.0, (ram_free - 2.5) * 0.75))
     return max(0.05, outside / (0.6 * disk) + total / 15)

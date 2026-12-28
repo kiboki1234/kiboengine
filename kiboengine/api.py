@@ -249,7 +249,7 @@ class Engine:
         plan = inspect(self.model)
         self.mode = plan["mode"]
         self._reply, self._turn, self._closed = None, threading.Lock(), False
-        self.accepts_tools = accepts_tools(self.model)
+        self.accepts_tools = plan["tools"] if self.mode == "general" else accepts_tools(self.model)
 
         def tell(**data):
             if on_progress and "reading" in data:
@@ -257,6 +257,10 @@ class Engine:
 
         if self.mode == "enjambre":
             self._chat = SwarmChat(self.model, context, tell, pace, cache_dir and Path(cache_dir), gentle=low_priority)
+        elif self.mode == "general":
+            from .general import GeneralChat
+
+            self._chat = GeneralChat(self.model, context, tell, pace, gentle=low_priority)
         elif self.mode == "universal":
             try:
                 self._chat = UniversalChat(self.model, context, tell)
@@ -334,7 +338,7 @@ class Engine:
 
     def _filled(self, written):
         room = self._chat.room()
-        return room["used"] + (1 if self.mode == "enjambre" else written) >= room["context"]
+        return room["used"] + (written if self.mode == "universal" else 1) >= room["context"]
 
     def stop(self) -> None:
         """Detiene la respuesta en curso tras la palabra que se está escribiendo. Se puede llamar desde otro hilo."""

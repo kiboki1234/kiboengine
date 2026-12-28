@@ -56,7 +56,7 @@ class Bench:
         with self.lock:
             if self.running or self.app.busy():
                 raise ValueError("Espera a que termine el trabajo en curso: la medida saldría mal")
-            folder, card = self.app.library.ready(name, "enjambre", "universal")
+            folder, card = self.app.library.ready(name, "enjambre", "universal", "general")
             self.app.demand(card)
             self.app.unload()
             self.stage, self.progress, self.error, self.halt = "Midiendo el disco", 0.0, None, False

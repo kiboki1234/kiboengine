@@ -143,6 +143,7 @@ def test_what_the_application_sees(pair, tmp_path):
     from kiboengine.swarm import weight_sizes
 
     root, _ = pair
+    (root / "tokenizer.json").touch()  # sin él, conversa el modo general
     plan = inspect(root)
     total, shared = weight_sizes(root)
     assert plan["mode"] == "enjambre" and 0 < shared < total
