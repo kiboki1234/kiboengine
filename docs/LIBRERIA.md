@@ -122,6 +122,7 @@ engine.run(tarea, tools=[*archivos("D:/Notas", cambiar=True), calcular], confirm
 | Del kit | Herramientas | ¿Pide permiso? |
 |---|---|---|
 | `archivos(carpeta)` | Ver la carpeta, leer (texto, código, Word, Excel, PowerPoint y PDF) y buscar texto | No |
+| `lector(carpeta, modelo)` | Leer fotos, capturas y PDF escaneados con [Unlimited-OCR](https://huggingface.co/baidu/Unlimited-OCR). `modelo` es su carpeta | No |
 | `archivos(carpeta, cambiar=True)` | Además: escribir, editar, mover y borrar | Sí |
 | `datos(carpeta)` | Consultar con SQL un CSV, un Excel o una base SQLite, sin cambiarlos | No |
 | `terminal(carpeta)` | Ejecutar órdenes y programas de Python | Sí, cada vez |
@@ -135,7 +136,8 @@ engine.run(tarea, tools=[*archivos("D:/Notas", cambiar=True), calcular], confirm
 - Las de archivos y datos **no salen de la carpeta** que indiques. Lo que se edita o se borra deja una copia en `.kiboengine/copias`.
 - `terminal` **no está encerrada**: una orden puede tocar todo lo que tú puedas tocar. Lee cada una antes de permitirla.
 - `internet()` busca en Wikipedia. Para buscar en toda la web hace falta un servicio: una clave de Brave Search (`internet(brave="…")` o la variable `KIBO_BRAVE`) o un SearXNG propio (`searxng="…"` o `KIBO_SEARXNG`). No abre direcciones de tu red local.
-- Para leer PDF y Excel: `pip install "kiboengine[agentes]"`.
+- Para leer PDF, Excel e imágenes: `pip install "kiboengine[agentes]"`.
+- `lector` trabaja en un proceso aparte y tarda cerca de un minuto por página. Puede equivocarse con letra muy pequeña: comprueba las cifras. Para usarlo sin agentes: `python -m kiboengine.ocr CARPETA_DEL_MODELO documento.pdf --pagina 1`.
 - Da a cada agente solo las que necesita. Con todas, el modelo lee entre 1.300 y 2.300 tokens antes de empezar y elige peor.
 
 **Herramientas de otros, con MCP.** Hay servidores MCP para GitHub, bases de datos, calendarios y muchos otros programas:
@@ -170,7 +172,7 @@ Los modelos van en `CARPETA/models`. La dirección es `http://127.0.0.1:11500/v1
 ## Lo que falta
 
 - Servidores MCP remotos, por HTTP. Solo se admiten los que se abren en el mismo equipo.
-- Ver imágenes o manejar un navegador.
+- Entender fotos más allá de su texto, o manejar un navegador.
 - Obligar al modelo a usar una herramienta: el servidor solo admite `tool_choice` con `auto` o `none`.
 - Imágenes, vídeo y 3D desde la librería.
 - La opción `stop` con textos de parada: el servidor no la tiene en cuenta.

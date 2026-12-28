@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
 HERE = ROOT / "scripts" / "instalador"
-VERSION = "0.29.2"
+VERSION = "0.30.0"
 WHEELS = [
     "numpy==2.2.6", "psutil==7.2.2", "tokenizers==0.22.2", "jinja2", "huggingface_hub==1.9.0", "hf_xet", "pillow",
     "safetensors", "transformers==5.5.0", "diffusers==0.37.1", "ftfy", "imageio==2.37.3", "imageio-ffmpeg==0.6.0",
@@ -43,9 +43,12 @@ def main():
     if not base.exists():
         run(a.micromamba, "create", "-y", "-q", "-p", base, "--platform", "win-64", "-c", "conda-forge", "--override-channels", "python=3.12", "pip", env=env)
     get = [sys.executable, "-m", "pip", "download", "-q", "--only-binary", ":all:", "--platform", "win_amd64", "--python-version", "3.12", "--implementation", "cp", "-d", wheels]
-    if not wheels.exists():
+    done = wheels / "lista.txt"  # si cambia la lista de paquetes, se descargan otra vez
+    wanted = "\n".join([*WHEELS, *ALONE])
+    if not done.exists() or done.read_text(encoding="utf-8") != wanted:
         run(*get, *WHEELS)
         run(*get, "--no-deps", *ALONE)
+        done.write_text(wanted, encoding="utf-8")
     shutil.rmtree(stage, ignore_errors=True)
     shutil.copytree(base, stage / "python")
     for name in USELESS:

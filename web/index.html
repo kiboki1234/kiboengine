@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://kiboki1234.github.io/kiboengine/img/portada.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icono.svg" type="image/svg+xml">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"KiboEngine","operatingSystem":"Windows 10, Windows 11","applicationCategory":"UtilitiesApplication","softwareVersion":"0.29.2","license":"https://www.apache.org/licenses/LICENSE-2.0","url":"https://kiboki1234.github.io/kiboengine/","downloadUrl":"https://github.com/kiboki1234/kiboengine/releases/latest","author":{"@type":"Person","name":"Andres Espin"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"KiboEngine","operatingSystem":"Windows 10, Windows 11","applicationCategory":"UtilitiesApplication","softwareVersion":"0.30.0","license":"https://www.apache.org/licenses/LICENSE-2.0","url":"https://kiboki1234.github.io/kiboengine/","downloadUrl":"https://github.com/kiboki1234/kiboengine/releases/latest","author":{"@type":"Person","name":"Andres Espin"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 <style>
 @font-face{font-family:Figtree;src:url(figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1b1b1b);--ink:light-dark(#171717,#f1f1f1);--soft:light-dark(#5a5a5a,#b4b4b4);--line:light-dark(#dcdcdc,#3a3a3a);--sheet:light-dark(#f4f4f4,#262626);--rest:light-dark(#cfcfcf,#555);--mango:#ffb03b;--coal:#171717}
@@ -99,7 +99,7 @@ header a:not(.logo):hover{text-decoration:underline}@media(max-width:820px){head
 <div><h3>Leer un texto de 4.000 tokens</h3><p>Segundos hasta la primera palabra de la respuesta. Menos es mejor.</p><div id="c-read"></div></div>
 <div><h3>Una respuesta completa</h3><p>Segundos desde que preguntas hasta que termina, con una pregunta corta.</p><div id="c-total"></div></div>
 </div>
-<p class="note caveat">Son medidas de una o dos ejecuciones en un solo equipo, del 25 y el 26 de diciembre de 2026. Con menos RAM libre todo va más lento: en días posteriores, Gemma dio 7,8 tokens por segundo y gpt-oss-120b, entre 1,9 y 2. Con conversaciones de agente, más largas, Gemma dio entre 5,1 y 5,9. No se ha medido la calidad de los modelos con pruebas estándar. <a href="informe.html">El informe completo</a> cuenta el método, los datos y lo que no funcionó.</p>
+<p class="note caveat">Son medidas de una o dos ejecuciones en un solo equipo, del 25 al 28 de diciembre de 2026. Con menos RAM libre todo va más lento: en días posteriores, Gemma dio 7,8 tokens por segundo y gpt-oss-120b, entre 1,9 y 2. Con conversaciones de agente, más largas, Gemma dio entre 5,1 y 5,9. No se ha medido la calidad de los modelos con pruebas estándar. <a href="informe.html">El informe completo</a> cuenta el método, los datos y lo que no funcionó.</p>
 </div></section>
 
 <style>
@@ -166,10 +166,10 @@ with Engine("models/gpt-oss-20b") as engine:
 <h2>Descargar KiboEngine</h2>
 <p class="lead">Es gratis. Antes de bajarlo, lee las advertencias.</p>
 <dl class="need"><dt>Sistema</dt><dd>Windows 10 u 11 de 64 bits</dd><dt>Procesador</dt><dd>Con AVX2, como la mayoría desde 2015</dd><dt>RAM</dt><dd>8 GB como mínimo, mejor 16 GB</dd><dt>Disco</dt><dd>0,4 GB para el programa y de 5 a 73 GB por modelo, en un SSD</dd><dt>Tarjeta</dt><dd>Opcional para conversar. NVIDIA de 4 GB para imágenes y vídeo</dd></dl>
-<a class="btn" id="get" href="https://github.com/kiboki1234/kiboengine/releases/download/v0.29.2/KiboEngine-Instalador-0.29.2.exe">Descargar el instalador</a>
-<p style="margin-top:12px" id="which">Versión 0.29.2, 71 MB</p>
+<a class="btn" id="get" href="https://github.com/kiboki1234/kiboengine/releases/download/v0.30.0/KiboEngine-Instalador-0.30.0.exe">Descargar el instalador</a>
+<p style="margin-top:12px" id="which">Versión 0.30.0, 74 MB</p>
 <p style="margin-top:6px"><a href="https://github.com/kiboki1234/kiboengine/releases">Todas las versiones y sus notas</a></p>
-<details><summary>Comprobar que el archivo es el original</summary><p>En PowerShell, dentro de la carpeta de descargas:</p><p><code>Get-FileHash KiboEngine-Instalador-0.29.2.exe</code></p><p>El resultado debe ser este, en mayúsculas o minúsculas:</p><p><code id="sha">6460a143e4863d3359fce8feef42ae776858070efc551dec71bccdbf4e59915b</code></p></details>
+<details><summary>Comprobar que el archivo es el original</summary><p>En PowerShell, dentro de la carpeta de descargas:</p><p><code>Get-FileHash KiboEngine-Instalador-0.30.0.exe</code></p><p>El resultado debe ser este, en mayúsculas o minúsculas:</p><p><code id="sha">e7d47f0d9c35bf8009884fe0255da99637d2be26d481c551ea8bf2b703e80ee8</code></p></details>
 </div>
 <div class="warn"><h3>Antes de instalar</h3><ul>
 <li><b>Windows puede avisarte.</b>El instalador no tiene firma digital, así que SmartScreen puede mostrar «Windows protegió su PC». Descárgalo solo desde aquí o desde GitHub.</li>
@@ -211,12 +211,12 @@ footer{background:var(--coal);color:#f1f1f1}footer .top{display:grid;grid-templa
 const $ = id => document.getElementById(id), es = (v, d = 1) => v.toFixed(d).replace(".", ",");
 const bars = (rows, max, d, unit = "") => rows.map(([n, v, k]) => `<div class="bar"><span>${n}</span><div><i class="${k ? "k" : ""}" style="width:calc((100% - 5.2em) * ${(v / max).toFixed(4)})"></i><b>${es(v, d)}${unit}</b></div></div>`).join("");
 const group = (name, html) => `<div class="grp"><h4>${name}</h4>${html}</div>`;
-$("c-speed").innerHTML = bars([["Gemma 4 26B", 10.5, 1], ["Loyal 6GB", 6.6, 1], ["gpt-oss-20b", 5.9, 1], ["OLMoE 7B", 5.9, 1], ["gpt-oss-120b, dos discos", 2.2, 1]], 10.5, 1);
+$("c-speed").innerHTML = bars([["Gemma 4 26B", 10.5, 1], ["Loyal 6GB", 6.6, 1], ["gpt-oss-20b", 5.9, 1], ["OLMoE 7B", 5.9, 1], ["Qwen3 30B, 4 bits", 4.7, 1], ["gpt-oss-120b, dos discos", 2.2, 1]], 10.5, 1);
 $("c-rival").innerHTML = group("Gemma 4 26B", bars([["KiboEngine", 9.8, 1], ["llama.cpp", 7.2]], 10.5, 1)) + group("Loyal 6GB", bars([["KiboEngine", 6.6, 1], ["llama.cpp", 3.4]], 10.5, 1));
 $("c-read").innerHTML = [["Gemma 4 26B", 232, 50, 10], ["gpt-oss-20b", 79, 28, 7], ["gpt-oss-120b", 139, 54, 22]].map(([n, a, b, c]) => group(n, bars([["Versión 0.22", a], ["Ahora", b, 1], ["Ya leído antes", c, 1]], 232, 0, " s"))).join("");
 $("c-total").innerHTML = bars([["Gemma 4 26B, 79 tokens", 11.4, 1], ["Loyal 6GB, 110 tokens", 19.8, 1], ["gpt-oss-20b, 128 tokens", 28.3, 1], ["OLMoE 7B, 128 tokens", 28.7, 1], ["gpt-oss-120b, 128 tokens", 76.8, 1]], 76.8, 0, " s");
 
-const models = [["Gemma 4 26B", "Conversar. El más rápido y un buen comienzo", "14,5 GB", 8, 8, 0], ["gpt-oss-20b", "Conversar, con razonamiento ajustable", "13,8 GB", 8, 8, 0], ["Loyal 6GB", "Conversar, con la descarga más pequeña", "6,2 GB", 12, 12, 0], ["OLMoE 7B", "Conversar, mejor en inglés", "13,8 GB", 8, 8, 0], ["gpt-oss-120b", "Conversar. El más capaz y el más lento", "65,3 GB", 8, 16, 0], ["Qwen-Image 2512", "Crear imágenes a partir de un texto", "58,6 GB", 8, 8, 2], ["Wan 2.2 A14B", "Crear vídeos cortos", "72,8 GB", 8, 8, 2], ["TripoSG", "Pasar de una imagen a un objeto 3D", "8 GB", 8, 12, 1], ["Hunyuan3D-2mv", "Objeto 3D a partir de varias fotos", "5 GB", 8, 12, 1]];
+const models = [["Gemma 4 26B", "Conversar. El más rápido y un buen comienzo", "14,5 GB", 8, 8, 0], ["gpt-oss-20b", "Conversar, con razonamiento ajustable", "13,8 GB", 8, 8, 0], ["Loyal 6GB", "Conversar, con la descarga más pequeña", "6,2 GB", 12, 12, 0], ["Qwen3 30B, 4 bits", "Conversar y redactar", "18,6 GB", 8, 16, 0], ["Unlimited-OCR", "Leer fotos y PDF escaneados, con un agente", "6,7 GB", 8, 8, 0], ["OLMoE 7B", "Conversar, mejor en inglés", "13,8 GB", 8, 8, 0], ["gpt-oss-120b", "Conversar. El más capaz y el más lento", "65,3 GB", 8, 16, 0], ["Qwen-Image 2512", "Crear imágenes a partir de un texto", "58,6 GB", 8, 8, 2], ["Wan 2.2 A14B", "Crear vídeos cortos", "72,8 GB", 8, 8, 2], ["TripoSG", "Pasar de una imagen a un objeto 3D", "8 GB", 8, 12, 1], ["Hunyuan3D-2mv", "Objeto 3D a partir de varias fotos", "5 GB", 8, 12, 1]];
 $("ram").innerHTML = [8, 12, 16, 32].map(v => `<label><input type="radio" name="ram" id="ram-${v}" value="${v}"${v === 16 ? " checked" : ""}><span>${v === 32 ? "32 GB o más" : v + " GB"}</span></label>`).join("");
 const list = () => {
   const ram = +document.querySelector("[name=ram]:checked").value, gpu = document.querySelector("[name=gpu]:checked").value === "1";
@@ -259,7 +259,7 @@ if (run) requestAnimationFrame(loop);
 fetch("https://api.github.com/repos/kiboki1234/kiboengine/releases/latest").then(r => r.ok ? r.json() : null).then(r => {
   const f = r?.assets?.find(a => /^KiboEngine-Instalador-[\d.]+\.exe$/.test(a.name)); if (!f || !f.browser_download_url.startsWith("https://github.com/kiboki1234/kiboengine/")) return;
   const v = f.name.match(/[\d.]+(?=\.exe)/)[0]; $("get").href = f.browser_download_url; $("which").textContent = `Versión ${v}, ${Math.round(f.size / 1e6)} MB`;
-  document.querySelector("details code").textContent = "Get-FileHash " + f.name; if (/^sha256:[0-9a-f]{64}$/.test(f.digest || "")) $("sha").textContent = f.digest.slice(7); else if (v !== "0.29.2") $("sha").textContent = "Está en las notas de la versión";
+  document.querySelector("details code").textContent = "Get-FileHash " + f.name; if (/^sha256:[0-9a-f]{64}$/.test(f.digest || "")) $("sha").textContent = f.digest.slice(7); else if (v !== "0.30.0") $("sha").textContent = "Está en las notas de la versión";
 }).catch(() => {});
 }
 </script>

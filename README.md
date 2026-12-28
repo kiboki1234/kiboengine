@@ -16,7 +16,9 @@ El motor deja los pesos en el SSD y lee en cada palabra solo los que esa palabra
 | Gemma 4 26B, modo ultra | Entre 10,8 y 12,2 tokens/s con unos 7,4 GiB de RAM |
 | Loyal 6GB (Qwen3.8 27B con pesos de tres valores), modo ultra | 6,9 tokens/s con 3,9 GiB de RAM y 2,9 GiB de vídeo. llama.cpp, 3,4 |
 | gpt-oss-20b, modo ultra | 6,5 tokens/s con 6,9 GiB de RAM |
+| Qwen3 30B en GGUF de 4 bits, 18,6 GB | Entre 4,7 y 5,1 tokens/s con 2,2 a 2,9 GiB de RAM. En modo ultra, 5,7 o 5,8 con 3,5 a 4,1 GiB |
 | OLMoE 1B-7B | 5,9 tokens/s con 6,3 GiB de RAM |
+| Leer una página fotografiada o escaneada con Unlimited-OCR | Entre 47 y 52 s una factura con una tabla |
 | Leer un texto de 4.000 tokens | 50 s con Gemma, 28 con gpt-oss-20b, 54 con gpt-oss-120b. Entre 7 y 22 s si ya se había leído |
 | Vídeo de 5 s a 832×480 con Wan 2.2 A14B | 19 minutos con 2,8 GiB de RAM |
 | Modelo 3D con color a partir de una imagen, con TripoSG | 187 segundos |
@@ -27,7 +29,7 @@ Son medidas de una o dos ejecuciones en un solo equipo. Más abajo están los [r
 
 ## Qué necesitas para usarlo
 
-Para la versión 0.29.2, en un PC con Windows:
+Para la versión 0.30.0, en un PC con Windows:
 
 | | Mínimo | Recomendado |
 |---|---|---|
@@ -47,6 +49,9 @@ No hacen falta Python, CUDA ni permisos de administrador. Las tarjetas AMD e Int
 |---|---|---|---|---|
 | Gemma 4 26B | Conversar. El más rápido | 14,5 GB | 8 GB | Opcional |
 | gpt-oss-20b | Conversar | 13,8 GB | 8 GB | Opcional |
+| Qwen3 30B, 4 bits | Conversar | 18,6 GB | 8 GB justos, mejor 16 | Opcional |
+| Qwen3 Coder 30B, 4 bits | Programar. Todavía sin medir | 18,6 GB | 8 GB justos, mejor 16 | Opcional |
+| Unlimited-OCR | Leer fotos y PDF escaneados, con un agente | 6,7 GB | 8 GB | Opcional |
 | OLMoE 7B | Conversar, mejor en inglés | 13,8 GB | 8 GB | Opcional |
 | Loyal 6GB | Conversar | 6,2 GB | 12 GB | Opcional |
 | gpt-oss-120b | Conversar. El más capaz | 65,3 GB | 8 GB justos, mejor 16 | Opcional |
@@ -60,7 +65,7 @@ Hunyuan3D-2mv tiene una licencia propia que no permite usarlo en la Unión Europ
 
 ## Instalar y empezar
 
-1. Descarga `KiboEngine-Instalador-0.29.2.exe` desde [Releases](https://github.com/kiboki1234/kiboengine/releases) y ábrelo. El programa no está firmado, así que Windows puede mostrar un aviso.
+1. Descarga `KiboEngine-Instalador-0.30.0.exe` desde [Releases](https://github.com/kiboki1234/kiboengine/releases) y ábrelo. El programa no está firmado, así que Windows puede mostrar un aviso.
 2. Elige en qué carpeta guardar los modelos. Mejor en el SSD más rápido.
 3. En **Biblioteca**, descarga un modelo. La aplicación dice cuáles van bien en tu PC. Gemma 4 26B es un buen comienzo.
 4. En **Texto**, escribe tu primera pregunta. Con un portátil, conecta el cargador.
@@ -232,6 +237,7 @@ Cada chat dispone de hasta 32.768 tokens. Al llegar al 75 %, el modelo resume lo
 - Todo se midió en un solo equipo, casi siempre con una ejecución por cifra. Diferencias de un 10 % pueden ser azar.
 - No se han pasado pruebas estándar de calidad ni se ha comparado con Colibri, el programa más parecido.
 - La memoria de conversaciones se probó con un solo chat, y Qwen-Image no se ha medido con el modelo real.
+- El lector de documentos se probó con cinco páginas de ejemplo, no con fotos reales ni letra a mano. En letra pequeña falló 3 palabras de 124, una de ellas escrita en chino; con el modo de detalle, ninguna.
 - KiboMicro no se ha probado en una placa.
 
 Los gráficos se crean con `python scripts/export_figures.py`, a partir de los mismos datos que el informe.

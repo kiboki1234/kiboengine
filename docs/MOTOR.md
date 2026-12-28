@@ -22,6 +22,8 @@ python -m kiboengine run MODELO --prompt "Hola"   una respuesta
 | Modo | Modelos | Cómo ahorra |
 |---|---|---|
 | Enjambre | gpt-oss, Qwen3-MoE, OLMoE y Gemma 4 26B | Solo lee los expertos que elige cada palabra |
+| GGUF de 4 a 6 bits | Qwen3-MoE en Q4_K, Q5_K y Q6_K | Lo mismo, con pesos que ocupan la cuarta parte. Los expertos más usados viven en la tarjeta |
+| Documentos | Unlimited-OCR | Mira la página con `vision.py` y escribe con el motor de expertos |
 | Tres valores | Loyal 6GB | Últimas capas en la GPU y las demás en la RAM |
 | Imágenes | Qwen-Image 2512 | Bloques leídos del SSD en cada paso, adelantados |
 | 3D | TripoSG, Hunyuan3D-2mv | Bloques entre GPU y RAM. El codificador, la difusión y el decodificador se turnan en la GPU |
@@ -38,6 +40,8 @@ Se escribe una clase en `families.py` con los nombres de los pesos, la normaliza
 
 * gpt-oss: los logits son idénticos bit a bit antes y después de separar el núcleo.
 * Qwen3-MoE y OLMoE coinciden con transformers dentro de la tolerancia de las pruebas.
+* Los pesos GGUF Q4_K, Q5_K y Q6_K coinciden con la librería oficial de GGUF, y el modelo completo, con transformers. La tarjeta, simulada, da los mismos bits que la CPU.
+* Unlimited-OCR coincide con piezas equivalentes de transformers. No se ha comparado con el programa de Baidu.
 * Modo universal: logits idénticos bit a bit a transformers en llama, qwen3, gemma3, phi3, mistral y gpt2, con los bloques en RAM y en disco.
 * 3D: con 640 MiB de pesos FP16 guardados en FP32, el pico de RAM adicional al cargar bajó de unos 1.300–2.000 MiB a 726 MiB, con los mismos valores.
 * Vídeo: las lecturas adelantadas devuelven los mismos tensores.

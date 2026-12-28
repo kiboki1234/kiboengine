@@ -33,6 +33,7 @@ Elige una carpeta, di qué quieres y mira los pasos. Hace falta gpt-oss, Gemma 4
 
 - Las herramientas de archivos no salen de la carpeta. Lo que se cambia o se borra deja una copia en `.kiboengine/copias`.
 - **Una orden o un programa sí puede tocar todo tu PC.** Léelo entero antes de permitirlo.
+- Si **Unlimited-OCR** está instalado, el agente también lee fotos, capturas y PDF escaneados. Tarda cerca de un minuto por página y puede equivocarse: revisa las cifras importantes.
 - Las tareas se guardan en `agentes/` y se pueden continuar. Si cierras la ventana, la tarea en curso se detiene, pero lo que ya hizo no se deshace.
 - Mientras un agente trabaja no se puede conversar con el modelo.
 - Los servidores MCP todavía se usan solo desde la terminal y la librería.
@@ -64,7 +65,7 @@ Comprobado con pesos diminutos frente a la implementación oficial. Falta probar
 
 ## Qué modelos se pueden añadir
 
-Antes de descargar se comprueba el `config.json` en Hugging Face. Entran gpt-oss, Qwen3-MoE y OLMoE, con el motor de expertos, y los modelos densos sin cuantizar que usen SafeTensors y no necesiten código propio. Se rechazan GGUF, versiones cuantizadas y otras familias de expertos, con el motivo. Hay dos excepciones en la biblioteca: Gemma 4 26B, con el GGUF de 4 bits que publica Google, y Loyal 6GB, un Qwen3.8 27B con pesos de tres valores. La velocidad que se muestra es una estimación a partir de tu RAM, tu GPU y tu disco.
+Antes de descargar se comprueba el `config.json` en Hugging Face. Entran gpt-oss, Qwen3-MoE y OLMoE, con el motor de expertos, y los modelos densos sin cuantizar que usen SafeTensors y no necesiten código propio. Se rechazan GGUF, versiones cuantizadas y otras familias de expertos, con el motivo. Las excepciones están en la biblioteca: Gemma 4 26B, con el GGUF de 4 bits que publica Google; Qwen3 30B y Qwen3 Coder 30B, en GGUF Q4_K_M; y Loyal 6GB, un Qwen3.8 27B con pesos de tres valores. Otro GGUF de Qwen3 con expertos también funciona si pones en su carpeta de `models/` el archivo, en Q4_K, Q5_K o Q6_K, junto al `config.json` y los archivos del tokenizador del modelo original. La velocidad que se muestra es una estimación a partir de tu RAM, tu GPU y tu disco.
 
 ## Cuánto usa del PC
 
