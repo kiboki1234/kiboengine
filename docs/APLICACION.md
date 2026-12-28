@@ -63,9 +63,22 @@ Comprobado con pesos diminutos frente a la implementación oficial. Falta probar
 * Al cerrar la ventana, el programa termina en unos minutos. Si hay un vídeo o una descarga en marcha, espera a que acabe.
 * Los archivos están en `creaciones/`, `conversaciones/`, `agentes/`, `mediciones/` y `models/`. Los errores, en `app.log`.
 
+## Cualquier GGUF
+
+En la Biblioteca, al final, pega el enlace de un modelo GGUF de Hugging Face o la ruta de un archivo que ya tengas. Un archivo tuyo no se copia: la aplicación recuerda dónde está.
+
+Si KiboEngine tiene ficha para ese modelo y su formato, usa su propio motor. Si no, lo ejecuta [llama.cpp](https://github.com/ggml-org/llama.cpp), que conoce casi todas las familias, y KiboEngine decide el reparto:
+
+- **La versión.** De las que ofrece la página elige Q4_K_M, una mejor si sobra memoria o una menor si no cabe. Puedes cambiarla.
+- **La conversación.** La más larga que no pase de un sexto de la RAM.
+- **La tarjeta.** Tantas capas como quepan. En los modelos de expertos, los expertos más usados. Sirven tarjetas NVIDIA, AMD e Intel, aunque las AMD e Intel no se han probado.
+- **La RAM.** Si el modelo no cabe, evita la segunda copia que hace llama.cpp y deja que el sistema lea del disco lo que falte.
+
+Un modelo sin expertos que no cabe entre la RAM y la tarjeta funciona, pero muy lento: usa todos sus pesos en cada palabra. En este modo las conversaciones largas no se resumen y no se pueden adjuntar imágenes. Una familia muy nueva puede necesitar una versión posterior de llama.cpp.
+
 ## Qué modelos se pueden añadir
 
-Antes de descargar se comprueba el `config.json` en Hugging Face. Entran gpt-oss, Qwen3-MoE y OLMoE, con el motor de expertos, y los modelos densos sin cuantizar que usen SafeTensors y no necesiten código propio. Se rechazan GGUF, versiones cuantizadas y otras familias de expertos, con el motivo. Las excepciones están en la biblioteca: Gemma 4 26B, con el GGUF de 4 bits que publica Google; Qwen3 30B y Qwen3 Coder 30B, en GGUF Q4_K_M; y Loyal 6GB, un Qwen3.8 27B con pesos de tres valores. Otro GGUF de Qwen3 con expertos también funciona si pones en su carpeta de `models/` el archivo, en Q4_K, Q5_K o Q6_K, junto al `config.json` y los archivos del tokenizador del modelo original. La velocidad que se muestra es una estimación a partir de tu RAM, tu GPU y tu disco.
+Antes de descargar se comprueba el `config.json` en Hugging Face. Entran gpt-oss, Qwen3-MoE y OLMoE, con el motor de expertos, y los modelos densos sin cuantizar que usen SafeTensors y no necesiten código propio. Las demás familias de expertos y las versiones comprimidas se usan en GGUF. Las excepciones están en la biblioteca: Gemma 4 26B, con el GGUF de 4 bits que publica Google; Qwen3 30B y Qwen3 Coder 30B, en GGUF Q4_K_M; y Loyal 6GB, un Qwen3.8 27B con pesos de tres valores. La velocidad que se muestra es una estimación a partir de tu RAM, tu GPU y tu disco.
 
 ## Cuánto usa del PC
 

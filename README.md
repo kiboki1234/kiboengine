@@ -52,6 +52,7 @@ No hacen falta Python, CUDA ni permisos de administrador. Las tarjetas AMD e Int
 | Qwen3 30B, 4 bits | Conversar | 18,6 GB | 8 GB justos, mejor 16 | Opcional |
 | Qwen3 Coder 30B, 4 bits | Programar. Todavía sin medir | 18,6 GB | 8 GB justos, mejor 16 | Opcional |
 | Unlimited-OCR | Leer fotos y PDF escaneados, con un agente | 6,7 GB | 8 GB | Opcional |
+| Otros modelos de texto en GGUF | Lo que sepa hacer cada uno, con llama.cpp repartido por KiboEngine | Según el modelo | Que quepa entre RAM y tarjeta, salvo los de expertos | Opcional |
 | OLMoE 7B | Conversar, mejor en inglés | 13,8 GB | 8 GB | Opcional |
 | Loyal 6GB | Conversar | 6,2 GB | 12 GB | Opcional |
 | gpt-oss-120b | Conversar. El más capaz | 65,3 GB | 8 GB justos, mejor 16 | Opcional |

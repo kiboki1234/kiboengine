@@ -14,6 +14,8 @@ Funciona en Windows de 64 bits y en Linux, con Python 3.10 o posterior y un proc
 
 Instala lo justo para los modelos de expertos (gpt-oss, Gemma 4 26B, OLMoE, Qwen3-MoE) y Loyal 6GB. No necesita PyTorch. Los modelos densos sin cuantizar sí: añade el extra `crear`.
 
+**Cualquier otro modelo de texto en GGUF** funciona con llama.cpp, repartido por KiboEngine. Instálalo una vez con `python -m kiboengine general --instalar` en Windows, o deja `llama-server` en el PATH en Linux. Después: `Engine("modelo.gguf")`. Para ver el reparto sin cargarlo: `python -m kiboengine general modelo.gguf`.
+
 Necesitas también la carpeta de un modelo. Sirve cualquiera que hayas descargado con la aplicación. También puedes bajarlo con la herramienta de Hugging Face (`pip install huggingface-hub`):
 
 ```
