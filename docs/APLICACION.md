@@ -9,6 +9,7 @@ Al abrirse muestra una ventana de carga hasta que los modelos y las conversacion
 | Módulo | Submenú | Qué hace |
 |---|---|---|
 | Texto | Conversar, Modelos | Guarda las conversaciones y muestra el razonamiento aparte |
+| Agentes | | El modelo trabaja en una carpeta: lee, cambia archivos, consulta tablas o ejecuta programas, con tu permiso |
 | Imágenes | Crear, Tus imágenes, Modelos | Qwen-Image 2512, 20.000 millones de parámetros. Lee 41 GB del disco en cada uno de sus cuatro pasos |
 | Vídeo | Crear, Tus vídeos, Modelos | Wan 2.2 A14B. Una o varias escenas que se unen en un solo vídeo |
 | Audio | | Todavía sin modelos |
@@ -18,6 +19,23 @@ Al abrirse muestra una ventana de carga hasta que los modelos y las conversacion
 | Investigación | | Informe con el método, la arquitectura, las medidas y las referencias. Se guarda como PDF |
 
 Abajo a la izquierda, **Uso del PC** muestra cada segundo el procesador, la RAM, la tarjeta y los discos de todo el equipo. Se oculta con la flecha, y oculto no mide nada.
+
+## Agentes
+
+Elige una carpeta, di qué quieres y mira los pasos. Hace falta gpt-oss, Gemma 4 u otro modelo que sepa usar herramientas.
+
+| Qué puede hacer | Herramientas | ¿Pide permiso? |
+|---|---|---|
+| Solo leer | Ver, leer y buscar en los archivos, consultar tablas, calcular | No |
+| Leer y cambiar archivos | Además: escribir, editar, mover, borrar y guardar notas | Sí. Se puede permitir siempre en esa tarea |
+| También ejecutar programas | Además: órdenes de Windows y programas de Python | Sí, cada vez |
+| Buscar en internet, aparte | Wikipedia y abrir páginas | Abrir un sitio nuevo, sí |
+
+- Las herramientas de archivos no salen de la carpeta. Lo que se cambia o se borra deja una copia en `.kiboengine/copias`.
+- **Una orden o un programa sí puede tocar todo tu PC.** Léelo entero antes de permitirlo.
+- Las tareas se guardan en `agentes/` y se pueden continuar. Si cierras la ventana, la tarea en curso se detiene, pero lo que ya hizo no se deshace.
+- Mientras un agente trabaja no se puede conversar con el modelo.
+- Los servidores MCP todavía se usan solo desde la terminal y la librería.
 
 ## Medir mi PC
 
@@ -42,7 +60,7 @@ Comprobado con pesos diminutos frente a la implementación oficial. Falta probar
 * Cada modelo corre en su propio proceso. Al cambiar de modelo o generar un vídeo, el anterior se cierra y devuelve toda su memoria. Tras 15 minutos sin uso también se cierra.
 * Imágenes, vídeos y 3D van en una cola, de uno en uno. Un vídeo detenido continúa desde la última escena y el último paso guardado.
 * Al cerrar la ventana, el programa termina en unos minutos. Si hay un vídeo o una descarga en marcha, espera a que acabe.
-* Los archivos están en `creaciones/`, `conversaciones/`, `mediciones/` y `models/`. Los errores, en `app.log`.
+* Los archivos están en `creaciones/`, `conversaciones/`, `agentes/`, `mediciones/` y `models/`. Los errores, en `app.log`.
 
 ## Qué modelos se pueden añadir
 

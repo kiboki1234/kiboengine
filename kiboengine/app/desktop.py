@@ -61,6 +61,7 @@ def working(state):
     chat = state.get("chat") or {}
     return (
         any(j.get("status") in ("en marcha", "en cola") for j in state.get("jobs", []))
+        or bool(state.get("agent"))
         or bool(state.get("downloads"))
         or bool((state.get("bench") or {}).get("running"))
         or bool((state.get("graphics") or {}).get("installing"))

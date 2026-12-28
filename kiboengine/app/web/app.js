@@ -46,6 +46,7 @@ nameTheme();
 const create = (id, works, kind) => [["crear", "Crear", id], ["galeria", works, id], ["modelos", "Modelos", "models", kind]];
 const MODULES = {
   text: [["conversar", "Conversar", "chat"], ["modelos", "Modelos", "models", "texto"]],
+  agent: [["tarea", "Tareas", "agent"]],
   image: create("image", "Tus imágenes", "imagen"),
   video: create("video", "Tus vídeos", "video"),
   audio: [["inicio", "Audio", "audio"]],
@@ -70,12 +71,15 @@ function go(module, tab) {
     if (key === option) b.setAttribute("aria-current", "page");
     return b;
   }));
-  $("#talks").hidden = module !== "text";
+  $("#talks").hidden = module !== "text" && module !== "agent";
+  $("#new-talk span").textContent = module === "agent" ? "Nueva tarea" : "Nueva conversación";
+  if (opened && (module === "text" || module === "agent")) listTalks();
   store.set("page", `${module}/${option}`);
   if (id === "models") { shelfKind = kind; drawModels(); }
   if (opened && (id === "models" || id === "pc" || id === "lab")) refreshModels();
   if (id === "paper") Paper.open();
   if (id === "chat") $("#prompt").focus();
+  if (id === "agent") Agent.open();
 }
 for (const b of document.querySelectorAll("aside nav button")) b.onclick = () => go(b.dataset.go);
 
@@ -134,23 +138,26 @@ function rich(text) {
 /* Conversaciones */
 const fresh = () => ({id: crypto.randomUUID().replaceAll("-", ""), title: "", model: null, messages: []});
 async function listTalks() {
-  const all = await call("/api/conversaciones");
+  const agents = page === "agent", all = await call(agents ? "/api/agentes" : "/api/conversaciones");
+  if (agents !== (page === "agent")) return;
   const today = new Date().setHours(0, 0, 0, 0) / 1000, day = 86400, groups = [["Hoy", today], ["Ayer", today - day], ["Últimos 7 días", today - 6 * day], ["Antes", -Infinity]];
   const row = t => {
     const open = el("button", {textContent: t.title, title: t.title, onclick: async () => {
+      if (agents) return Agent.load(t.id);
       if (answering) return go("text", "conversar");
       talk = {id: t.id, ...await call(`/api/conversaciones/${t.id}`)};
       if (talk.model && [...$("#chat-model").options].some(o => o.value === talk.model)) $("#chat-model").value = talk.model;
       drawTalk(); listTalks(); go("text", "conversar");
     }});
-    const drop = el("button", {textContent: "×", title: "Borrar conversación", ariaLabel: `Borrar ${t.title}`, onclick: async () => {
-      if (answering && talk.id === t.id) return;
+    const drop = el("button", {textContent: "×", title: agents ? "Borrar tarea" : "Borrar conversación", ariaLabel: `Borrar ${t.title}`, onclick: async () => {
+      if (agents ? Agent.busy(t.id) : answering && talk.id === t.id) return;
       if (!await confirmed(`Se borrará «${t.title}». No se puede recuperar.`, "Borrar")) return;
-      await call(`/api/conversaciones/${t.id}`, undefined, "DELETE");
+      await call(`/api/${agents ? "agentes" : "conversaciones"}/${t.id}`, undefined, "DELETE");
+      if (agents) Agent.gone(t.id);
       if (talk.id === t.id) { talk = fresh(); drawTalk(); }
       listTalks();
     }});
-    return el("li", {className: t.id === talk.id ? "now" : ""}, open, drop);
+    return el("li", {className: t.id === (agents ? Agent.id() : talk.id) ? "now" : ""}, open, drop);
   };
   $("#talks div").replaceChildren(...groups.flatMap(([name, from], i) => {
     const mine = all.filter(t => t.time >= from && (!i || t.time < groups[i - 1][1]));
@@ -187,7 +194,7 @@ function remembered() {
   node.ontoggle = () => { if (node.open) load().catch(e => { box.textContent = e.message; }); };
   return node;
 }
-$("#new-talk").onclick = () => { if (answering) return go("text", "conversar"); talk = fresh(); drawTalk(); listTalks(); go("text", "conversar"); };
+$("#new-talk").onclick = () => { if (page === "agent") return Agent.fresh(); if (answering) return go("text", "conversar"); talk = fresh(); drawTalk(); listTalks(); go("text", "conversar"); };
 
 async function ask(text) {
   const model = $("#chat-model").value;
@@ -544,7 +551,7 @@ async function refreshModels() {
   models = await call("/api/modelos");
   const chosen = $("#chat-model").value || store.get("model"), texts = models.installed.filter(m => m.kind === "texto" && !m.problem);
   const options = () => texts.map(m => el("option", {value: m.id, textContent: m.name})), tried = $("#bench-model").value;
-  $("#chat-model").replaceChildren(...options()); $("#bench-model").replaceChildren(...options());
+  $("#chat-model").replaceChildren(...options()); $("#bench-model").replaceChildren(...options()); Agent.models(texts);
   $("#chat-model").hidden = !texts.length;
   const giant = texts.filter(m => m.id.startsWith("gpt-oss")).sort((a, b) => a.gb - b.gb), picked = $("#micro-model").value;
   $("#micro-model").replaceChildren(...giant.map(m => el("option", {value: m.id, textContent: m.name})));
@@ -836,8 +843,9 @@ async function poll() {
   $("#chat-state").textContent = c ? `${label[c.state]}: ${c.name}` : ""; $("#chat-state").title = c?.where || "";
   $("#release").hidden = !c || c.state !== "listo";
   const job = state.jobs.find(j => j.status === "en marcha"), load = Object.values(state.downloads)[0], box = $("#activity");
-  box.hidden = !job && !load && !state.bench.running && !state.micro.running && !state.twins.progress;
-  if (job) { box.textContent = `${job.title}: ${Math.round(100 * job.progress)} %${job.left_s ? `, faltan unos ${duration(job.left_s)}` : ""}`; box.onclick = () => go({video: "video", imagen: "image"}[job.kind] || "shape", "crear"); }
+  box.hidden = !job && !load && !state.agent && !state.bench.running && !state.micro.running && !state.twins.progress;
+  if (state.agent) { box.textContent = state.agent.waiting ? "Un agente espera tu permiso" : `Agente trabajando: ${state.agent.title}`; box.onclick = () => go("agent"); }
+  else if (job) { box.textContent = `${job.title}: ${Math.round(100 * job.progress)} %${job.left_s ? `, faltan unos ${duration(job.left_s)}` : ""}`; box.onclick = () => go({video: "video", imagen: "image"}[job.kind] || "shape", "crear"); }
   else if (load) { box.textContent = `Descargando ${load.name}: ${Math.floor(100 * load.done)} %`; box.onclick = () => go("models", "todos"); }
   else if (state.bench.running) { box.textContent = `Midiendo el PC: ${Math.round(100 * state.bench.progress)} %`; box.onclick = () => go("pc", "medir"); }
   else if (state.micro.running) { box.textContent = "KiboMicro está escribiendo"; box.onclick = () => go("pc", "micro"); }
@@ -871,6 +879,7 @@ async function poll() {
   fold(store.get("meters") !== "no");
   go(...(store.get("page") || "text").split("/"));
   opened = true;
+  if (page === "agent") listTalks().catch(() => {});
   $("#splash").remove();
   call("/api/lista", {}).catch(() => {});  // la ventana de carga del programa ya puede cerrarse
   setInterval(measure, 1000); setInterval(poll, 2500);

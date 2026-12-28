@@ -15,6 +15,18 @@ from pathlib import Path
 NEVER = {"ejecutar_comando", "ejecutar_python"}  # cada orden es distinta: el permiso no vale para la siguiente
 
 
+def toolbox(carpeta, *, cambiar=True, ordenes=True, internet=True, preguntar=None):
+    """Las herramientas de un agente que trabaja en ``carpeta``, según lo que se le deje hacer."""
+    from . import kit
+
+    tools = [*kit.archivos(carpeta, cambiar=cambiar), *kit.datos(carpeta), kit.calcular, kit.calcular_fecha, kit.plan(), *kit.notas(carpeta)[not cambiar :]]
+    if ordenes:
+        tools += kit.terminal(carpeta)
+    if internet:
+        tools += kit.internet()
+    return [*tools, kit.preguntar(preguntar)] if preguntar else tools
+
+
 class Permits:
     """Pregunta en la terminal y recuerda los «siempre» de esta sesión."""
 
@@ -86,13 +98,8 @@ def main(argv=None):
 
     if not a.carpeta.is_dir():
         p.error(f"No existe la carpeta {a.carpeta}")
-    tools = [*kit.archivos(a.carpeta, cambiar=not a.solo_leer), *kit.datos(a.carpeta), kit.calcular, kit.calcular_fecha, kit.plan(), *kit.notas(a.carpeta)[a.solo_leer :]]
-    if not a.solo_leer:
-        tools += kit.terminal(a.carpeta)
-    if not a.sin_internet:
-        tools += kit.internet()
-    if not a.tarea:
-        tools.append(kit.preguntar(lambda q: input(f"\n\n  El agente pregunta: {q}\n  Respuesta: ")))
+    question = None if a.tarea else lambda q: input(f"\n\n  El agente pregunta: {q}\n  Respuesta: ")
+    tools = toolbox(a.carpeta, cambiar=not a.solo_leer, ordenes=not a.solo_leer, internet=not a.sin_internet, preguntar=question)
     servers = []
     try:
         for order in a.mcp:

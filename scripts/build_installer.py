@@ -17,11 +17,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
 HERE = ROOT / "scripts" / "instalador"
-VERSION = "0.28.0"
+VERSION = "0.29.0"
 WHEELS = [
     "numpy==2.2.6", "psutil==7.2.2", "tokenizers==0.22.2", "jinja2", "huggingface_hub==1.9.0", "hf_xet", "pillow",
     "safetensors", "transformers==5.5.0", "diffusers==0.37.1", "ftfy", "imageio==2.37.3", "imageio-ffmpeg==0.6.0",
-    "pip", "zstandard==0.25.0", "sentencepiece==0.2.1", "protobuf", "colorama",
+    "pip", "zstandard==0.25.0", "sentencepiece==0.2.1", "protobuf", "colorama", "pypdf", "openpyxl",
     "sympy==1.13.1", "networkx", "setuptools", "fsspec", "filelock", "typing_extensions",  # las que pide PyTorch
 ]  # fmt: skip
 ALONE = ["accelerate==1.13.0"]  # sin dependencias: pediría PyTorch

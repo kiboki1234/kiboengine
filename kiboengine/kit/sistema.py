@@ -10,6 +10,8 @@ from pathlib import Path
 
 from ..tools import tool
 
+# La aplicación se ejecuta con pythonw, que no tiene salida de texto.
+PYTHON = str(p) if (p := Path(sys.executable).with_name("python.exe")).is_file() else sys.executable
 SECRET = re.compile(r"KEY|TOKEN|SECRET|PASSW|CREDENTIAL|CLAVE", re.I)
 
 
@@ -77,7 +79,7 @@ def terminal(carpeta):
         with tempfile.TemporaryDirectory() as place:
             path = Path(place) / "programa.py"
             path.write_text(codigo, encoding="utf-8")
-            return _run([sys.executable, "-u", str(path)], root, max(1, min(segundos, 600)), False)
+            return _run([PYTHON, "-u", str(path)], root, max(1, min(segundos, 600)), False)
 
     first = tool(ejecutar_comando, ask=True)
     first.card["function"]["description"] = f"Ejecuta una orden en {kind} y da su salida."

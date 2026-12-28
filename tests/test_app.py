@@ -92,7 +92,7 @@ def test_only_this_computer_and_this_window(client):
         assert client(path)[0] in (400, 404)
     assert client("/api/modelos/..", method="DELETE")[0] in (400, 404)
     assert client("/api/modelos/%2e%2e", method="DELETE")[0] == 400
-    for name in ("app.js", "tema.js", "visor.js", "estilo.css", "icono.svg", "investigacion.html", "investigacion.js", "investigacion.json"):
+    for name in ("app.js", "agentes.js", "tema.js", "visor.js", "estilo.css", "icono.svg", "investigacion.html", "investigacion.js", "investigacion.json"):
         with client.raw(f"/{name}") as r:
             assert r.status == 200
     with client.raw("/") as r:

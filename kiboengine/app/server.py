@@ -21,9 +21,11 @@ from urllib.parse import unquote, urlsplit
 import psutil
 
 from .. import __version__, memo, sampling, tuning
+from ..dialog import accepts_tools
 from ..hilo import TITLES, Hilo
 from ..tools import read_messages, read_tools
 from ..tuning import read_gpu
+from .agents import Agents, pick
 from .bench import Bench
 from .components import Graphics, driver
 from .gauge import Gauge
@@ -39,7 +41,7 @@ PICTURES = {"1024x1024": (1024, 1024), "1328x1328": (1328, 1328), "1664x928": (1
 SIZES = {"832x480": (832, 480), "480x832": (480, 832), "480x272": (480, 272), "640x640": (640, 640)}
 # Lo que se puede hacer mientras se mide el equipo sin estropear la medida.
 MODES = "tranquilo", "normal", "ultra"
-CALM = r"/api/(lista|medicion/parar|experimental/parar|salir|chat/parar|acceso-directo|conversaciones/[^/]+|modelos/consultar)"
+CALM = r"/api/(lista|medicion/parar|agente/parar|experimental/parar|salir|chat/parar|acceso-directo|conversaciones/[^/]+|modelos/consultar)"
 PACES = ("silencioso", "equilibrado", "maximo")
 
 
@@ -64,6 +66,7 @@ class App:
         self.gauge = Gauge(self.library.models)
         self.micro = Micro(self)
         self.twins = Twins(self)
+        self.agents = Agents(self)
         self.bench, self.card = Bench(self), self.gpu is None and nvidia_card()
         threading.Thread(target=self.watch, daemon=True).start()
 
@@ -136,7 +139,7 @@ class App:
         return tuning.view(pc, values, plan)
 
     def busy(self):
-        return self.bench.running or self.micro.running or self.runner.pending() or bool(self.downloads.active) or self.graphics.process is not None or bool(self.chat and self.chat.state == "respondiendo")
+        return self.agents.task is not None or self.bench.running or self.micro.running or self.runner.pending() or bool(self.downloads.active) or self.graphics.process is not None or bool(self.chat and self.chat.state == "respondiendo")
 
     def status(self):
         ram, chat = psutil.virtual_memory(), self.chat
@@ -152,6 +155,7 @@ class App:
             gpu=self.gpu,
             disk_free_gb=round(shutil.disk_usage(self.library.models).free / 1e9),
             chat=dict(id=chat.id, name=chat.name, state=chat.state, where=chat.where, pace=chat.pace) if chat else None,
+            agent=self.agents.view(),
             jobs=[j.view() for j in sorted(self.runner.jobs.values(), key=lambda j: -j["created"])],
             downloads=self.downloads.view(),
             download_errors=self.downloads.errors,
@@ -160,7 +164,7 @@ class App:
     def models(self):
         if self.machine.disk is None and not self.busy():
             self.machine.measure()
-        have = [self.judge(c) for c in self.library.installed()]
+        have = [dict(self.judge(c), tools=c["kind"] == "texto" and accepts_tools(self.library.path(c["id"]))) for c in self.library.installed()]
         listed, ids = [self.judge(c) for c in CATALOG], {c["id"] for c in have}
         best = recommend([c for c in listed if c["kind"] == "texto" and not c.get("check")])
         return dict(
@@ -263,6 +267,7 @@ class App:
 
     def close(self):
         self.closed.set()
+        self.agents.stop()
         self.twins.stop()
         self.bench.stop()
         self.micro.stop()
@@ -391,7 +396,7 @@ class Handler(BaseHTTPRequestHandler):
         path, app = unquote(urlsplit(self.path).path), self.app
         if path == "/":
             return self.file(WEB / "index.html")
-        if path in ("/app.js", "/tema.js", "/visor.js", "/estilo.css", "/icono.svg", "/investigacion.html", "/investigacion.js", "/investigacion.json"):
+        if path in ("/app.js", "/agentes.js", "/tema.js", "/visor.js", "/estilo.css", "/icono.svg", "/investigacion.html", "/investigacion.js", "/investigacion.json"):
             return self.file(WEB / path[1:])
         if path == "/api/estado":
             app.seen = time.time()
@@ -402,6 +407,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(app.models())
         if path == "/api/conversaciones":
             return self.reply(app.conversations())
+        if path == "/api/agentes":
+            return self.reply(app.agents.list())
+        if m := re.fullmatch(r"/api/agentes/([^/]+)", path):
+            return self.reply(app.agents.open(m[1]))
         if m := re.fullmatch(r"/api/memoria/([a-z0-9]{8,40})", path):
             return self.reply([dict(id=f["id"], kind=TITLES[f["kind"]], text=app.hilo.line(f)) for f in app.hilo.facts(m[1])])
         if m := re.fullmatch(r"/api/conversaciones/([^/]+)", path):
@@ -438,6 +447,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.completions(body)
         if path == "/api/chat":
             return self.talk(body)
+        if path == "/api/agente":
+            return self.send(app.agents.start(body))
+        if path == "/api/agente/responder":
+            app.agents.answer(body)
+            return self.reply(dict(ok=True))
+        if path == "/api/agente/parar":
+            app.agents.stop()
+            return self.reply(dict(ok=True))
+        if path == "/api/agente/carpeta":
+            return self.reply(dict(folder=pick()))
         if path == "/api/chat/parar":
             if app.chat:
                 app.chat.stop()
@@ -534,6 +553,9 @@ class Handler(BaseHTTPRequestHandler):
             memo.clear(app.memo)
         elif m := re.fullmatch(r"/api/memoria/([a-z0-9]{8,40})/(\d+)", path):
             app.hilo.drop(m[1], int(m[2]))
+        elif m := re.fullmatch(r"/api/agentes/([^/]+)", path):
+            app.agents.remove(m[1])
+            memo.clear(app.memo)
         elif m := re.fullmatch(r"/api/trabajos/([\w-]+)", path):
             app.runner.remove(m[1])
         elif m := re.fullmatch(r"/api/conversaciones/([^/]+)", path):
@@ -549,6 +571,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def pieces(self, body):
         """Valida los mensajes, carga el modelo y devuelve los trozos de la respuesta."""
+        if self.app.agents.task:
+            raise ValueError("Hay un agente trabajando. Espera a que termine o detenlo en Agentes")
         messages, tools = [], None
         choice = body.get("tool_choice") or "auto"
         if choice not in ("auto", "none"):
@@ -582,7 +606,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.flush()
 
     def talk(self, body):
-        pieces = self.pieces(body)
+        self.send(self.pieces(body))
+
+    def send(self, pieces):
         try:
             first = next(pieces)  # un error aquí todavía puede ser una respuesta normal
             self.stream()

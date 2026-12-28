@@ -15,6 +15,7 @@ from pathlib import Path
 import psutil
 
 from ..dialog import Interrupted, SwarmChat, UniversalChat
+from ..tools import Full
 
 MIB = 2**20
 
@@ -97,7 +98,8 @@ def main(argv=None):
             if isinstance(chat, SwarmChat):
                 chat.talk.clear()
                 chat.seen = chat.trail = None
-            tell(error="Detenido" if isinstance(exc, Interrupted) else str(exc) or type(exc).__name__)
+            full = dict(full=True) if isinstance(exc, Full) else {}
+            tell(error="Detenido" if isinstance(exc, Interrupted) else str(exc) or type(exc).__name__, **full)
 
 
 if __name__ == "__main__":

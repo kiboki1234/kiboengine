@@ -14,6 +14,7 @@
   <h1><img src="/icono.svg?v=2" alt="">KiboEngine</h1>
   <nav aria-label="Secciones">
     <button data-go="text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>Texto</button>
+    <button data-go="agent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h3M4 12h3M4 18h3M11 6h9M11 12h9M11 18h5M18 16l2 2-2 2"/></svg>Agentes</button>
     <button data-go="image"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5M15.5 9.5h.01"/></svg>Imágenes</button>
     <button data-go="video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h12v12H3zM15 10.5l6-3.5v10l-6-3.5"/></svg>Vídeo</button>
     <button data-go="audio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 6.5v11M12 3.5v17M16 7.5v9M20 10v4"/></svg>Audio<small>Pronto</small></button>
@@ -24,7 +25,7 @@
     <button data-go="paper"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7"/></svg>Investigación</button>
   </nav>
   <section id="talks" aria-label="Conversaciones guardadas">
-    <button id="new-talk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Nueva conversación</button>
+    <button id="new-talk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Nueva conversación</span></button>
     <div></div>
   </section>
   <section id="machine" aria-live="off">
@@ -49,6 +50,27 @@
         <button id="release" type="button" hidden>Liberar memoria</button>
         <button id="send" aria-label="Enviar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
         <button id="halt" type="button" aria-label="Detener" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg></button>
+      </div>
+    </form>
+  </section>
+
+  <section id="agent" class="page" hidden>
+    <div id="work" tabindex="0" aria-label="Tarea del agente"></div>
+    <form id="order">
+      <div id="place">
+        <button type="button" id="folder-pick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg><span>Elegir carpeta</span></button>
+        <input id="folder" placeholder="O escribe su ruta" aria-label="Carpeta en la que trabaja" spellcheck="false">
+        <select id="can" aria-label="Qué puede hacer"><option value="leer">Solo leer</option><option value="cambiar">Leer y cambiar archivos</option><option value="todo">También ejecutar programas</option></select>
+        <label><input type="checkbox" id="web"> Buscar en internet</label>
+      </div>
+      <textarea id="job" rows="1" placeholder="Di qué quieres que haga" aria-label="Tarea"></textarea>
+      <div>
+        <select id="agent-model" aria-label="Modelo"></select>
+        <select id="agent-effort" aria-label="Razonamiento"><option value="low">Razonamiento breve</option><option value="medium">Razonamiento medio</option><option value="high">Razonamiento profundo</option></select>
+        <select id="agent-pace" aria-label="Cuánto usa del PC"><option value="tranquilo">Modo tranquilo</option><option value="normal">Modo normal</option><option value="ultra">Modo ultra</option></select>
+        <span id="agent-state" role="status"></span>
+        <button id="agent-send" aria-label="Enviar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        <button id="agent-halt" type="button" aria-label="Detener" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg></button>
       </div>
     </form>
   </section>
@@ -210,5 +232,6 @@
 <script src="/visor.js"></script>
 <script src="/investigacion.js"></script>
 <script src="/app.js"></script>
+<script src="/agentes.js"></script>
 </body>
 </html>

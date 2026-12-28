@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.29.0
+
+- Agentes en la aplicación: eliges una carpeta y una tarea, ves cada paso y das permiso antes de cada cambio.
+- Tres niveles: solo leer, cambiar archivos o ejecutar también programas. Buscar en internet va aparte y empieza apagado.
+- Las tareas se guardan y se pueden continuar. Si cierras la ventana, la tarea se detiene.
+- El instalador incluye lo necesario para leer PDF y Excel.
+
 ## 0.28.0
 
 - Agentes: `engine.run(tarea, tools=[funciones])` deja que el modelo use funciones de Python, con límite de pasos y permisos.
