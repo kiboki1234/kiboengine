@@ -153,3 +153,58 @@ def test_what_the_application_sees(pair, tmp_path):
     info = {f"blk.0.{n}.weight": (path, 0, s, "Q3_K") for n, s in zip(f.packs, ((EXPERTS, INNER, HIDDEN), (EXPERTS, INNER, HIDDEN), (EXPERTS, HIDDEN, INNER)), strict=True)}
     with pytest.raises(ValueError, match="Q4_K_M"):
         f.expert_table(info, 0)
+
+
+@pytest.fixture(scope="module")
+def fake(tmp_path_factory):
+    """El controlador de NVIDIA simulado: ejecuta en la CPU los mismos núcleos de la tarjeta."""
+    import ctypes
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    if not shutil.which("gcc"):
+        pytest.skip("Sin compilador para el controlador simulado")
+    out = tmp_path_factory.mktemp("cuda") / "fake.so"
+    subprocess.run(["gcc", "-O2", "-ffp-contract=off", "-mfma", "-shared", "-fPIC", "-w", "-o", str(out), str(Path(__file__).with_name("fake_cuda.c"))], check=True)
+    lib = ctypes.CDLL(str(out))
+    lib.fake_set(-1, ctypes.c_double(0))
+    return lib, str(out)
+
+
+def played(root, before=None, **options):
+    with small(root, **options) as m:
+        if before:
+            before(m)
+        out = [m.forward(IDS)] + [m.forward([t]) for t in IDS] + [m.forward(IDS[:9])] + [m.forward([t]) for t in IDS[:9]]
+        return np.stack(out).tobytes(), m.card.hits if m.card else 0, m.gpu_error
+
+
+@pytest.mark.parametrize("room", [2, 9, 18])
+def test_experts_in_the_card_do_not_change_a_bit(pair, fake, room):
+    root, _ = pair
+    expected = played(root)[0]
+
+    def few(m):
+        m.card.free, m.card.slots = m.card.free[:room], room
+
+    for options in (dict(cache_mib=0), dict(cache_mib=20, look=1), dict(cache_mib=20, look=1, awake=True)):
+        got, hits, error = played(root, few, gpu_mib=None, library=fake[1], **options)
+        assert error is None and hits > 0 and got == expected, options
+
+
+def test_a_card_that_fails_is_replaced_by_the_processor(pair, fake):
+    import ctypes
+
+    root, _ = pair
+    expected = played(root)[0]
+    failed = 0
+    for after in (0, 3, 30, 31, 32, 33, 60, 61, 62, 200):
+        fake[0].fake_set(after, ctypes.c_double(0))
+        try:
+            got, _, error = played(root, gpu_mib=None, library=fake[1], cache_mib=20, look=1)
+        finally:
+            fake[0].fake_set(-1, ctypes.c_double(0))
+        assert got == expected, after
+        failed += error is not None
+    assert failed > 5

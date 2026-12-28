@@ -1430,7 +1430,7 @@ def main(argv=None):
         if m.gpu:
             print(f"GPU: {len(m.gpu.slots)} expertos, {len(m.gpu.slots) * m.gpu.slot_bytes // MIB} MiB", flush=True)
         elif getattr(m, "card", None):
-            what = f"{m.n - m.first} de {m.n} capas" if m.family.kind == 4 else "la parte fija del modelo"
+            what = f"{m.n - m.first} de {m.n} capas" if m.family.kind == 4 else f"{m.card.slots} expertos" if m.family.kind == 5 else "la parte fija del modelo"
             print(f"GPU: {what}, {m.card.used // MIB} MiB", flush=True)
         elif m.gpu_error:
             print(f"Sin GPU: {m.gpu_error}", flush=True)

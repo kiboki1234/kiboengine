@@ -36,10 +36,11 @@ if not mark.exists():
 out = ROOT / "artifacts" / "qwen30" / time.strftime("%Y%m%d-%H%M%S")
 out.mkdir(parents=True)
 question = "¿Por qué cambia la duración del día a lo largo del año? Explícalo en español en tres oraciones."
-for name, more in (("normal", ["--pace", "normal"]), ("normal-2", ["--pace", "normal"]), ("ultra", ["--pace", "ultra"])):
+cases = (("procesador", ["--pace", "normal", "--gpu-mib", "0"]), ("tarjeta", ["--pace", "normal"]), ("tarjeta-2", ["--pace", "normal"]), ("tarjeta-ultra", ["--pace", "ultra"]))
+for name, more in cases:
     print(f"\n=== {name} ===", flush=True)
-    subprocess.run([sys.executable, "-B", "-m", "kiboengine.swarm", str(to), "--prompt", question, "--new-tokens", "160", "--metrics", str(out / f"{name}.json"), *more], cwd=ROOT, check=False)
+    subprocess.run([sys.executable, "-B", "-m", "kiboengine.swarm", str(to), "--prompt", question, "--new-tokens", "200", "--metrics", str(out / f"{name}.json"), *more], cwd=ROOT, check=False)
 for p in sorted(out.glob("*.json")):
     d = json.loads(p.read_text(encoding="utf-8"))
-    print(p.stem, {k: d[k] for k in d if "token" in k and isinstance(d[k], (int, float))})
+    print(f"{p.stem}: {d['tokens_per_s']} tokens/s, {d['rss_peak_mib'] / 1024:.1f} GiB de RAM, {d['gpu_mib']} MiB de tarjeta, primera palabra en {d['first_token_s']} s. {d['gpu_error'] or ''}")
 print("\nListo. Resultados en", out)

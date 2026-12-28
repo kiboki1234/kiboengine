@@ -12,18 +12,47 @@ import numpy as np
 from .core.native import Layer
 from .core.store import Packed, Slot
 from .swarm import FADE, Swarm
+from .swarm_gpu import GpuError
 
 NAMES = dict(q="attn_q", k="attn_k", v="attn_v", o="attn_output")
 
 
 class Quant(Swarm):
-    def __init__(self, root, *, gpu_mib=0, hold=None, **options):
-        self.gpu_mib = gpu_mib  # la tarjeta aún no calcula estos formatos
-        super().__init__(root, gpu_mib=0, **options)
+    slow = 0.985  # lo que recuerda ``use`` de cada palabra a la siguiente
+
+    def __init__(self, root, *, gpu_mib=0, hold=None, library=None, video_mib=512, awake=False, **options):
+        self.gpu_mib, self.card, self.reading = gpu_mib, None, False
+        super().__init__(root, gpu_mib=0, video_mib=video_mib, **options)
         self.state, self.feed = np.empty(self.h, np.float32), np.empty((1, self.h), np.float32)
         self.ahead_of, self.ahead_logits = None, np.empty(self.experts, np.float32)
         self.picked, self.shares = np.empty((1, self.top), np.int64), np.empty((1, self.top), np.float32)
         self.steps = [self.prepare(l) for l in range(self.n)]
+        if gpu_mib != 0 and not self.trace:
+            from .quant_gpu import QuantCard
+
+            try:
+                self.card = QuantCard(self, library=library, reserve_mib=video_mib, awake=awake)
+            except (GpuError, OSError, AttributeError) as exc:
+                self.gpu_error = str(exc)
+
+    def close(self):
+        if getattr(self, "card", None):
+            self.card.close()
+            self.card = None
+        super().close()
+
+    def lose_card(self, reason):
+        self.gpu_error = reason
+        self.card.close()
+        self.card = None
+
+    def away(self):
+        """Expertos que guarda la tarjeta. Al leer un texto los calcula todos la CPU, así que ahí no cuentan."""
+        return self.card.items if self.card and not self.reading else ()
+
+    def present(self, l):
+        here = self.cache.items.here[l]
+        return here | self.card.here[l] if self.card and not self.reading else here
 
     def load_layer(self, l):
         p, info, g = f"blk.{l}.", self.files.info, self.family
@@ -126,6 +155,17 @@ class Quant(Swarm):
         finally:
             cache.busy -= keys
 
+    def in_turns(self, l, step):
+        """Los expertos de la capa por tandas y en la CPU. Lo encargado a la tarjeta se recoge y se tira."""
+        if step.board:
+            board, step.board = self.card.board, None
+            junk = np.empty(1, np.float32)
+            if self.lib.kibo_board_drop(ctypes.byref(board), junk.ctypes.data):
+                self.lose_card(f"error {board.broken} de la GPU")
+        self.hidden = self.state[None].copy()
+        mixed = np.ascontiguousarray(self.mix(l, self.feed, self.picked.copy(), self.shares.copy()), np.float32)
+        return self.lib.kibo_layer_end(self.engine[1], ctypes.byref(step), 0, None, None, None, mixed.ctypes.data, None, 0)
+
     def step(self, l):
         step, memory, (lib, engine), cache = self.steps[l], self.memory[l], self.engine, self.cache
         a = time.perf_counter()
@@ -137,21 +177,26 @@ class Quant(Swarm):
         lib.kibo_layer_begin(engine, ctypes.byref(step))
         self.ahead_of = l + 1 if soon else None
         b = time.perf_counter()
-        ids = self.picked
-        wanted = ids[0].tolist()
+        ids, places = self.picked, {}
+        chosen = ids[0].tolist()
+        if self.card and not self.card.board.broken:
+            places = {e: self.card.items[l, e] for e in chosen if (l, e) in self.card.items}
+        step.board = ctypes.addressof(self.card.board) if places else None
+        if places:
+            lib.kibo_board_experts(engine, ctypes.byref(step), len(places), (ctypes.c_uint64 * len(places))(*places.values()))
+            self.card.hits += len(places)
+        wanted = [e for e in chosen if e not in places]
         self.hurry(l, wanted)
         slots = [cache.items.get((l, e)) for e in wanted]
         if any(s is None or not (s.loading or s.state == Slot.DONE) for s in slots):
-            # Falta sitio para algún experto: se calculan por tandas.
-            self.hidden = self.state[None].copy()
-            mixed = np.ascontiguousarray(self.mix(l, self.feed, ids.copy(), self.shares.copy()), np.float32)
-            good = lib.kibo_layer_end(engine, ctypes.byref(step), 0, None, None, None, mixed.ctypes.data, None, 0)
+            good = self.in_turns(l, step)  # falta sitio para algún experto
         else:
             if self.look is not None:
                 self.look.learn(l, ids[0])
             self.score[l] *= FADE if self.habit else 0.87
             self.score[l][ids[0]] += 1
-            self.discard(l, wanted)
+            self.use[l][ids[0]] += 1
+            self.discard(l, chosen)
             keys = [(l, e) for e in wanted]
             for slot in slots:
                 if slot.ticket is not None:
@@ -165,10 +210,16 @@ class Quant(Swarm):
             Many = ctypes.c_void_p * len(slots)
             gate, up, down = (Many(*(s.address[i] for s in slots)) for i in range(3))
             step.third = ctypes.addressof(up)
-            good = lib.kibo_layer_end(engine, ctypes.byref(step), len(slots), Many(*(s.ticket for s in slots)), gate, down, None, None, 0)
+            here, there = iter(range(len(wanted))), iter(range(len(places)))
+            order = (ctypes.c_int * len(chosen))(*(~next(there) if e in places else next(here) for e in chosen))
+            good = lib.kibo_layer_end(engine, ctypes.byref(step), len(slots), Many(*(s.ticket for s in slots)), gate, down, None, order, len(places))
             for slot in slots:
                 slot.finish()
             cache.busy.difference_update(keys)
+            if good < 0:  # la tarjeta falló con expertos suyos: esta capa se termina en la CPU
+                self.lose_card(f"error {self.card.board.broken} de la GPU")
+                step.board = None
+                good = self.in_turns(l, step)
         if good != 1:
             self.wipe()
             raise IOError("No se pudo leer un experto del disco")
@@ -178,7 +229,11 @@ class Quant(Swarm):
     def run(self, tokens):
         self.ahead_of = None
         if len(tokens) != 1 or self.trace:
-            return super().run(tokens)
+            self.reading = True
+            try:
+                return super().run(tokens)
+            finally:
+                self.reading = False
         if self.pos >= self.context:
             raise ValueError("La entrada supera el contexto")
         self.state[:] = self.embedding(tokens)[0]
@@ -186,7 +241,16 @@ class Quant(Swarm):
         turn = (np.cos(angle) * self.rope_scale).astype(np.float32), (np.sin(angle) * self.rope_scale).astype(np.float32)
         self.angles = turn[0].ctypes.data, turn[1].ctypes.data
         for l in range(self.n):
+            if self.card:
+                self.card.touch()
             self.step(l)
             self.relieve()
         self.pos += 1
+        if self.card:
+            try:
+                self.card.ready()
+                self.use *= self.slow
+                self.card.refresh(self.use, self.cache)
+            except GpuError as exc:
+                self.lose_card(str(exc))
         return self.rms(self.state[None], self.norm)

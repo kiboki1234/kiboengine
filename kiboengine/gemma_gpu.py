@@ -33,6 +33,9 @@ class Board(ctypes.Structure):
         ("ns", ctypes.c_int64),
         ("broken", ctypes.c_int64),
         ("watch", ctypes.c_void_p),
+        ("crowdk", ctypes.c_void_p),
+        ("narrowk", ctypes.c_void_p),
+        ("msums", ctypes.c_uint64),
     ]
 
 
@@ -148,6 +151,7 @@ class Crew:
 class Card:
     """``model``: un Gemma ya cargado en RAM."""
 
+    FILL = 4  # expertos que se copian por palabra mientras quede sitio
     START, MOST = 2048, 8192  # tokens que caben en las capas globales al empezar y como mucho
 
     def __init__(self, model, *, reserve_mib=512, library=None, awake=False):
@@ -416,7 +420,7 @@ class Card:
         for l, e in np.argwhere(cache.items.here & self.here).tolist():  # calculado en la CPU por falta de sitio: sobra
             if (l, e) not in cache.busy and not cache.items[l, e].loading:
                 cache.free.append(cache.items.pop((l, e)))
-        most = 4 if self.free else 1
+        most = self.FILL if self.free else 1
         ready = np.where(cache.items.here & ~self.here, use, 0).ravel()
         worst = None if self.free else min(self.items, key=lambda k: use[k])
         for i in np.argpartition(-ready, most)[:most].tolist():

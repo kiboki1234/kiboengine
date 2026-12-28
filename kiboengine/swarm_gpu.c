@@ -478,6 +478,122 @@ INLINE void narrow(int id, const float* wide, short* v, float* unit, int inner, 
     round32(part, v + id * 32, unit + id);
 }
 
+// ----- Expertos GGUF Q4_K (12), Q5_K (13) y Q6_K (14): los mismos bits que k_short y q6_short en swarm.cpp -----
+// Unidades de 16 bits por bloque de 256 pesos: 72, 88 y 105. ``u``, ``t``: dos valores de 16 bits en cada entero.
+INLINE int four_products(int w0, int w1, int w2, int w3, int u, int t) { return w0 * (short)u + w1 * (u >> 16) + w2 * (short)t + w3 * (t >> 16); }
+
+// Un bloque de Q4_K o Q5_K. ``less``: lo que restan los mínimos, un carril por cada 32 pesos.
+INLINE void block_k(const short* x, const float* unit, const float* sum, const unsigned short* p, long long rows, int five, float* a, float* b, float* less) {
+    unsigned h[8], bits[16];
+    float each[8], all[8];
+#pragma unroll
+    for (int i = 0; i < 8; i++) h[i] = p[i * rows], each[i] = unit[i], all[i] = sum[i];
+#pragma unroll
+    for (int i = 0; i < 16; i++) bits[i] = five ? p[(8 + i) * rows] : 0;
+    const float d = half_float((unsigned short)h[0]), m = half_float((unsigned short)h[1]);
+    const unsigned s0 = h[2] | h[3] << 16, s1 = h[4] | h[5] << 16, s2 = h[6] | h[7] << 16;
+    const unsigned v[4] = {s0 & 0x3f3f3f3f, (s2 & 0x0f0f0f0f) | (s0 >> 6 & 0x03030303) << 4, s1 & 0x3f3f3f3f, (s2 >> 4 & 0x0f0f0f0f) | (s1 >> 6 & 0x03030303) << 4};
+    const unsigned short* q = p + (five ? 24 : 8) * rows;
+#pragma unroll
+    for (int i = 0; i < 8; i++) less[i] = __builtin_fmaf((float)(v[2 + i / 4] >> i % 4 * 8 & 255) * m, all[i], less[i]);
+#pragma unroll
+    for (int i = 0; i < 4; i++) {  // 64 pesos: los nibbles bajos son los 32 primeros
+        unsigned w[16];
+        fours in[8];
+#pragma unroll
+        for (int j = 0; j < 16; j++) w[j] = q[(16 * i + j) * rows];
+#pragma unroll
+        for (int j = 0; j < 8; j++) in[j] = ((const fours*)x)[8 * i + j];
+        const float f = (float)(v[i / 2] >> i % 2 * 16 & 255) * each[2 * i] * d, g = (float)(v[i / 2] >> (i % 2 * 16 + 8) & 255) * each[2 * i + 1] * d;
+#pragma unroll
+        for (int j = 0; j < 8; j++) {
+            const unsigned c = w[j], e = w[j + 8], k = bits[j] >> 2 * i, l = bits[j + 8] >> 2 * i;
+#define LOW(c, k) (int)((c & 15) | (k & 1) << 4), (int)((c >> 8 & 15) | (k >> 8 & 1) << 4)
+            const int s = four_products(LOW(c, k), LOW(e, l), in[j / 4][j % 4], in[2 + j / 4][j % 4]);
+            const int z = four_products(LOW((c >> 4), (k >> 1)), LOW((e >> 4), (l >> 1)), in[4 + j / 4][j % 4], in[6 + j / 4][j % 4]);
+#undef LOW
+            a[j] = __builtin_fmaf((float)s, f, a[j]);
+            b[j] = __builtin_fmaf((float)z, g, b[j]);
+        }
+    }
+}
+
+INLINE void block_6(const short* x, const float* unit, const unsigned short* p, long long rows, float* a, float* b) {
+    unsigned sc[8];
+    float each[8];
+#pragma unroll
+    for (int i = 0; i < 8; i++) sc[i] = p[(96 + i) * rows], each[i] = unit[i];
+    const float d = half_float(p[104 * rows]);
+#pragma unroll
+    for (int half = 0; half < 2; half++) {
+        unsigned high[16];
+#pragma unroll
+        for (int j = 0; j < 16; j++) high[j] = p[(64 + 16 * half + j) * rows];
+#pragma unroll
+        for (int k = 0; k < 4; k++) {
+            unsigned w[16];
+            fours in[4];
+#pragma unroll
+            for (int j = 0; j < 16; j++) w[j] = p[(32 * half + k % 2 * 16 + j) * rows];
+#pragma unroll
+            for (int j = 0; j < 4; j++) in[j] = ((const fours*)x)[16 * half + 4 * k + j];
+            const int at = 4 * half + k;
+            const float f = (float)(signed char)(sc[at] & 255) * d * each[at], g = (float)(signed char)(sc[at] >> 8) * d * each[at];
+#pragma unroll
+            for (int j = 0; j < 16; j++) {
+                const unsigned c = w[j] >> k / 2 * 4, e = high[j] >> 2 * k;
+                const int u = in[j / 4][j % 4], v0 = (int)((c & 15) | (e & 3) << 4) - 32, v1 = (int)((c >> 8 & 15) | (e >> 8 & 3) << 4) - 32;
+                const float s = (float)(v0 * (short)u + v1 * (u >> 16));
+                if (j < 8) a[j] = __builtin_fmaf(s, f, a[j]);
+                else b[j - 8] = __builtin_fmaf(s, g, b[j - 8]);
+            }
+        }
+    }
+}
+
+INLINE void short_k(int r, const short* x, const float* unit, const float* sum, const unsigned short* w, float* y, int rows, int blocks, int kind) {
+    if (r >= rows) return;
+    float a[8] = {0, 0, 0, 0, 0, 0, 0, 0}, b[8] = {0, 0, 0, 0, 0, 0, 0, 0}, less[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+    const long long units = kind == 14 ? 105 : kind == 13 ? 88 : 72;
+    for (int c = 0; c < blocks; c++) {
+        const unsigned short* p = w + r + c * units * rows;
+        if (kind == 14) block_6(x + c * 256, unit + c * 8, p, rows, a, b);
+        else if (kind == 13) block_k(x + c * 256, unit + c * 8, sum + c * 8, p, rows, 1, a, b, less);
+        else block_k(x + c * 256, unit + c * 8, sum + c * 8, p, rows, 0, a, b, less);
+    }
+#pragma unroll
+    for (int j = 0; j < 8; j++) a[j] = kind == 14 ? a[j] + b[j] : a[j] + b[j] - less[j];
+    float k = a[0] + a[4], l = a[1] + a[5], m = a[2] + a[6], n = a[3] + a[7];
+    y[r] = (k + m) + (l + n);
+}
+
+// Como ``crowd``. Cada experto tiene ``width`` tramos de 32 en la entrada.
+INLINE void crowd_k(int id, const short* x, const float* unit, const float* sum, float* y, int rows, int blocks, int count, int skip, int apart, int kind,
+                    u64 e0, u64 e1, u64 e2, u64 e3, u64 e4, u64 e5, u64 e6, u64 e7) {
+    int k = id / rows;
+    if (k >= count) return;
+    u64 place = k < 4 ? (k < 2 ? (k ? e1 : e0) : (k == 2 ? e2 : e3)) : (k < 6 ? (k == 4 ? e4 : e5) : (k == 6 ? e6 : e7));
+    int from = apart ? k * blocks * 8 : 0;
+    short_k(id % rows, x + from * 32, unit + from, sum + from, (const unsigned short*)(place + (u64)skip), y + (long long)k * rows, rows, blocks, kind);
+}
+
+// Compuerta SiLU, paso a enteros y suma de un tramo de 32 valores.
+INLINE void narrow_k(int id, const float* wide, short* v, float* unit, float* sum, int inner, int count) {
+    int groups = inner / 32, total = 0;
+    if (id >= groups * count) return;
+    const float *g = wide + (long long)(id / groups) * 2 * inner + id % groups * 32, *u = g + inner;
+    float part[32], up[32];
+    short all[32];
+#pragma unroll
+    for (int i = 0; i < 32; i++) part[i] = g[i], up[i] = u[i];
+#pragma unroll
+    for (int i = 0; i < 32; i++) part[i] = part[i] / (1.0f + exponential(part[i] * -1.0f)) * up[i];
+    round32(part, all, unit + id);
+#pragma unroll
+    for (int i = 0; i < 32; i++) v[id * 32 + i] = all[i], total += all[i];
+    sum[id] = (float)total * unit[id];
+}
+
 // ----- Modelos densos con pesos de tres valores (TQ1_0) y atención lineal: ternary.py --------------
 // Las matrices van giradas por bytes: el byte ``m`` del tramo ``b`` de todas las filas va seguido. Un hilo lee de una vez
 // ese byte de cuatro filas. Cada byte lleva cinco pesos, que salen multiplicando por 3 y mirando lo que rebosa.
@@ -1207,6 +1323,11 @@ KERNEL void kibo_crowd(const short* x, const float* unit, float* y, int rows, in
     crowd(ROW, x, unit, y, rows, groups, count, skip, apart, e0, e1, e2, e3, e4, e5, e6, e7);
 }
 KERNEL void kibo_narrow(const float* wide, short* v, float* unit, int inner, int count) { narrow(ROW, wide, v, unit, inner, count); }
+KERNEL void kibo_crowdk(const short* x, const float* unit, const float* sum, float* y, int rows, int blocks, int count, int skip, int apart, int kind, u64 e0,
+                        u64 e1, u64 e2, u64 e3, u64 e4, u64 e5, u64 e6, u64 e7) {
+    crowd_k(ROW, x, unit, sum, y, rows, blocks, count, skip, apart, kind, e0, e1, e2, e3, e4, e5, e6, e7);
+}
+KERNEL void kibo_narrowk(const float* wide, short* v, float* unit, float* sum, int inner, int count) { narrow_k(ROW, wide, v, unit, sum, inner, count); }
 KERNEL void kibo_row(const float* x, const u64* blocks, const u8* scales, const float* bias, float* y, int rows, int groups) {
     int r = ROW;
     if (r < rows) y[r] = one_row(x, blocks, scales, bias, r, groups);

@@ -78,7 +78,7 @@ static const struct Scales {
     Scales() { for (int i = 0; i < 256; i++) half[i] = std::ldexp(0.5f, i - 127); }
 } SCALES;
 
-API int kibo_swarm_version() { return 20; }
+API int kibo_swarm_version() { return 21; }
 
 static inline __m256 sum8(const __m256* s) {
     __m256 a = _mm256_hadd_ps(_mm256_hadd_ps(s[0], s[1]), _mm256_hadd_ps(s[2], s[3]));
@@ -565,6 +565,14 @@ API void kibo_short(const float* x, const uint8_t* w, ptrdiff_t rows, ptrdiff_t 
     Short s;
     s.fill(x, cols);
     any_short(kind, s, w, cols, 0, rows, y);
+    s.release();
+}
+
+// Un token en enteros: valores, unidad y suma de cada tramo de 32.
+API void kibo_brief_input(const float* x, ptrdiff_t cols, int16_t* v, float* unit, float* sum) {
+    Short s;
+    s.fill(x, cols);
+    std::copy(s.v, s.v + cols, v), std::copy(s.unit, s.unit + cols / 32, unit), std::copy(s.sum, s.sum + cols / 32, sum);
     s.release();
 }
 
@@ -1424,6 +1432,8 @@ struct Board {
     uint64_t ints, units, wides, mints, munits;  // expertos que viven en la tarjeta
     int64_t rows, ns, broken;
     Vigil* vigil;  // nulo: la tarjeta se deja dormir
+    void *crowdk, *narrowk;  // expertos GGUF de formatos K: quant_gpu.py
+    uint64_t msums;
     void work(int change) { if (vigil) vigil->busy += change; }
 
     // Los argumentos van tal cual: direcciones de 64 bits, enteros o decimales de 32.
@@ -1596,7 +1606,7 @@ API void kibo_layer_begin(Engine* e, const Layer* p) {
         route(e, l, b);
         b.ns[0] += t - start, b.ns[1] += now() - t;
     };
-    if (l.board && board_attention(l, b)) {
+    if (l.board && !l.form && board_attention(l, b)) {
         rms(b.v.data(), h, l.eps, l.post_attention, b.a.data());
         choose();
         return;
@@ -1635,6 +1645,26 @@ API void kibo_board_experts(Engine* e, const Layer* p, int count, const uint64_t
     Board& g = *l.board;
     const int h = (int)l.h, inner = (int)l.inner, up = 2 * inner, first = h / 32, second = inner / 32;
     b.second.fill(l.mix, h);
+    if (l.form) {  // la entrada va en un solo envío: valores, unidades y sumas
+        g.work(1);
+        if (!g.broken) g.broken = g.current(g.context);
+        const int kind = (int)(l.form & 255), last = (int)(l.form >> 16 & 255), blocks = h / 256, thin = inner / 256;
+        b.sent.resize(h / 2 + 2 * first);
+        std::copy(b.second.v, b.second.v + h, (int16_t*)b.sent.data());
+        std::copy(b.second.unit, b.second.unit + first, b.sent.data() + h / 2);
+        std::copy(b.second.sum, b.second.sum + first, b.sent.data() + h / 2 + first);
+        g.send(g.ints, b.sent.data(), (ptrdiff_t)b.sent.size());
+        const uint64_t units = g.ints + 2ull * h, sums = units + 4ull * first;
+        uint64_t w[8] = {};
+        std::copy(places, places + (count < 8 ? count : 8), w);
+        const int skip = up * blocks * (int)k_bytes(kind);
+        g.run(g.crowdk, (int64_t)up * count, g.ints, units, sums, g.wides, up, blocks, count, 0, 0, kind, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
+        g.run(g.narrowk, second * count, g.wides, g.mints, g.munits, g.msums, inner, count);
+        g.run(g.crowdk, (int64_t)h * count, g.mints, g.munits, g.msums, g.out + 4ull * h, h, thin, count, skip, 1, last, w[0], w[1], w[2], w[3], w[4],
+              w[5], w[6], w[7]);
+        if (!g.broken) g.query(nullptr);
+        return;
+    }
     if (!g.broken) g.broken = g.upload(g.ints, b.second.v, h * 2);
     g.send(g.units, b.second.unit, first);
     uint64_t w[8] = {};
@@ -1645,6 +1675,13 @@ API void kibo_board_experts(Engine* e, const Layer* p, int count, const uint64_t
     g.run(g.crowd, (int64_t)h * count, g.mints, g.munits, g.out + 4ull * h, h, second, count, skip, 1, w[0], w[1], w[2], w[3], w[4], w[5], w[6],
           w[7]);
     if (!g.broken) g.query(nullptr);
+}
+
+// Espera a lo encargado y no lo usa. Devuelve el error, si hubo.
+API int kibo_board_drop(Board* g, float* junk) {
+    g->fetch(junk, g->out, 1);
+    g->work(-1);
+    return (int)g->broken;
 }
 
 API void kibo_layer_times(Engine* e, int64_t* out) { std::copy(bench(e).ns, bench(e).ns + 6, out); }
@@ -1687,7 +1724,7 @@ API int kibo_layer_end(Engine* e, const Layer* p, int count, Ticket* const* tick
             });
             b.ns[2] += now() - t;
             if (failed) {
-                if (l.board) l.board->work(-1);
+                if (l.board && (!l.form || remote)) l.board->work(-1);
                 return 0;
             }
         }
@@ -1723,13 +1760,13 @@ API int kibo_layer_end(Engine* e, const Layer* p, int count, Ticket* const* tick
     if (!compute(count + (away || l.form ? 0 : 1))) return 0;
     const int64_t t1 = now();
     b.sent.resize((remote + 1) * h);
-    const bool came = away && l.board->fetch(b.sent.data(), l.board->out, (remote + 1) * h);
+    const bool came = away && (remote || !l.form) && l.board->fetch(b.sent.data(), l.board->out, (remote + 1) * h);
     const int64_t t2 = now();
     b.ns[4] += t2 - t1;
-    if (l.board) l.board->work(-1);
+    if (l.board && (!l.form || remote)) l.board->work(-1);
     if (remote && !came) return -1;
     if (came) std::copy(b.sent.begin(), b.sent.begin() + h, b.items[0].out.begin());
-    if (away && !came) {  // la tarjeta falló: esa parte se hace aquí
+    if (away && !came && !l.form) {  // la tarjeta falló: esa parte se hace aquí
         rms(l.x, h, l.eps, l.ffn_norm, b.a.data());
         b.brief.fill(b.a.data(), h);
         b.items[0].phase = 0;
