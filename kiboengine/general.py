@@ -189,6 +189,47 @@ def arrange(path, s, pc, pace="normal", context=32768, chosen=None):
 
 # --- El programa
 
+# Los programas que dibujan o graban sobre los juegos (RivaTuner, OBS…) se meten en cualquiera que use Vulkan, y alguno lo
+# deja colgado al abrir la tarjeta. Aquí no hay nada que grabar: se arranca sin ellos.
+BARE = {"VK_LOADER_LAYERS_DISABLE": "~implicit~", "OBS_VKCAPTURE": "0"}
+NVIDIA = {**BARE, "VK_LOADER_DRIVERS_SELECT": "*nv*"}  # sin tocar el controlador de la gráfica integrada
+NO_CARD = {**BARE, "VK_LOADER_DRIVERS_DISABLE": "*"}
+WAYS = dict(nvidia=NVIDIA, todas=BARE, ninguna=NO_CARD)
+PATIENCE = 20  # segundos: abrir una tarjeta tarda uno o dos
+
+
+def hidden():
+    return dict(creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) if os.name == "nt" else {}
+
+
+def opens(program, way):
+    """Si llama.cpp llega a abrir las tarjetas de esta forma. Un controlador colgado no se puede esperar."""
+    p = subprocess.Popen([str(program), "--list-devices"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=Path(program).parent, env={**os.environ, **WAYS[way]}, **hidden())
+    try:
+        return p.wait(PATIENCE) == 0
+    except subprocess.TimeoutExpired:
+        p.kill()  # sin esperarlo: dentro del controlador puede no cerrarse nunca
+        return False
+
+
+def way_in(program, card=None, driver=None):
+    """La primera forma de arrancar que funciona aquí. Se recuerda mientras no cambien la tarjeta ni su controlador."""
+    path = tuning.place().parent / "arranque.json"
+    mark = [BUILD, str(program), card, driver]
+    try:
+        known = json.loads(path.read_text(encoding="utf-8"))
+        if known["equipo"] == mark and known["forma"] in WAYS:
+            return known["forma"]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    way = next((w for w in WAYS if (w != "nvidia" or card) and (w == "ninguna" or opens(program, w))), "ninguna")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(dict(equipo=mark, forma=way)), encoding="utf-8")
+    except OSError:
+        pass
+    return way
+
 
 def leash(process):
     """Windows cierra llama.cpp si KiboEngine se cierra de golpe."""
@@ -235,16 +276,20 @@ class GeneralChat:
         path = gguf_file(root)
         self.facts, self.tell, self.halt, self.used, self.link = study(path), tell, False, 0, None
         self.tail, self.layers = deque(maxlen=200), None
-        args, self.setup = arrange(path, self.facts, tuning.machine(models=path.parent), pace, context)
+        card = tuning.read_gpu()
+        self.way = way_in(program, card and card["name"], card and card["driver"])
+        pc = tuning.machine(card or {}, path.parent)
+        if self.way == "ninguna":
+            pc["vram"] = 0
+        args, self.setup = arrange(path, self.facts, pc, pace, context)
         self.context, self.pace, self.key = self.setup["context"], pace, secrets.token_hex(16)
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
         calm = gentle and pace != "ultra"
-        hidden = dict(creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) if os.name == "nt" else {}
         self.process = subprocess.Popen(
             [str(program), *args, "--host", "127.0.0.1", "--port", str(self.port)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, encoding="utf-8", errors="replace", cwd=program.parent, env={**os.environ, "LLAMA_API_KEY": self.key}, **hidden,
+            text=True, encoding="utf-8", errors="replace", cwd=program.parent, env={**os.environ, **WAYS[self.way], "LLAMA_API_KEY": self.key}, **hidden(),
         )  # fmt: skip
         self.job = leash(self.process)
         atexit.register(self.close)
@@ -267,7 +312,10 @@ class GeneralChat:
             print(line, end="", file=sys.stderr, flush=True)
 
     def wait(self):
+        begin = time.monotonic()
         while True:
+            if len(self.tail) < 2 and time.monotonic() - begin > 90:
+                raise ValueError("llama.cpp no responde al abrirse. Reinicia el PC y vuelve a probar")
             if self.process.poll() is not None:
                 time.sleep(0.2)
                 raise ValueError(self.why())
@@ -381,7 +429,7 @@ class GeneralChat:
             try:
                 self.process.wait(8)
             except subprocess.TimeoutExpired:
-                self.process.kill()
+                self.process.kill()  # no se espera: un controlador colgado puede retenerlo
 
     def memory(self):
         import psutil
@@ -393,6 +441,7 @@ class GeneralChat:
 
     def where(self):
         place = f"{self.layers[0]} de {self.layers[1]} capas en la tarjeta" if self.layers and self.layers[0] else "CPU"
+        place += ". La tarjeta no responde a llama.cpp" if self.way == "ninguna" and tuning.read_gpu() else ""
         return f"Modo {self.pace}, motor general. {place}" + ("" if self.setup["fits"] else ". No cabe en la RAM: lee del disco")
 
     def room(self):

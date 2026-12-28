@@ -20,6 +20,10 @@ FAKE = r'''#!{python}
 import json, sys, time, os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 args = sys.argv[1:]
+if "--list-devices" in args:
+    with open(sys.argv[0] + ".veces", "a") as f: f.write(os.environ.get("VK_LOADER_DRIVERS_SELECT", "todas") + " ")
+    if os.environ.get("ATASCO", "-") in os.environ.get("VK_LOADER_DRIVERS_SELECT", "todas"): time.sleep(60)
+    sys.exit(0)
 model = args[args.index("--model") + 1]
 if "rara" in model:
     print("error loading model architecture: unknown model architecture: 'marciano'", flush=True); sys.exit(1)
@@ -87,6 +91,7 @@ def fake(tmp_path, monkeypatch):
     program.write_text(FAKE.format(python=sys.executable))
     program.chmod(0o755)
     monkeypatch.setenv("KIBO_LLAMA", str(program))
+    monkeypatch.setenv("KIBO_DATOS", str(tmp_path / "datos"))
     return program
 
 
@@ -154,6 +159,17 @@ def test_a_conversation(tmp_path, fake):
         assert e.chat("tú").text == "Hola tú0"
         process = e._chat.process
     assert process.poll() is not None
+
+
+def test_a_driver_that_hangs_is_avoided(fake, monkeypatch):
+    monkeypatch.setattr(general, "PATIENCE", 1.5)
+    times = fake.with_name("llama-server.veces")
+    assert general.way_in(fake, "RTX", "1") == "nvidia" == general.way_in(fake, "RTX", "1")
+    assert times.read_text().split() == ["*nv*"]  # la segunda vez ya se sabe
+    monkeypatch.setenv("ATASCO", "nv")
+    assert general.way_in(fake, "RTX", "2") == "todas"
+    monkeypatch.setenv("ATASCO", "")
+    assert general.way_in(fake, "RTX", "3") == "ninguna" and general.way_in(fake, None, None) == "ninguna"
 
 
 def test_problems_are_explained(tmp_path, fake, monkeypatch):
