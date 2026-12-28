@@ -285,7 +285,7 @@ class Swarm(Reader):
             sinks=self.floats(p + g.sinks) if g.sinks else np.full(self.q, -1e30, np.float32),
             norm1=self.floats(p + "input_layernorm.weight"),
             norm2=self.floats(p + "post_attention_layernorm.weight"),
-            router=self.floats(p + g.router),
+            router=self.floats(p + g.router) if p + g.router in f.info else None,
             router_bias=self.floats(p + g.router_bias) if g.router_bias else np.zeros(self.experts, np.float32),
             experts=g.expert_table(f.info, l),
             extras=g.extras(self, l),
@@ -1180,6 +1180,10 @@ def open_model(root, **options):
         from .ternary import Ternary
 
         return Ternary(root, **options)
+    if read_config(root).get("model_type") == "unlimited_ocr":
+        from .ocr import Ocr
+
+        return Ocr(root, **options)
     if kind == 2:
         from .gemma import Gemma
 

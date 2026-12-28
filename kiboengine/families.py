@@ -180,6 +180,28 @@ class Olmoe(SwiGlu):
         return rms(q, w["q_norm"]), rms(k, w["k_norm"])
 
 
+class UnlimitedOcr(SwiGlu):
+    """Unlimited-OCR: la primera capa no tiene expertos y las demás suman una parte fija. La imagen la mira ``vision.py``."""
+
+    defaults = dict(rms_norm_eps=1e-6, rope_theta=10000.0, moe_layer_freq=1, scoring_func="softmax", routed_scaling_factor=1.0)
+
+    def setup(self, c):
+        self.first, self.last = c["first_k_dense_replace"], c["sliding_window_size"]
+        c["num_experts"] = c["n_routed_experts"]
+        super().setup(c)
+        plain = not c.get("use_mla", True) and c["topk_method"] == "greedy" and c["moe_layer_freq"] == 1 and c["scoring_func"] == "softmax"
+        if not plain or c["routed_scaling_factor"] != 1 or not c.get("n_shared_experts") or not 0 < self.first < self.layers:
+            raise ValueError("Unlimited-OCR con una estructura no admitida")
+
+    def expert_table(self, info, l):
+        return super().expert_table(info, max(l, self.first))  # la primera capa nunca los pide
+
+    def memory(self):
+        from .ocr import Recent
+
+        return [Recent(self.groups, self.head, self.last) for _ in range(self.layers)]
+
+
 class Gemma4(Family):
     """Gemma 4 con expertos, en GGUF Q4_0. Dos tipos de atención con formas distintas."""
 
@@ -264,7 +286,7 @@ class Qwen35(Family):
         return False
 
 
-FAMILIES = {"gemma4": Gemma4, "gpt_oss": GptOss, "qwen3_moe": Qwen3Moe, "olmoe": Olmoe, "qwen3_5": Qwen35}
+FAMILIES = {"gemma4": Gemma4, "gpt_oss": GptOss, "qwen3_moe": Qwen3Moe, "olmoe": Olmoe, "qwen3_5": Qwen35, "unlimited_ocr": UnlimitedOcr}
 
 
 def read_config(root):
