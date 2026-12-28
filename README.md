@@ -27,7 +27,7 @@ Son medidas de una o dos ejecuciones en un solo equipo. Más abajo están los [r
 
 ## Qué necesitas para usarlo
 
-Para la versión 0.26.4, en un PC con Windows:
+Para la versión 0.29.2, en un PC con Windows:
 
 | | Mínimo | Recomendado |
 |---|---|---|
@@ -60,7 +60,7 @@ Hunyuan3D-2mv tiene una licencia propia que no permite usarlo en la Unión Europ
 
 ## Instalar y empezar
 
-1. Descarga `KiboEngine-Instalador-0.26.4.exe` desde [Releases](https://github.com/kiboki1234/kiboengine/releases) y ábrelo. El programa no está firmado, así que Windows puede mostrar un aviso.
+1. Descarga `KiboEngine-Instalador-0.29.2.exe` desde [Releases](https://github.com/kiboki1234/kiboengine/releases) y ábrelo. El programa no está firmado, así que Windows puede mostrar un aviso.
 2. Elige en qué carpeta guardar los modelos. Mejor en el SSD más rápido.
 3. En **Biblioteca**, descarga un modelo. La aplicación dice cuáles van bien en tu PC. Gemma 4 26B es un buen comienzo.
 4. En **Texto**, escribe tu primera pregunta. Con un portátil, conecta el cargador.

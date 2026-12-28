@@ -66,6 +66,8 @@ def test_an_agent_works_step_by_step_and_is_saved(client, monkeypatch, place):  
     assert "messages" not in kept and [next(iter(v)) for v in kept["view"]] == ["me", "think", "call", "text", "note"] and kept["view"][3]["text"] == "Son 850 dólares" and "Abrió 1 archivo." in kept["view"][4]["note"]
     only = run(client, Model([use("ver_carpeta")], [dict(text="Hay una nota")]), monkeypatch, place, id="abcdef999999")[-1]["end"]["note"]
     assert "No abrió ningún archivo" in only
+    look = use("mirar_archivos", archivos=["nota.txt", "otra.txt", "."])
+    assert "Abrió 1 archivo." in run(client, Model([look], [dict(text="Una nota")]), monkeypatch, place, id="abcdef999999")[-1]["end"]["note"]
     client("/api/agentes/abcdef999999", method="DELETE")
     # La tarea continúa con todo lo anterior.
     model.turns = [[dict(text="Sí")]]

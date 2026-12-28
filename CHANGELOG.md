@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.29.2
+
+- Si el agente pide un archivo que no existe, recibe los nombres que sí hay en esa carpeta.
+- El número de archivos abiertos ya no cuenta carpetas ni nombres equivocados.
+
 ## 0.29.1
 
 - Corregido: en una carpeta con cientos de archivos, el agente no veía las subcarpetas. Ahora las ve primero, con cuántos archivos tienen y de qué tipo.

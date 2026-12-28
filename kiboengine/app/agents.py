@@ -211,8 +211,11 @@ class Task:
             self.view.append(dict(call=dict(id=what.id, name=what.name, args={k: v[:SHOWN] for k, v in args.items()}, result=None, error=None)))
         else:
             if not what.error and what.name in ("leer_archivo", "mirar_archivos", "consultar_datos"):
-                names = what.arguments.get("archivos") or [what.arguments.get("archivo")]
-                self.read |= {str(n).replace("\\", "/") for n in names[:8]}
+                if what.name == "mirar_archivos":  # solo los que de verdad se abrieron
+                    names = re.findall(r"^=== (.+)\n(?!No se pudo leer)", what.result, re.M)
+                else:
+                    names = [str(what.arguments["archivo"]).replace("\\", "/")]
+                self.read |= set(names)
             done = dict(result=visible(what.result)[:SHOWN], error=what.error and visible(what.error)[:SHOWN])
             next(v["call"] for v in reversed(self.view) if v.get("call", {}).get("id") == what.id).update(done)
             self.tell(dict(result=dict(done, id=what.id)))

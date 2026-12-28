@@ -300,4 +300,4 @@ def test_a_big_folder_shows_its_subfolders_first(tmp_path):
     assert text.index("motor/") < text.index("README.md") < text.index("A000.md") and len(text) < 8000
     assert "motor/nucleo/swarm.py" in use["ver_carpeta"](carpeta="motor")
     seen = use["mirar_archivos"](archivos=["motor/nucleo/swarm.py", "README.md", "no.txt", "motor"])
-    assert "Reparte los expertos" in seen and "letras en total" in seen and "# Proyecto" in seen and seen.count("No se pudo leer") == 2 and len(seen) < 2500
+    assert "Reparte los expertos" in seen and "letras en total" in seen and "# Proyecto" in seen and seen.count("No se pudo leer") == 2 and "motor/" in seen and len(seen) < 2500

@@ -1,4 +1,4 @@
-__version__ = "0.29.1"
+__version__ = "0.29.2"
 __all__ = ["Call", "Engine", "Reply", "Run", "__version__"]
 
 

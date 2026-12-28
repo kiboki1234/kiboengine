@@ -38,8 +38,17 @@ class Folder:
         if set(p.lower() for p in path.relative_to(self.root).parts) & {".git", ".kiboengine"}:
             raise ValueError("Esa carpeta es interna y no se puede usar")
         if exists and not path.exists():
-            raise ValueError(f"No existe {name}. Usa ver_carpeta para ver los nombres")
+            raise ValueError(f"No existe {name}. {self.near(path)}")
         return path
+
+    def near(self, path):
+        """Lo que sí hay donde se buscaba, para que el modelo no tenga que volver a adivinar."""
+        place = path.parent
+        while not place.is_dir():
+            place = place.parent
+        names = sorted(p.name + "/" * p.is_dir() for p in place.iterdir() if p.name not in SKIP)
+        where = "la carpeta principal" if place == self.root else self.name(place)
+        return f"En {where} hay: {', '.join(names[:40])}{f' y {len(names) - 40} más' if len(names) > 40 else ''}" if names else "Usa ver_carpeta para ver los nombres"
 
     def name(self, path):
         return path.relative_to(self.root).as_posix()
