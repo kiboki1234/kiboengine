@@ -208,3 +208,26 @@ def test_a_card_that_fails_is_replaced_by_the_processor(pair, fake):
         assert got == expected, after
         failed += error is not None
     assert failed > 5
+
+
+def test_the_command_line_measures_with_the_card(pair, fake, tmp_path, monkeypatch, capsys):
+    """El mismo camino que usan los lanzadores de medida, hasta guardar el resultado."""
+    import json
+
+    from tokenizers import Tokenizer, models, pre_tokenizers
+
+    from kiboengine import quant_gpu, swarm
+
+    root, _ = pair
+    words = Tokenizer(models.WordLevel({f"w{i}": i for i in range(VOCAB)}, "w0"))
+    words.pre_tokenizer = pre_tokenizers.Whitespace()
+    words.save(str(root / "tokenizer.json"))
+    monkeypatch.setattr(swarm, "chat", lambda *a, **k: "w1 w2 w3 w4")
+    monkeypatch.setattr("kiboengine.tokens.stop_ids", lambda root: ())
+    real = quant_gpu.QuantCard.open
+    monkeypatch.setattr(quant_gpu.QuantCard, "open", lambda self, library, reserve: real(self, fake[1], reserve))
+    out = tmp_path / "medida.json"
+    swarm.main([str(root), "--prompt", "hola", "--new-tokens", "30", "--pace", "normal", "--metrics", str(out)])
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["gpu_error"] is None and data["gpu_hits"] > 0 and data["gpu_mib"] > 0 and "expertos_1" in data["gpu_steps_ms"]
+    assert "expertos" in capsys.readouterr().out

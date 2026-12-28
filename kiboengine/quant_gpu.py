@@ -6,6 +6,7 @@ bits que la CPU, así que el resultado no depende de dónde esté cada uno.
 
 import ctypes
 import os
+import time
 from pathlib import Path
 
 import numpy as np
@@ -124,6 +125,38 @@ class QuantCard(Card):
             if got.tobytes() != y.tobytes():
                 return False
         return True
+
+    def profile(self, times=40):
+        """Milisegundos de un encargo completo con 1, 2, 4 y 8 expertos, y de un viaje vacío: solo, con su espera, y encadenado."""
+        m, b = self.model, self.board
+        self.ready()
+        form, where = m.layers[0]["format"], ([*self.items.values()] + self.free)[:8]
+        gate, last = form >> 8 & 255, form >> 24 & 255
+        wide, units, skip = 2 * m.i, b.ints + 2 * m.h, 2 * m.layers[0]["experts"][0][0][2]
+        data, back = np.ones(2 * m.h + m.h // 4, np.uint8), np.empty(m.h * m.top, np.float32)
+
+        def work(n):
+            self.upload(b.ints, data)
+            if n:
+                more = (*where[:n], *[0] * (8 - n))
+                self.run("crowdk", wide * n, (b.ints, units, units + m.h // 8, b.wides), (wide, m.h // 256, n, 0, 0, gate), more)
+                self.run("narrowk", m.i // 32 * n, (b.wides, b.mints, b.munits, b.msums), (m.i, n))
+                self.run("crowdk", m.h * n, (b.mints, b.munits, b.msums, b.out), (m.h, m.i // 256, n, skip, 1, last), more)
+
+        out = {}
+        for n in [k for k in (0, 1, 2, 4, 8) if k <= min(len(where), m.top)]:
+            wait = lambda n=n: self.call("cuMemcpyDtoH_v2", ctypes.c_void_p(back.ctypes.data), ctypes.c_uint64(b.out), ctypes.c_size_t(4 * m.h * max(n, 1)))
+            work(n), wait()
+            marks = [time.perf_counter()]
+            for _ in range(times):
+                work(n), wait()
+            marks.append(time.perf_counter())
+            for _ in range(times):
+                work(n)
+            wait()
+            marks.append(time.perf_counter())
+            out[f"expertos_{n}"] = [round(1000 * (y - x) / times, 3) for x, y in zip(marks, marks[1:], strict=False)]
+        return out
 
     def ready(self):
         """Antes de cada palabra: las llamadas son para la tarjeta en este hilo."""

@@ -44,7 +44,10 @@ for name, more in cases:
     print(f"\n=== {name} === RAM libre al empezar: {free:.1f} GiB", flush=True)
     with (out / "ram-libre.txt").open("a", encoding="utf-8") as f:
         f.write(f"{name} {free:.2f}\n")
-    subprocess.run([sys.executable, "-B", "-m", "kiboengine.swarm", str(to), "--prompt", question, "--new-tokens", "200", "--metrics", str(out / f"{name}.json"), *more], cwd=ROOT, check=False)
+    with (out / f"{name}-errores.txt").open("w", encoding="utf-8") as errors:
+        done = subprocess.run([sys.executable, "-B", "-m", "kiboengine.swarm", str(to), "--prompt", question, "--new-tokens", "200", "--metrics", str(out / f"{name}.json"), *more], cwd=ROOT, check=False, stderr=errors)
+    if done.returncode:
+        print("ERROR:", (out / f"{name}-errores.txt").read_text(encoding="utf-8", errors="replace")[-1500:])
 for p in sorted(out.glob("*.json")):
     d = json.loads(p.read_text(encoding="utf-8"))
     print(f"{p.stem}: {d['tokens_per_s']} tokens/s, {d['rss_peak_mib'] / 1024:.1f} GiB de RAM, {d['gpu_mib']} MiB de tarjeta, primera palabra en {d['first_token_s']} s. {d['gpu_error'] or ''}")
