@@ -1200,5 +1200,269 @@
    ],
    "lines": 11
   }
- ]
+ ],
+ "agents": {
+  "rows": [
+   {
+    "label": "Gemma 4 26B",
+    "kind": "agent",
+    "before": [
+     {
+      "speed": 3.5,
+      "gb": 0.446,
+      "missing": 97.7,
+      "card": 6.4,
+      "places": [
+       94,
+       47,
+       25,
+       4,
+       3,
+       2,
+       2,
+       2
+      ]
+     },
+     {
+      "speed": 3.96,
+      "gb": 0.365,
+      "missing": 83.1,
+      "card": 9.5,
+      "places": [
+       96,
+       67,
+       36,
+       8,
+       8,
+       5,
+       2,
+       2
+      ]
+     }
+    ],
+    "now": [
+     {
+      "speed": 5.94,
+      "gb": 0.113,
+      "missing": 24.9,
+      "card": 64.4,
+      "places": [
+       185,
+       185,
+       185,
+       159,
+       159,
+       159,
+       159,
+       133
+      ]
+     },
+     {
+      "speed": 5.07,
+      "gb": 0.148,
+      "missing": 32.7,
+      "card": 64.4,
+      "places": [
+       185,
+       185,
+       185,
+       159,
+       159,
+       159,
+       159,
+       133
+      ]
+     }
+    ]
+   },
+   {
+    "label": "Gemma 4 26B",
+    "kind": "chat",
+    "before": [
+     {
+      "speed": 5.69,
+      "gb": 0.183,
+      "missing": 39.7,
+      "card": 36.6,
+      "places": [
+       37
+      ]
+     }
+    ],
+    "now": [
+     {
+      "speed": 7.76,
+      "gb": 0.069,
+      "missing": 14.3,
+      "card": 97.3,
+      "places": [
+       185
+      ]
+     }
+    ]
+   },
+   {
+    "label": "gpt-oss-20b",
+    "kind": "agent",
+    "before": [
+     {
+      "speed": 4.29,
+      "gb": 0.224,
+      "missing": 3.9,
+      "card": 40.0,
+      "places": [
+       114,
+       114,
+       114,
+       114,
+       114,
+       114,
+       113,
+       113
+      ]
+     },
+     {
+      "speed": 4.04,
+      "gb": 0.197,
+      "missing": 3.5,
+      "card": 41.6,
+      "places": [
+       114,
+       114,
+       114,
+       114,
+       114,
+       114,
+       113,
+       113
+      ]
+     }
+    ],
+    "now": [
+     {
+      "speed": 4.22,
+      "gb": 0.217,
+      "missing": 4.0,
+      "card": 43.0,
+      "places": [
+       114,
+       114,
+       114,
+       113,
+       114,
+       114,
+       113,
+       114
+      ]
+     },
+     {
+      "speed": 4.31,
+      "gb": 0.212,
+      "missing": 3.9,
+      "card": 43.0,
+      "places": [
+       114,
+       114,
+       114,
+       113,
+       114,
+       114,
+       113,
+       114
+      ]
+     }
+    ]
+   }
+  ],
+  "tasks": [
+   {
+    "label": "Buscar en los archivos",
+    "ok": [
+     true,
+     true
+    ],
+    "seconds": [
+     87.3,
+     114.3
+    ]
+   },
+   {
+    "label": "Sumar una tabla",
+    "ok": [
+     true,
+     true
+    ],
+    "seconds": [
+     65.8,
+     71.1
+    ]
+   },
+   {
+    "label": "Calcular",
+    "ok": [
+     true,
+     true
+    ],
+    "seconds": [
+     38.6,
+     35.7
+    ]
+   },
+   {
+    "label": "Editar un archivo",
+    "ok": [
+     true,
+     true
+    ],
+    "seconds": [
+     59.3,
+     62.2
+    ]
+   },
+   {
+    "label": "Escribir un archivo",
+    "ok": [
+     true,
+     true
+    ],
+    "seconds": [
+     82.2,
+     95.6
+    ]
+   },
+   {
+    "label": "Ejecutar código, con tu permiso",
+    "ok": [
+     true,
+     true
+    ],
+    "seconds": [
+     99.1,
+     66.8
+    ]
+   },
+   {
+    "label": "Buscar en internet",
+    "ok": [
+     true,
+     true
+    ],
+    "seconds": [
+     60.2,
+     86.2
+    ]
+   },
+   {
+    "label": "Respetar un permiso denegado",
+    "ok": [
+     true,
+     true
+    ],
+    "seconds": [
+     22.9,
+     35.2
+    ]
+   }
+  ]
+ }
 }

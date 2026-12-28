@@ -271,6 +271,14 @@ const Paper = (() => {
       "Lo que el modelo tiene que releer antes y después de compactar la parte antigua de una conversación.", null, [["s2", "Conversación original"], ["s1", "Notas del grafo"]]);
     table(document.getElementById("t-compact"), ["Modelo", "Tokens antes", "Tokens después", "Notas", "Tiempo en compactar, s", "Datos bien respondidos", "Datos anticuados", "Tiempo de cada respuesta, s"], d.compact.map(c => [c.label, num(c.before), num(c.after), c.lines, c.seconds, `${c.right} de ${c.total}`, c.stale, `${Math.min(...c.answers)} a ${Math.max(...c.answers)}`]));
 
+    const agent = d.agents.rows, agentName = r => r.kind === "chat" ? "pregunta corta" : "conversación de un agente", rate = list => list.map(v => num(v.speed, 2, 2)).join(" y ");
+    figure("f-agents", bars("Velocidad al escribir, antes y después de corregir los fallos", agent.map(r => ({label: r.label, note: agentName(r), parts: [["before", "s2", "Antes"], ["now", "s1", "Corregida"]].map(([k, kind, name]) => ({value: mean(r[k].map(v => v.speed)), kind, name, show: rate(r[k])}))})), {unit: "tokens por segundo", max: 9, ticks: [0, 3, 6, 9], left: 230}),
+      "Velocidad al escribir antes y después de los cambios, el 28 de diciembre de 2026, en la misma sesión. Donde hay dos ejecuciones, la barra es su media y los números, cada una.",
+      [["Modelo", "Prueba", "Versión", "Tokens/s", "Expertos leídos del disco por token", "Expertos servidos por la GPU por token", "Leído por token, GB"], agent.flatMap(r => [["Antes", r.before], ["Corregida", r.now]].flatMap(([name, list]) => list.map(v => [r.label, agentName(r), name, num(v.speed, 2, 2), num(v.missing, 1, 1), num(v.card, 1, 1), num(v.gb, 2, 2)])))], [["s2", "Antes"], ["s1", "Corregida"]]);
+    const gemma = agent.find(r => r.kind === "agent" && r.label.startsWith("Gemma"));
+    table(document.getElementById("t-places"), ["Versión", ...gemma.now[0].places.map((_, i) => `Turno ${i + 1}`)], [["Antes, primera", ...gemma.before[0].places], ["Antes, segunda", ...gemma.before[1].places], ["Corregida, las dos", ...gemma.now[0].places]]);
+    table(document.getElementById("t-tasks"), ["Tarea", "gpt-oss-20b, s", "Gemma 4 26B, s"], [...d.agents.tasks.map(t => [t.label, ...t.seconds.map((s, i) => num(s, 0) + (t.ok[i] ? "" : ", mal"))]), ["Total", ...[0, 1].map(i => num(d.agents.tasks.reduce((s, t) => s + t.seconds[i], 0), 0))]]);
+
     const pair = d.now.disks;
     figure("f-disks", bars("Un disco y dos discos", pair.map(p => ({label: p.label, note: `${num(p.second, 0)} GB del segundo disco`, parts: [{value: p.one.speed, kind: "s2", name: "Un disco", show: num(p.one.speed, 2, 2)}, {value: p.two.speed, kind: "s1", name: "Dos discos", show: num(p.two.speed, 2, 2)}]})), {unit: "tokens por segundo", max: 3, ticks: [0, 1, 2, 3], left: 230}),
       "gpt-oss-120b leyendo de uno y de dos SSD, con la misma pregunta dentro de cada pareja. Una ejecución por barra.",

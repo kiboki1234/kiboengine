@@ -257,6 +257,7 @@ class Card:
             if not self.crew.exact():  # leer se queda en la CPU
                 self.crew.close()
                 self.crew = None
+        self.lent = 0  # sitios de expertos cedidos a la conversación
         self.settle()
         if self.free and (m.top > 8 or not self.check()):
             self.free = []
@@ -264,10 +265,12 @@ class Card:
         self.hosts = self.slots > 0  # admite expertos, aunque en este momento no quepa ninguno
 
     def settle(self):
-        """Reparte entre los expertos la memoria que queda por encima de la reserva."""
+        """Reparte entre los expertos la memoria que queda por encima de la reserva, y lo que cedieron."""
         free, total = ctypes.c_size_t(), ctypes.c_size_t()
         self.call("cuMemGetInfo_v2", ctypes.byref(free), ctypes.byref(total))
-        for _ in range(max(0, (free.value - self.reserve) // self.expert_bytes)):
+        # La tarjeta reserva por bloques: lo libre no llega a la reserva aunque quepa lo que había antes.
+        back, self.lent = min(self.lent, max(0, free.value - self.reserve // 2) // self.expert_bytes), 0
+        for _ in range(max(back, (free.value - self.reserve) // self.expert_bytes)):
             try:
                 self.free.append(self.alloc(self.expert_bytes))
             except GpuError:
@@ -283,6 +286,7 @@ class Card:
             self.free.append(self.items.pop(worst))
         self.call("cuMemFree_v2", ctypes.c_uint64(self.free.pop()))
         self.slots -= 1
+        self.lent += 1
         return True
 
     def fit(self, pos):

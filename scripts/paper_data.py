@@ -166,6 +166,26 @@ def writing():
     return dict(rows=out, disk=disk)
 
 
+def agents():
+    """Una conversación de agente repetida con la 0.28 publicada y con la corregida, y las ocho tareas del agente."""
+    out = {}
+    for r in load(DATA / "velocidad/20261228-020030/resultados.json"):
+        kind, who = ("chat" if "charla" in r["case"] else "agent"), ("before" if "antes" in r["case"] else "now")
+        if "," in r["case"]:  # variante descartada
+            continue
+        row = out.setdefault((r["model"], kind), dict(label=SHORT[r["model"]], kind=kind, before=[], now=[]))
+        wrote = [s for s in r["steps"] if s["kind"] == "escribe"]
+        n = sum(s["n"] for s in wrote)
+        row[who].append(dict(speed=r["per_s"], gb=round(sum(s["gb"] for s in wrote) / n, 3), missing=round(sum(s["misses"] for s in wrote) / n, 1),
+                             card=round(sum(s["card"] for s in wrote) / n, 1), places=[s["places"] for s in wrote]))
+    tasks = {}
+    for r in load(DATA / "agente/20261228-005949.json"):
+        tasks.setdefault(r["task"], dict(label=r["task"], ok=[], seconds=[]))
+        tasks[r["task"]]["ok"].append(r["ok"])
+        tasks[r["task"]]["seconds"].append(r["seconds"])
+    return dict(rows=list(out.values()), tasks=list(tasks.values()))
+
+
 def compacting():
     """Resumir una conversación en el grafo y preguntar por ella."""
     import importlib.util
@@ -250,7 +270,7 @@ def main():
     threads = [[n, disk[f"azar 2 MiB, {n} hilos"]] for n in (1, 2, 4, 8, 16)]
     fresh, later = now()
     out = dict(cost=cost(), story=story + later, versus=versus, sessions=sessions, look=look, forecasts=forecasts,
-               context=context, tree=tree, video=video, disk=threads, energy=energy(DATA / "energia"), now=fresh, reading=reading(), writing=writing(), compact=compacting())
+               context=context, tree=tree, video=video, disk=threads, energy=energy(DATA / "energia"), now=fresh, reading=reading(), writing=writing(), compact=compacting(), agents=agents())
     path = ROOT / "kiboengine/app/web/investigacion.json"
     path.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(path, path.stat().st_size)

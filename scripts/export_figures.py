@@ -12,7 +12,7 @@ import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-WANTED = ("f-arch", "f-long", "f-cost", "f-now", "f-story", "f-disks", "f-writing", "f-reading", "f-compact", "f-rivals", "f-energy")
+WANTED = ("f-arch", "f-long", "f-cost", "f-now", "f-story", "f-disks", "f-writing", "f-reading", "f-compact", "f-rivals", "f-energy", "f-agents")
 PAGE = """<!doctype html><html lang="es" {theme}><meta charset="utf-8"><link rel="stylesheet" href="/estilo.css">
 <body><aside></aside><main><section class="page" id="paper"></section></main><script src="/investigacion.js"></script><script>Paper.open()</script></body></html>"""
 

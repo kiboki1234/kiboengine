@@ -21,7 +21,7 @@ El motor deja los pesos en el SSD y lee en cada palabra solo los que esa palabra
 | Vídeo de 5 s a 832×480 con Wan 2.2 A14B | 19 minutos con 2,8 GiB de RAM |
 | Modelo 3D con color a partir de una imagen, con TripoSG | 187 segundos |
 
-La velocidad depende de la RAM libre: con menos memoria disponible, gpt-oss-120b escribió entre 1,9 y 2 tokens/s. Las conversaciones que ya no caben se resumen solas en un grafo de datos, sin borrar el texto original.
+La velocidad depende de la RAM libre: con menos memoria disponible, gpt-oss-120b escribió entre 1,9 y 2 tokens/s, y Gemma, 7,8. Dentro de un agente, con conversaciones más largas, Gemma dio entre 5,1 y 5,9. Las conversaciones que ya no caben se resumen solas en un grafo de datos, sin borrar el texto original.
 
 Son medidas de una o dos ejecuciones en un solo equipo. Más abajo están los [requisitos](#qué-necesitas-para-usarlo) y la [investigación](#investigación).
 
@@ -80,6 +80,12 @@ from kiboengine import Engine
 with Engine("models/gpt-oss-20b") as engine:
     for text in engine.chat("Explícame qué es un agujero negro"):
         print(text, end="", flush=True)
+```
+
+También crea agentes: el modelo lee archivos, consulta tablas, ejecuta código o busca en Wikipedia, y pide permiso antes de cambiar algo. Admite herramientas de otros programas con MCP.
+
+```
+kiboengine agente models/gpt-oss-20b --carpeta CARPETA
 ```
 
 El modelo se descarga aparte. Todo está en [docs/LIBRERIA.md](docs/LIBRERIA.md).
@@ -203,6 +209,13 @@ Cada chat dispone de hasta 32.768 tokens. Al llegar al 75 %, el modelo resume lo
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="imagenes/informe/writing-oscuro.png">
   <img alt="Tokens por segundo con la versión 0.22 y con la actual" src="imagenes/informe/writing-claro.png" width="720">
+</picture>
+
+**Gemma dentro de un agente, antes y después de corregir los fallos que la frenaban (versión 0.28).**
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="imagenes/informe/agents-oscuro.png">
+  <img alt="Tokens por segundo antes y después: Gemma en un agente de 3,7 a 5,5, Gemma con una pregunta corta de 5,7 a 7,8, gpt-oss-20b sin cambios en 4,2" src="imagenes/informe/agents-claro.png" width="720">
 </picture>
 
 **Energía por token, el 24 de diciembre.** Solo procesador y tarjeta.

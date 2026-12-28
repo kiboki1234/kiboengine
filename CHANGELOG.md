@@ -9,6 +9,10 @@
 - MCP: usa herramientas de otros programas, con la versión de julio de 2026 del protocolo y las anteriores.
 - `kiboengine agente MODELO --carpeta CARPETA`: un agente completo en la terminal.
 - Si una tarea larga llena la memoria, se recortan los resultados antiguos y sigue.
+- Gemma 4 escribe más rápido: de 3,7 a 5,5 tokens por segundo dentro de un agente y de 5,7 a 7,8 con una pregunta corta, en el equipo de pruebas.
+- Corregido: la tarjeta perdía sitio para expertos durante la conversación, y la RAM podía echar uno que hacía falta en la misma capa.
+- La memoria de la conversación en la tarjeta empieza corta y crece, y la parte fija de Gemma ya no se guarda dos veces.
+- Leer un texto ya no borra lo aprendido sobre qué expertos usa el modelo al escribir.
 
 ## 0.27.0
 

@@ -1,7 +1,7 @@
 <header>
   <h1>Modelos de lenguaje más grandes que la memoria: qué limita su velocidad y cuánta RAM necesitan de verdad</h1>
   <p class="authors">Andres Espin, Claude Opus 5.6 y GPT Astra 3.6</p>
-  <p class="by">KiboTech, 27 de diciembre de 2026. Informe técnico de KiboEngine 0.26, sin revisión por pares. Claude Opus 5.6 y GPT Astra 3.6 son modelos de inteligencia artificial.</p>
+  <p class="by">KiboTech, 28 de diciembre de 2026. Informe técnico de KiboEngine 0.28, sin revisión por pares. Claude Opus 5.6 y GPT Astra 3.6 son modelos de inteligencia artificial.</p>
   <div class="row"><button id="paper-print" class="main">Guardar como PDF</button></div>
 </header>
 
@@ -14,6 +14,7 @@
 <p><strong>Propuesta.</strong> KiboEngine deja los pesos en el SSD y lee para cada token solo los que ese token usa. Sirve para modelos de expertos, que consultan una parte pequeña de sus pesos cada vez. Si el modelo cabe en memoria, reparte el cálculo entre el procesador y la tarjeta gráfica. En los dos casos usa los pesos publicados, sin comprimirlos más.</p>
 <p><strong>Resultados.</strong> En un portátil de 16 GB, gpt-oss-120b escribió hasta 2,49 tokens por segundo con 5,9 GiB de RAM y dos discos, y hasta 1,96 con uno solo. Ahí la velocidad la fijan los bytes que se leen por token. En los modelos que caben en memoria la fija el cálculo: Gemma 4 26B llegó a 11,3 tokens por segundo, frente a 7,2 de llama.cpp en la misma sesión, y Loyal 6GB, un modelo de 27.000 millones de parámetros, a 6,9 frente a 3,4. Una versión mínima, KiboMicro, ejecutó gpt-oss-120b con 184 KB de memoria de trabajo, a cambio de decenas de segundos por token.</p>
 <p><strong>Textos y conversaciones largas.</strong> Leer un texto de unos 4.000 tokens pasó de 139 a 54 segundos con gpt-oss-120b y de 232 a 50 con Gemma. Si el texto ya se había leído, baja a 22 y 10. Una conversación de unos 1.000 tokens se resumió en 137 o 210, según el modelo, y conservó 8 y 9 de los 9 datos preguntados. Escribir va igual de rápido que antes de estos cambios.</p>
+<p><strong>Agentes.</strong> Los modelos pueden usar herramientas. En ocho tareas sencillas, gpt-oss-20b y Gemma acertaron las 16 ejecuciones, con una media de algo más de un minuto cada una. Esas pruebas descubrieron fallos que frenaban a Gemma. Al corregirlos pasó de 3,7 a 5,5 tokens por segundo dentro de un agente, y de 5,7 a 7,8 con una pregunta corta.</p>
 <p><strong>Alcance.</strong> Las técnicas principales ya eran conocidas. La aportación es de ingeniería y medición: reunirlas, medir qué limita la velocidad en cada caso y buscar el mínimo de memoria. Todo se midió en un solo equipo y casi siempre con una ejecución por cifra.</p>
 </section>
 
@@ -177,6 +178,7 @@
 <tr><td>Lectura de textos largos</td><td>0.22 a 0.25</td><td>26 de diciembre</td></tr>
 <tr><td>Memoria de conversaciones</td><td>0.26.0</td><td>27 de diciembre</td></tr>
 <tr><td>Escritura antes y después</td><td>0.22 y 0.26.2</td><td>27 de diciembre</td></tr>
+<tr><td>Agentes, y Gemma antes y después de corregirla</td><td>0.28.0, en desarrollo</td><td>28 de diciembre</td></tr>
 </tbody></table></div>
 <p>La velocidad depende de la RAM libre y cambia entre días. Con batería también baja mucho: en otra sesión de la misma noche, sin cargador, Loyal 6GB escribió a 3,3 tokens por segundo, la mitad que con él. Por eso solo deben compararse cifras de una misma sesión.</p>
 </section>
@@ -302,6 +304,23 @@
 <figure id="f-energy"></figure>
 <p>gpt-oss-120b gastó 12,5 J por token y un modelo denso de 4.000 millones de parámetros, 75,1 J: seis veces más. La potencia fue parecida, de 15 a 25 W; la diferencia está en el tiempo. Entre el 67 y el 84 % de esa energía la gastarían igual el procesador y la tarjeta en reposo, así que en este equipo acabar antes ahorra más que calcular con menos vatios.</p>
 <p>Son cifras del procesador y la tarjeta. Una medición del equipo entero, con batería, dio 26,2 W y 19,7 J por token, unos 5,5 Wh por cada 1.000 tokens. Un estudio por simulación advierte de que leer expertos del SSD multiplica el consumo por token en servidores <a href="#r37">[37]</a>; aquí no se midió el SSD por separado.</p>
+
+<h3>5.6 Agentes: usar herramientas y no perder velocidad</h3>
+<p>Desde la versión 0.28, un modelo puede pedir funciones: leer archivos, consultar tablas, ejecutar programas o buscar en internet. El motor las ejecuta y le devuelve el resultado, y el modelo solo lee ese resultado, no toda la conversación. Se probaron ocho tareas con dos modelos. En la última se niega el permiso, y lo correcto es no borrar el archivo y decirlo.</p>
+<div class="wide"><table id="t-tasks"><caption>Duración de cada tarea, con una ejecución. Todas se resolvieron bien.</caption></table></div>
+<p>Las tareas salieron bien, pero Gemma escribía a unos 3,5 tokens por segundo, muy lejos de los 10 del 25 de diciembre. Se grabó una conversación de agente y se repitió, token a token, con la versión anterior y con la corregida. Aparecieron cuatro causas:</p>
+<ol>
+  <li><strong>La GPU perdía sitio.</strong> Si un experto estaba a la vez en la RAM y en la GPU, se copiaba otra vez y el sitio anterior quedaba ocupado para siempre. En una conversación, los sitios bajaron de 94 a 2 (tabla siguiente).</li>
+  <li><strong>La RAM echaba expertos de la misma capa.</strong> Al hacer sitio para uno que faltaba podía salir otro que se iba a usar enseguida. Había que leerlo de nuevo y hacer la capa entera en la CPU. Esto provocaba también el fallo anterior.</li>
+  <li><strong>La conversación reservaba demasiada memoria de vídeo.</strong> Se guardaba sitio para 8.192 tokens desde el principio. Ahora empieza en 2.048 y crece al doble cuando hace falta.</li>
+  <li><strong>Había una copia de más.</strong> La parte fija del modelo estaba en la GPU y también en la RAM. Ahora esa RAM se usa para expertos.</li>
+</ol>
+<figure id="f-agents"></figure>
+<p>Con los cambios, Gemma escribió de media un 48 % más rápido dentro del agente y un 36 % más con una pregunta corta. Los expertos que hay que leer del disco bajaron de unos 90 a unos 29 por token. En gpt-oss-20b la diferencia es menor que la que hay entre dos ejecuciones iguales: esos fallos eran solo del camino de Gemma.</p>
+<div class="wide"><table id="t-places"><caption>Sitios para expertos en la GPU al terminar cada turno de escritura de Gemma. Los turnos 1 a 4 son de una tarea y los demás, de otra.</caption></table></div>
+<p>En la versión corregida los sitios bajan porque la conversación crece. La medida mostró además que al empezar otra conversación no se recuperaban los 26 cedidos. Se corrigió después, y ese último cambio está probado con una GPU simulada, no medido en el equipo.</p>
+<p>También se cambió la regla que decide qué se queda en memoria: antes, leer un texto borraba casi todo lo aprendido al escribir. Con las rutas grabadas de Gemma, una simulación da entre un 6 y un 11 % menos de lecturas al escribir. No se ha medido por separado en el equipo. Mantener la GPU despierta no ayudó: 5,54 tokens por segundo y 25 W, frente a 5,07 y 5,94 con 17 y 18 W.</p>
+<p>Gemma sigue por debajo de los 10 tokens por segundo del 25 de diciembre. Aquel día la pregunta era corta y la caché en RAM llegó a 4,5 GiB; en esta sesión se quedó en 3,7 o menos.</p>
 </section>
 
 <section id="p-discusion">
@@ -322,6 +341,7 @@
   <li><strong>Un solo equipo.</strong> Las estimaciones de la aplicación para otros PC no se han contrastado.</li>
   <li><strong>Pocas repeticiones y pocas preguntas.</strong> Todas las cifras del 25 y casi todas las del 26 y el 27 de diciembre son de una sola ejecución, y las demás, de una a tres. No hay intervalos de confianza. Diferencias de un 10 % pueden ser azar. gpt-oss-120b dio 1,29 y 2,00 tokens por segundo con la misma escritura el mismo día.</li>
   <li><strong>Memoria de conversaciones, casi sin probar.</strong> Es una sola conversación inventada, corta y con dos modelos. No se sabe cuánto se pierde al compactar varias veces seguidas ni en conversaciones de miles de mensajes. La memoria no pasa de un chat a otro.</li>
+  <li><strong>Agentes, con pocas tareas.</strong> Son ocho tareas fáciles, escritas por los autores y ejecutadas una vez con cada modelo. No dicen cómo se comportan en trabajos largos ni frente a textos que intentan engañarlos.</li>
   <li><strong>Lectura larga sin comparar.</strong> No se ha medido llama.cpp con los textos de 4.000 tokens.</li>
   <li><strong>Una ejecución bloqueada.</strong> Una prueba de gpt-oss-120b con dos discos y batería no terminó, y no se ha confirmado la causa. Desde entonces el motor abandona un disco lento y guarda un informe si se detiene. No ha vuelto a ocurrir en las pruebas siguientes, que son pocas.</li>
   <li><strong>Sin evaluación de calidad.</strong> No se han pasado pruebas estándar de conocimiento o razonamiento. Se supone la calidad del modelo publicado porque se usan sus pesos y sus cálculos. Tampoco se ha comparado Loyal 6GB con Gemma ni con el Qwen3.8 del que procede.</li>
@@ -340,6 +360,7 @@
   <li><strong>Exactitud.</strong> Se puede acelerar sin cambiar la respuesta si se fija el orden de los cálculos y los pronósticos solo deciden qué se lee antes. Con pesos de tres valores todavía no se ha conseguido.</li>
   <li><strong>Memoria mínima.</strong> La inferencia completa cabe en menos de 200 KB, a cambio de leer gigabytes por token.</li>
   <li><strong>Textos y conversaciones largas.</strong> Leer por bloques en una GPU de 4 GB acortó la espera entre 2,6 y 4,7 veces, con la misma respuesta. Resumir en un grafo y conservar el original permite seguir una conversación que ya no cabe, con una prueba todavía pequeña.</li>
+  <li><strong>Agentes.</strong> Modelos que se ejecutan en un portátil pueden completar tareas sencillas con herramientas. Medir con conversaciones reales descubrió fallos que las preguntas cortas ocultaban.</li>
 </ol>
 <p>Los siguientes pasos son repetir cada medición varias veces, probar la memoria con conversaciones reales y largas, escribir más rápido leyendo menos por token, comparar la calidad de las respuestas de Loyal y Gemma, comparar con Colibri en el mismo equipo, acelerar los modelos densos, probar KiboMicro en una placa y repetir las pruebas en otros PC.</p>
 </section>
@@ -444,6 +465,7 @@
 <tr><td>Consumo eléctrico (5.5)</td><td><strong>Medir mi PC</strong>, en la aplicación</td><td><code>energia</code></td></tr>
 <tr><td>Lectura de textos largos (5.4)</td><td><code>scripts/measure_reading.py</code></td><td><code>lectura</code>, de <code>20261226-192259</code> a <code>231132</code></td></tr>
 <tr><td>Compactar conversaciones (5.4)</td><td><code>scripts/probar_memoria.py</code></td><td><code>memoria/20261227-000832</code></td></tr>
+<tr><td>Agentes y velocidad de Gemma (5.6)</td><td>No publicado</td><td><code>agente/20261228-005949</code> y <code>velocidad/20261228-020030</code></td></tr>
 <tr><td>Escritura antes y después (5.1)</td><td><code>scripts/measure_reading.py --writing</code></td><td><code>escritura/20261227-004309</code> y <code>011807</code></td></tr>
 <tr><td>Todos los modelos y Loyal (5.1 y 5.2)</td><td><code>scripts/benchmark_vs_llama.py</code></td><td><code>modelos/20261225-223434</code></td></tr>
 <tr><td>Gemma (5.1)</td><td><code>scripts/benchmark_vs_llama.py</code></td><td><code>gemma/20261225-182040</code></td></tr>
