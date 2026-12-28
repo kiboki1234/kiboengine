@@ -409,8 +409,11 @@ class Card:
         """
         if not self.slots:
             return
+        for l, e in np.argwhere(cache.items.here & self.here).tolist():  # calculado en la CPU por falta de sitio: sobra
+            if (l, e) not in cache.busy and not cache.items[l, e].loading:
+                cache.free.append(cache.items.pop((l, e)))
         most = 4 if self.free else 1
-        ready = np.where(cache.items.here, use, 0).ravel()
+        ready = np.where(cache.items.here & ~self.here, use, 0).ravel()
         worst = None if self.free else min(self.items, key=lambda k: use[k])
         for i in np.argpartition(-ready, most)[:most].tolist():
             key = divmod(i, use.shape[1])

@@ -161,6 +161,28 @@ def test_card_grows_with_the_conversation(tiny, fake, monkeypatch):
         assert not isinstance(m.table.data, np.memmap)  # la parte fija volvió a la RAM
 
 
+def test_card_keeps_its_places_when_ram_is_short(tmp_path, fake, monkeypatch):
+    """Al hacer sitio en la RAM no se echa lo que esta capa necesita, y ningún experto ocupa dos sitios."""
+    c = tiny_gemma.config()
+    c.update(num_hidden_layers=8, layer_types=c["layer_types"] * 2, num_experts=48, top_k_experts=8)
+    monkeypatch.setattr(tiny_gemma, "config", lambda: c)
+    tiny_gemma.write(tmp_path)
+    r = np.random.default_rng(0)
+    some = r.integers(3, 320, 12)
+    fake[0].fake_set(-1, ctypes.c_double(0))
+    with open_model(tmp_path, context=512, cache_mib=2, threads=2, look=1, gpu_mib=None, library=fake[1]) as m:
+        m.card.free, m.card.slots = m.card.free[:40], 40
+        m.most = m.cache.limit
+        for _ in range(2):
+            m.forward(r.integers(3, 320, 100).tolist())
+            hits = m.card.hits
+            for t in r.choice(some, 40).tolist():
+                m.forward([t])
+                assert len(m.card.items) + len(m.card.free) == 40
+                assert not set(m.cache.items) & set(m.card.items) and not m.cache.busy
+            assert m.card.hits - hits > 40 * 3
+
+
 def test_formats_match_the_reference():
     from gguf import GGMLQuantizationType as T
     from gguf.quants import dequantize, quantize

@@ -263,15 +263,19 @@ class Gemma(Swarm):
 
     def hurry(self, l, ids):
         """Pide ya los expertos que faltan: el disco trabaja mientras se calcula la parte densa."""
-        for e in ids:
-            key = l, int(e)
-            if key not in self.cache.items and key not in self.gpu_items:
-                slot = self.cache.place(key)
-                if slot is None:
-                    return
-                self.cache.misses += 1
-                self.cache.hits -= 1  # al calcularlo constará como presente
-                self.fetch(l, int(e), slot, 0)
+        cache, keys = self.cache, {(l, int(e)) for e in ids}
+        cache.busy |= keys  # al hacer sitio para uno no se puede quitar otro que también hace falta ahora
+        try:
+            for key in sorted(keys):
+                if key not in cache.items and key not in self.gpu_items:
+                    slot = cache.place(key)
+                    if slot is None:
+                        return
+                    cache.misses += 1
+                    cache.hits -= 1  # al calcularlo constará como presente
+                    self.fetch(*key, slot, 0)
+        finally:
+            cache.busy -= keys
 
     def prepare(self, l):
         """Direcciones que el núcleo necesita para hacer la capa ``l`` con un solo token."""
