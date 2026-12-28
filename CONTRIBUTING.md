@@ -9,7 +9,7 @@ git clone https://github.com/TU_USUARIO/kiboengine
 cd kiboengine
 python -m venv .venv
 .venv\Scripts\activate          en Linux: source .venv/bin/activate
-pip install -e ".[crear,pruebas]"
+pip install -e ".[app,crear,pruebas]"
 python -m kiboengine
 ```
 

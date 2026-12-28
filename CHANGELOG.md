@@ -1,5 +1,13 @@
 # Cambios
 
+## Sin publicar
+
+- El motor se puede usar como librería: `from kiboengine import Engine`. Ver [docs/LIBRERIA.md](docs/LIBRERIA.md).
+- `pip install` instala solo el motor. La aplicación es el extra `app`.
+- `temperature`, `top_p` y `seed` en la librería y en el servidor. Antes el servidor los ignoraba.
+- El servidor avisa con `finish_reason: "length"` cuando la respuesta llega al límite de tokens.
+- Corregido: con `tokenizers` 1.0 no se podía conversar en una instalación nueva con pip.
+
 ## 0.26.4, 27 de diciembre de 2026
 
 Primera versión del repositorio público.

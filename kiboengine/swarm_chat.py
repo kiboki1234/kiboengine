@@ -55,9 +55,10 @@ class Conversation:
         start, end, message = (self.special(n) for n in ("<|start|>", "<|end|>", "<|message|>"))
         return [*carry, end, start, *word("user"), message, *plain, end, start, *word("assistant")]
 
-    def ask(self, text, limit, on_ready=lambda: None):
-        """Genera la respuesta token a token. ``stop`` la detiene tras el token en curso."""
+    def ask(self, text, limit, on_ready=lambda: None, pick=None):
+        """Genera la respuesta token a token. ``stop`` la detiene tras el token en curso. ``pick`` elige cada palabra."""
         self.stop = False
+        step = self.model.best if pick is None else lambda tokens: pick(self.model.forward(tokens))
         ids = self.turn(text)
         room = self.model.context - self.model.pos - len(ids)
         if room < 1:
@@ -65,7 +66,7 @@ class Conversation:
         if self.pending is not None:
             self.tokens.pop()  # se vuelve a contar dentro de ids, o era la marca de fin
         self.pending = None
-        token = self.model.prefill(ids, self.model.best) if hasattr(self.model, "prefill") else self.model.best(ids)
+        token = self.model.prefill(ids, step) if hasattr(self.model, "prefill") else step(ids)
         self.tokens += ids
         on_ready()
         for _ in range(min(limit, room)):
@@ -74,7 +75,7 @@ class Conversation:
             yield token
             if token in self.stops or self.stop:
                 return
-            following = self.model.best([token])
+            following = step([token])
             self.pending, token = None, following
 
 

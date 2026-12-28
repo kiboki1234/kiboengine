@@ -1288,15 +1288,15 @@ PACES = dict(
 )
 
 
-def settings(root, pace="normal", gpu_mib=None):
-    """Opciones de ``open_model`` para un ritmo. Ajusta también la prioridad de este proceso."""
+def settings(root, pace="normal", gpu_mib=None, gentle=True):
+    """Opciones de ``open_model`` para un ritmo. Con ``gentle`` ajusta también la prioridad de este proceso."""
     import psutil
 
     p, cores = PACES[pace], psutil.cpu_count(logical=False) or 4
     if gpu_mib is None and tuning.manual().get("tarjeta") is False:
         gpu_mib = 0
     most = int(1024 * tuning.most_ram(pace, psutil.virtual_memory().total / 2**30))
-    if p.gentle:
+    if p.gentle and gentle:
         psutil.Process().nice(psutil.BELOW_NORMAL_PRIORITY_CLASS if os.name == "nt" else 10)
     spare = psutil.virtual_memory().available / MIB - weight_sizes(root)[1] / MIB
     cache = int(max(256, min(most, spare * p.share, max(spare - p.reserve, 256))))

@@ -74,14 +74,27 @@ def keep(data):
     part.replace(path)
 
 
+def read_gpu():
+    """La primera tarjeta NVIDIA, o ``None``. Memoria en GB."""
+    import subprocess
+
+    hidden = dict(creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) if os.name == "nt" else {}
+    try:
+        query = ["nvidia-smi", "--query-gpu=name,memory.used,memory.total,utilization.gpu,driver_version", "--format=csv,noheader,nounits"]
+        line = subprocess.run(query, capture_output=True, text=True, timeout=8, check=True, **hidden).stdout.splitlines()[0]
+        name, used, total, load, version = (x.strip() for x in line.split(","))
+        name = name.replace("NVIDIA GeForce ", "").replace(" Laptop GPU", "")
+        return dict(name=name, used=round(int(used) / 1024, 1), total=round(int(total) / 1024, 1), load=int(load) if load.isdigit() else 0, driver=version)
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        return None
+
+
 def machine(card=None, models=None):
     """Lo que importa de este equipo. ``card``: {"name", "total"} de la tarjeta, en GB, si ya se conoce."""
     import psutil
 
     ram = psutil.virtual_memory()
     if card is None:
-        from .app.server import read_gpu
-
         card = read_gpu()
     disk = Path(models or ".").resolve()
     return dict(

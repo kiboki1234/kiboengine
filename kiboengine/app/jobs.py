@@ -83,7 +83,7 @@ class Chat:
         self.process.stdin.write(json.dumps(data) + "\n")
         self.process.stdin.flush()
 
-    def ask(self, messages, limit, effort, talk=None):
+    def ask(self, messages, limit, effort, talk=None, sampling=None):
         """Trozos de la respuesta. Si quien pregunta se va, la respuesta se detiene."""
         if not self.busy.acquire(blocking=False):
             raise ValueError("El modelo está respondiendo otro mensaje")
@@ -95,7 +95,7 @@ class Chat:
             if self.state == "cerrado":
                 raise ValueError(self.error or "El modelo se cerró. Puede faltar memoria")
             self.state = "respondiendo"
-            self.send(messages=messages, limit=limit, effort=effort, talk=talk)
+            self.send(messages=messages, limit=limit, effort=effort, talk=talk, sampling=sampling)
             while not ended:
                 try:
                     data = self.lines.get(timeout=5)

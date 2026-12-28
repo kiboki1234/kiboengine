@@ -233,13 +233,14 @@ class Universal(Reader):
         return {p: dict(blocks=len(v), mib=sum(v) // MIB) for p, v in count.items()}
 
     @torch.inference_mode()
-    def generate(self, ids, count, stops=()):
-        """Genera token a token eligiendo siempre el más probable."""
+    def generate(self, ids, count, stops=(), pick=None):
+        """Genera token a token. Sin ``pick``, siempre el más probable."""
         x, cache = torch.tensor([ids], device=self.device), None
         for i in range(count):
             out = self.model(input_ids=x, past_key_values=cache, use_cache=True, logits_to_keep=1)
             cache = out.past_key_values
-            token = int(out.logits[0, -1].argmax())
+            last = out.logits[0, -1]
+            token = int(last.argmax()) if pick is None else pick(last.float().cpu().numpy())
             yield token
             if token in stops or i == count - 1:
                 return

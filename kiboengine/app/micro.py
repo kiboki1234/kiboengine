@@ -72,7 +72,7 @@ class Micro:
 
     def work(self, folder):
         from ..micro_index import build
-        from .worker import load_tokenizer
+        from ..dialog import load_tokenizer
 
         place = self.app.home / "kibomicro"
         place.mkdir(parents=True, exist_ok=True)

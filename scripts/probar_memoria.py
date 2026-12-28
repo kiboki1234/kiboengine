@@ -15,7 +15,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 
-from kiboengine.app.worker import SwarmChat  # noqa: E402
+from kiboengine.dialog import SwarmChat  # noqa: E402
 
 MODELS = ("gemma-4-26B-A4B-it-qat-q4_0-gguf", "gpt-oss-20b")
 H=[]

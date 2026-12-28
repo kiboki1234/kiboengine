@@ -75,14 +75,14 @@ Con Python 3.10 o posterior de 64 bits:
 git clone https://github.com/kiboki1234/kiboengine
 cd kiboengine
 python -m venv .venv
-.venv\Scripts\pip install -e .
+.venv\Scripts\pip install -e ".[app]"
 ```
 
 Con eso ya se puede conversar con los modelos de expertos. Abre `KiboEngine.cmd`, o ejecuta `python -m kiboengine`. Para imágenes, vídeo, 3D y modelos densos hace falta además PyTorch:
 
 ```
 .venv\Scripts\pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124
-.venv\Scripts\pip install -e ".[crear]"
+.venv\Scripts\pip install -e ".[app,crear]"
 ```
 
 </details>
@@ -224,6 +224,7 @@ Solo se ha medido en un PC. Si lo pruebas en otro, abre **Este PC**, pulsa **Med
 | Documento | Contenido |
 |---|---|
 | [docs/APLICACION.md](docs/APLICACION.md) | La aplicación, cómo se adapta a cada equipo y la API local |
+| [docs/LIBRERIA.md](docs/LIBRERIA.md) | Usar el motor en tu propia aplicación, sin la ventana |
 | [docs/MOTOR.md](docs/MOTOR.md) | Piezas del motor y cómo añadir una familia de modelos |
 | [docs/MODELOS3D.md](docs/MODELOS3D.md) | De una imagen a un modelo 3D |
 | [micro/README.md](micro/README.md) | KiboMicro: gpt-oss completo con menos de 200 KB de RAM |

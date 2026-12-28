@@ -155,6 +155,12 @@ def test_chat_streams_remembers_and_stops(client, mode):
     assert parts[-1] == "[DONE]"
     assert "".join(json.loads(p)["choices"][0]["delta"].get("content", "") for p in parts[:-1]) == said
     assert client("/v1/models")[1]["data"][0]["id"] == "prueba"
+    # Con temperatura, la misma semilla da lo mismo.
+    drawn = [client("/v1/chat/completions", dict(model="prueba", messages=first, max_tokens=12, temperature=1.5, seed=s))[1]["choices"][0] for s in (1, 1, 2)]
+    assert drawn[0] == drawn[1] != drawn[2]
+    cut = client("/v1/chat/completions", dict(model="prueba", messages=first, max_tokens=2))[1]["choices"][0]
+    assert cut["finish_reason"] == "length" and said.startswith(cut["message"]["content"])
+    assert client("/v1/chat/completions", dict(model="prueba", messages=first, temperature=9))[0] == 400
     # Cambiar de modo recarga el modelo y responde lo mismo. Sin pedirlo, se conserva.
     for pace in ("ultra", "tranquilo"):
         until(lambda: client("/api/estado")[1]["chat"]["state"] == "listo")
@@ -412,7 +418,7 @@ def test_estimates_agree_with_the_measured_speeds():
 
 
 def test_reasoning_is_separated_from_the_answer():
-    from kiboengine.app.worker import Tags
+    from kiboengine.dialog import Tags
 
     class Tok:
         def decode(self, ids):
@@ -702,7 +708,7 @@ def test_experimental_section_continues_a_sentence(client, tmp_path):
 
 
 def test_gemma_thoughts_are_separated():
-    from kiboengine.app.worker import Thoughts
+    from kiboengine.dialog import Thoughts
 
     class Tok:
         words = ["<|channel>", "<channel|>", "thou", "ght\n", "pienso", " algo", "\n", "Hola", " tú"]

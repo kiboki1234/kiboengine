@@ -112,9 +112,9 @@ def chat(tmp_path, monkeypatch):
     """SwarmChat con un modelo que responde lo que se le dice y cuenta su memoria."""
     from types import SimpleNamespace as N
 
-    from kiboengine.app import worker
+    from kiboengine import dialog
 
-    c = object.__new__(worker.SwarmChat)
+    c = object.__new__(dialog.SwarmChat)
     model = N(context=900, pos=0, family=N(kind=1), memo=None, gpu=None, progress=None)
     c.model, c.tok, c.root, c.harmony = model, Tok(), tmp_path, False
     c.told, c.heard, c.halted, c.asked = [], [], False, 0
@@ -131,7 +131,7 @@ def chat(tmp_path, monkeypatch):
         def clear(self):
             model.pos = 0
 
-        def ask(self, text, limit):
+        def ask(self, text, limit, pick=None):
             whole = " ".join(m["content"] for m in c.request) if model.pos == 0 else text
             c.heard.append(whole)
             model.pos += len(whole.split())
@@ -145,7 +145,7 @@ def chat(tmp_path, monkeypatch):
                     yield t
 
     c.talk = Talk()
-    monkeypatch.setattr(worker.Pieces, "add", lambda self, t: c.tok.back[t].replace("\u00a0", " ") + "\n")
+    monkeypatch.setattr(dialog.Pieces, "add", lambda self, t: c.tok.back[t].replace("\u00a0", " ") + "\n")
     return c
 
 

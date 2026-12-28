@@ -11,7 +11,6 @@ import mimetypes
 import os
 import re
 import shutil
-import subprocess
 import threading
 import time
 import uuid
@@ -21,12 +20,13 @@ from urllib.parse import unquote, urlsplit
 
 import psutil
 
-from .. import __version__, memo, tuning
+from .. import __version__, memo, sampling, tuning
 from ..hilo import TITLES, Hilo
+from ..tuning import read_gpu
 from .bench import Bench
 from .components import Graphics, driver
 from .gauge import Gauge
-from .jobs import HIDDEN, IDLE, Chat, Downloads, Runner
+from .jobs import IDLE, Chat, Downloads, Runner
 from .library import CATALOG, Library, consult
 from .machine import Machine, estimate, nvidia_card, recommend, verdict
 from .micro import Micro
@@ -295,17 +295,6 @@ def common(body):
     return dict(seed=max(0, min(seed, 2**31 - 100)), pace=pace)
 
 
-def read_gpu():
-    try:
-        query = ["nvidia-smi", "--query-gpu=name,memory.used,memory.total,utilization.gpu,driver_version", "--format=csv,noheader,nounits"]
-        line = subprocess.run(query, capture_output=True, text=True, timeout=8, check=True, **HIDDEN).stdout.splitlines()[0]
-        name, used, total, load, version = (x.strip() for x in line.split(","))
-        name = name.replace("NVIDIA GeForce ", "").replace(" Laptop GPU", "")
-        return dict(name=name, used=round(int(used) / 1024, 1), total=round(int(total) / 1024, 1), load=int(load) if load.isdigit() else 0, driver=version)
-    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
-        return None
-
-
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     app = None
@@ -554,6 +543,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(dict(error="No encontrado"), 404)
         return self.reply(dict(ok=True))
 
+    def limit(self, body):
+        return max(1, min(int(body.get("max_completion_tokens") or body.get("max_tokens") or 4096), 16384))
+
     def pieces(self, body):
         """Valida los mensajes, carga el modelo y devuelve los trozos de la respuesta."""
         messages = []
@@ -569,14 +561,15 @@ class Handler(BaseHTTPRequestHandler):
             messages.append(dict(role=role, content=content))
         if not messages or messages[-1]["role"] != "user" or not messages[-1]["content"].strip():
             raise ValueError("El último mensaje debe ser del usuario")
-        limit = max(1, min(int(body.get("max_completion_tokens") or body.get("max_tokens") or 4096), 16384))
+        limit = self.limit(body)
         effort = body.get("reasoning_effort") or body.get("effort") or "low"
         if effort not in ("low", "medium", "high"):
             raise ValueError("Esfuerzo no válido")
         talk = body.get("talk")
         if talk is not None and not re.fullmatch(r"[a-z0-9]{8,40}", str(talk)):
             raise ValueError("Conversación no válida")
-        return self.app.load(body["model"], body.get("pace")).ask(messages, limit, effort, talk)
+        chosen = sampling.check(body.get("temperature"), body.get("top_p"), body.get("seed"))
+        return self.app.load(body["model"], body.get("pace")).ask(messages, limit, effort, talk, chosen)
 
     def stream(self):
         self.close_connection = True
@@ -637,12 +630,13 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.write(b": espera\n\n")
                     self.wfile.flush()
                 done = data.get("done", done)
+            reason = "length" if (done.get("tokens") or 0) >= self.limit(body) else "stop"
             if streaming:
-                self.event(chunk({}, "stop"))
+                self.event(chunk({}, reason))
                 return self.event("[DONE]")
             message = dict(role="assistant", content="".join(said))
             usage = dict(completion_tokens=done.get("tokens"))
-            return self.reply(dict(base, object="chat.completion", choices=[dict(index=0, message=message, finish_reason="stop")], usage=usage))
+            return self.reply(dict(base, object="chat.completion", choices=[dict(index=0, message=message, finish_reason=reason)], usage=usage))
         finally:
             pieces.close()
 
