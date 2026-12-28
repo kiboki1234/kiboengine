@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://kiboki1234.github.io/kiboengine/img/portada.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icono.svg" type="image/svg+xml">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"KiboEngine","operatingSystem":"Windows 10, Windows 11","applicationCategory":"UtilitiesApplication","softwareVersion":"0.26.4","license":"https://www.apache.org/licenses/LICENSE-2.0","url":"https://kiboki1234.github.io/kiboengine/","downloadUrl":"https://github.com/kiboki1234/kiboengine/releases/latest","author":{"@type":"Person","name":"Andres Espin"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"KiboEngine","operatingSystem":"Windows 10, Windows 11","applicationCategory":"UtilitiesApplication","softwareVersion":"0.29.2","license":"https://www.apache.org/licenses/LICENSE-2.0","url":"https://kiboki1234.github.io/kiboengine/","downloadUrl":"https://github.com/kiboki1234/kiboengine/releases/latest","author":{"@type":"Person","name":"Andres Espin"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 <style>
 @font-face{font-family:Figtree;src:url(figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1b1b1b);--ink:light-dark(#171717,#f1f1f1);--soft:light-dark(#5a5a5a,#b4b4b4);--line:light-dark(#dcdcdc,#3a3a3a);--sheet:light-dark(#f4f4f4,#262626);--rest:light-dark(#cfcfcf,#555);--mango:#ffb03b;--coal:#171717}
@@ -152,7 +152,7 @@ with Engine("models/gpt-oss-20b") as engine:
     for text in engine.chat("¿Qué es un átomo?"):
         print(text, end="", flush=True)</code></pre>
 <pre tabindex="0" aria-label="Orden para abrir un agente en una carpeta"><code>kiboengine agente MODELO --carpeta CARPETA</code></pre>
-<p class="note" style="margin-top:14px">Un agente trabaja en una carpeta y muestra cada paso. En ocho tareas sencillas, gpt-oss-20b y Gemma 4 acertaron todas y tardaron entre 23 segundos y casi 2 minutos. Los agentes todavía no están en la aplicación de Windows. <a href="informe.html">Ver las pruebas en el informe</a></p></div>
+<p class="note" style="margin-top:14px">Un agente trabaja en una carpeta y muestra cada paso. En ocho tareas sencillas, gpt-oss-20b y Gemma 4 acertaron todas y tardaron entre 23 segundos y casi 2 minutos. En la aplicación de Windows están en la sección Agentes: eliges una carpeta, ves cada paso y das permiso antes de cada cambio. <a href="informe.html">Ver las pruebas en el informe</a></p></div>
 </div></section>
 
 <style>
@@ -166,10 +166,10 @@ with Engine("models/gpt-oss-20b") as engine:
 <h2>Descargar KiboEngine</h2>
 <p class="lead">Es gratis. Antes de bajarlo, lee las advertencias.</p>
 <dl class="need"><dt>Sistema</dt><dd>Windows 10 u 11 de 64 bits</dd><dt>Procesador</dt><dd>Con AVX2, como la mayoría desde 2015</dd><dt>RAM</dt><dd>8 GB como mínimo, mejor 16 GB</dd><dt>Disco</dt><dd>0,4 GB para el programa y de 5 a 73 GB por modelo, en un SSD</dd><dt>Tarjeta</dt><dd>Opcional para conversar. NVIDIA de 4 GB para imágenes y vídeo</dd></dl>
-<a class="btn" id="get" href="https://github.com/kiboki1234/kiboengine/releases/download/KiboEngine/KiboEngine-Instalador-0.26.4.exe">Descargar el instalador</a>
-<p style="margin-top:12px" id="which">Versión 0.26.4, 70 MB</p>
+<a class="btn" id="get" href="https://github.com/kiboki1234/kiboengine/releases/download/v0.29.2/KiboEngine-Instalador-0.29.2.exe">Descargar el instalador</a>
+<p style="margin-top:12px" id="which">Versión 0.29.2, 71 MB</p>
 <p style="margin-top:6px"><a href="https://github.com/kiboki1234/kiboengine/releases">Todas las versiones y sus notas</a></p>
-<details><summary>Comprobar que el archivo es el original</summary><p>En PowerShell, dentro de la carpeta de descargas:</p><p><code>Get-FileHash KiboEngine-Instalador-0.26.4.exe</code></p><p>El resultado debe ser este, en mayúsculas o minúsculas:</p><p><code id="sha">724800a3ba175a9c19ad3db663f753e77b4a31ffc5db332cbe1f9c71ce5f0ec1</code></p></details>
+<details><summary>Comprobar que el archivo es el original</summary><p>En PowerShell, dentro de la carpeta de descargas:</p><p><code>Get-FileHash KiboEngine-Instalador-0.29.2.exe</code></p><p>El resultado debe ser este, en mayúsculas o minúsculas:</p><p><code id="sha">6460a143e4863d3359fce8feef42ae776858070efc551dec71bccdbf4e59915b</code></p></details>
 </div>
 <div class="warn"><h3>Antes de instalar</h3><ul>
 <li><b>Windows puede avisarte.</b>El instalador no tiene firma digital, así que SmartScreen puede mostrar «Windows protegió su PC». Descárgalo solo desde aquí o desde GitHub.</li>
@@ -259,7 +259,7 @@ if (run) requestAnimationFrame(loop);
 fetch("https://api.github.com/repos/kiboki1234/kiboengine/releases/latest").then(r => r.ok ? r.json() : null).then(r => {
   const f = r?.assets?.find(a => /^KiboEngine-Instalador-[\d.]+\.exe$/.test(a.name)); if (!f || !f.browser_download_url.startsWith("https://github.com/kiboki1234/kiboengine/")) return;
   const v = f.name.match(/[\d.]+(?=\.exe)/)[0]; $("get").href = f.browser_download_url; $("which").textContent = `Versión ${v}, ${Math.round(f.size / 1e6)} MB`;
-  document.querySelector("details code").textContent = "Get-FileHash " + f.name; if (/^sha256:[0-9a-f]{64}$/.test(f.digest || "")) $("sha").textContent = f.digest.slice(7); else if (v !== "0.26.4") $("sha").textContent = "Está en las notas de la versión";
+  document.querySelector("details code").textContent = "Get-FileHash " + f.name; if (/^sha256:[0-9a-f]{64}$/.test(f.digest || "")) $("sha").textContent = f.digest.slice(7); else if (v !== "0.29.2") $("sha").textContent = "Está en las notas de la versión";
 }).catch(() => {});
 }
 </script>
