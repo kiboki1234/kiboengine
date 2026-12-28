@@ -45,7 +45,7 @@ def place(tmp_path):
 def run(client, model, monkeypatch, place, task="Hazlo", answers=(), **more):  # noqa: F811
     monkeypatch.setattr(client.app, "load", lambda *_: model)
     said, answers = [], list(answers)
-    for line in client.events("/api/agente", dict(id=NAME, task=task, model="m", folder=str(place), **more)):
+    for line in client.events("/api/agente", dict(dict(id=NAME, task=task, model="m", folder=str(place)), **more)):
         said.append(json.loads(line))
         if "ask" in said[-1]:
             assert client("/api/agente/responder", dict(n=said[-1]["ask"]["n"], value=answers.pop(0)))[0] == 200
@@ -63,7 +63,10 @@ def test_an_agent_works_step_by_step_and_is_saved(client, monkeypatch, place):  
     assert model.asked[1][0][0]["role"] == "system" and str(place) in model.asked[1][0][0]["content"]
     assert client("/api/agentes")[1][0]["title"] == "¿Cuánto es el canon?"
     kept = client(f"/api/agentes/{NAME}")[1]
-    assert "messages" not in kept and [next(iter(v)) for v in kept["view"]] == ["me", "think", "call", "text", "note"] and kept["view"][3]["text"] == "Son 850 dólares"
+    assert "messages" not in kept and [next(iter(v)) for v in kept["view"]] == ["me", "think", "call", "text", "note"] and kept["view"][3]["text"] == "Son 850 dólares" and "Abrió 1 archivo." in kept["view"][4]["note"]
+    only = run(client, Model([use("ver_carpeta")], [dict(text="Hay una nota")]), monkeypatch, place, id="abcdef999999")[-1]["end"]["note"]
+    assert "No abrió ningún archivo" in only
+    client("/api/agentes/abcdef999999", method="DELETE")
     # La tarea continúa con todo lo anterior.
     model.turns = [[dict(text="Sí")]]
     run(client, model, monkeypatch, place, "¿Seguro?")

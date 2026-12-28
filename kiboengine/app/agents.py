@@ -19,7 +19,7 @@ from ..kit import GUIA
 from ..kit.permiso import visible
 from .jobs import HIDDEN
 
-STEPS, LIMIT, SHOWN = 25, 4096, 4000
+STEPS, LIMIT, SHOWN = 25, 4096, 8000
 PICK = (  # la ventana de Windows para elegir una carpeta, por delante de las demás
     "[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Windows.Forms;"
     "$o=New-Object System.Windows.Forms.Form -Property @{TopMost=$true;ShowInTaskbar=$false};"
@@ -111,7 +111,7 @@ class Task:
         self.app, self.talk, self.asked, self.always = app, talk, asked, always
         self.model, self.pace, self.effort = talk["model"], talk["pace"], talk["effort"]
         self.cards, self.functions = T.read_tools(tools)
-        self.lines, self.halt, self.speeds, self.view = queue.Queue(), threading.Event(), [], []
+        self.lines, self.halt, self.speeds, self.view, self.read = queue.Queue(), threading.Event(), [], [], set()
         self.waiting, self.answer, self.count, self.gate = None, None, 0, threading.Condition()
 
     def tell(self, data):
@@ -187,6 +187,8 @@ class Task:
         elif run.limited:
             words.append("Paró antes de terminar porque llegó a su límite. Escribe «sigue» para continuar")
         words.append(f"{len(run.calls)} {'paso' if len(run.calls) == 1 else 'pasos'} en {clock(time.time() - begin)}")
+        if any(c.name == "ver_carpeta" for c in run.calls) or self.read:
+            words.append(f"Abrió {len(self.read)} {'archivo' if len(self.read) == 1 else 'archivos'}" if self.read else "No abrió ningún archivo: solo vio los nombres")
         if spent:
             words.append(f"{sum(n for n, s in self.speeds if s) / spent:.1f} tokens por segundo".replace(".", ","))
         self.view.append(dict(note=". ".join(words)))
@@ -208,6 +210,9 @@ class Task:
             self.tell(dict(call=dict(id=what.id, name=what.name, args=args)))
             self.view.append(dict(call=dict(id=what.id, name=what.name, args={k: v[:SHOWN] for k, v in args.items()}, result=None, error=None)))
         else:
+            if not what.error and what.name in ("leer_archivo", "mirar_archivos", "consultar_datos"):
+                names = what.arguments.get("archivos") or [what.arguments.get("archivo")]
+                self.read |= {str(n).replace("\\", "/") for n in names[:8]}
             done = dict(result=visible(what.result)[:SHOWN], error=what.error and visible(what.error)[:SHOWN])
             next(v["call"] for v in reversed(self.view) if v.get("call", {}).get("id") == what.id).update(done)
             self.tell(dict(result=dict(done, id=what.id)))

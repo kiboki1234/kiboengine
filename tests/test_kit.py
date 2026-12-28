@@ -32,7 +32,7 @@ def folder(tmp_path):
 
 def test_reading_a_folder(folder):
     kit = named(archivos(folder))
-    assert list(kit) == ["ver_carpeta", "leer_archivo", "buscar_texto"] and not any(t.ask for t in kit.values())
+    assert list(kit) == ["ver_carpeta", "leer_archivo", "mirar_archivos", "buscar_texto"] and not any(t.ask for t in kit.values())
     assert "sub/gastos.csv" in kit["ver_carpeta"]() and "nota" not in kit["ver_carpeta"](patron="*.csv") and "gastos" in kit["ver_carpeta"](carpeta="sub")
     assert "nota.md, línea 2" in kit["buscar_texto"](texto="árbol") and "No aparece" in kit["buscar_texto"](texto="zzz")
     (folder / "largo.txt").write_text("\n".join(f"línea {i}" for i in range(1, 401)), encoding="utf-8")
@@ -272,7 +272,7 @@ def test_the_rest(folder, monkeypatch, capsys):
     assert preguntar(lambda q: q + "!")(pregunta="¿Sí?") == "¿Sí?!"
     every = completo(folder, responder=input)
     cards, by = T.read_tools(every)
-    assert len(by) == len(every) == 18 and all(c["function"]["description"] for c in cards)
+    assert len(by) == len(every) == 19 and all(c["function"]["description"] for c in cards)
     call = T.Call("borrar_archivo", dict(archivo="a\x1b[2Kb"))
     assert not en_terminal(call, lambda _: "") and not en_terminal(call, lambda _: "x") and en_terminal(call, lambda _: "S")
     assert "\x1b" not in capsys.readouterr().out
@@ -283,3 +283,21 @@ def test_the_rest(folder, monkeypatch, capsys):
     assert permits(call) and permits(call)  # «siempre» vale para las demás de ese tipo
     order = T.Call("ejecutar_comando", dict(orden="dir"))
     assert not permits(order) and not permits(order) and permits(order)  # para una orden, nunca
+
+
+def test_a_big_folder_shows_its_subfolders_first(tmp_path):
+    """Con cientos de archivos sueltos, las subcarpetas también tienen que verse."""
+    for i in range(230):
+        (tmp_path / f"A{i:03}.md").write_text("nota", encoding="utf-8")
+    (tmp_path / "motor/nucleo").mkdir(parents=True)
+    (tmp_path / ".ruff_cache").mkdir()
+    (tmp_path / ".ruff_cache/x").write_text("x", encoding="utf-8")
+    (tmp_path / "motor/nucleo/swarm.py").write_text('"""Reparte los expertos."""\n' + "x = 1\n" * 900, encoding="utf-8")
+    (tmp_path / "README.md").write_text("# Proyecto\n", encoding="utf-8")
+    use = {t.name: t for t in archivos(tmp_path)}
+    text = use["ver_carpeta"]()
+    assert "motor/ 1 archivo" in text and ".py 1" in text and ".ruff_cache" not in text and "232 archivos" in text
+    assert text.index("motor/") < text.index("README.md") < text.index("A000.md") and len(text) < 8000
+    assert "motor/nucleo/swarm.py" in use["ver_carpeta"](carpeta="motor")
+    seen = use["mirar_archivos"](archivos=["motor/nucleo/swarm.py", "README.md", "no.txt", "motor"])
+    assert "Reparte los expertos" in seen and "letras en total" in seen and "# Proyecto" in seen and seen.count("No se pudo leer") == 2 and len(seen) < 2500

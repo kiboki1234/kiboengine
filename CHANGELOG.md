@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.29.1
+
+- Corregido: en una carpeta con cientos de archivos, el agente no veía las subcarpetas. Ahora las ve primero, con cuántos archivos tienen y de qué tipo.
+- El agente puede mirar el principio de varios archivos a la vez, y se le pide abrirlos antes de explicar una carpeta.
+- Al terminar se indica cuántos archivos abrió.
+
 ## 0.29.0
 
 - Agentes en la aplicación: eliges una carpeta y una tarea, ves cada paso y das permiso antes de cada cambio.

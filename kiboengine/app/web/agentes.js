@@ -8,7 +8,7 @@ const Agent = (() => {
 
   /* Qué hace cada herramienta, en palabras. */
   const SAY = {
-    ver_carpeta: a => `Mirar la carpeta${a.carpeta ? ` ${a.carpeta}` : ""}`, leer_archivo: a => `Leer ${a.archivo}`, buscar_texto: a => `Buscar «${a.texto}» en los archivos`,
+    ver_carpeta: a => `Mirar la carpeta${a.carpeta ? ` ${a.carpeta}` : ""}`, leer_archivo: a => `Leer ${a.archivo}`, mirar_archivos: a => `Mirar ${(a.archivos || "").replace(/[[\]"]/g, "")}`, buscar_texto: a => `Buscar «${a.texto}» en los archivos`,
     escribir_archivo: a => `Escribir ${a.archivo}`, editar_archivo: a => `Cambiar ${a.archivo}`, mover_archivo: a => `Mover ${a.archivo} a ${a.destino}`, borrar_archivo: a => `Borrar ${a.archivo}`,
     consultar_datos: a => a.sql ? `Consultar ${a.archivo}` : `Mirar las tablas de ${a.archivo}`, calcular: a => `Calcular ${a.expresion}`, calcular_fecha: () => "Calcular una fecha",
     actualizar_plan: () => "Actualizar el plan", guardar_nota: () => "Guardar una nota", leer_notas: () => "Leer sus notas", preguntar_al_usuario: () => "Preguntarte",

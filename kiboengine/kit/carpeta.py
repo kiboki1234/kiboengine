@@ -7,6 +7,7 @@ import re
 import shutil
 import sqlite3
 import time
+from collections import Counter
 from datetime import datetime
 from itertools import islice
 from pathlib import Path
@@ -14,8 +15,9 @@ from pathlib import Path
 from ..tools import tool
 from .documento import OFFICE, cell, plain, readable, sheets, text_of
 
-SKIP = {".git", ".kiboengine", "node_modules", "__pycache__", ".venv", "venv"}
+SKIP = {".git", ".kiboengine", "node_modules", "__pycache__", ".venv", "venv", ".ruff_cache", ".pytest_cache", ".mypy_cache", ".cache"}
 LINES = 150
+ALL, HERE, TOP, HEAD = 200, 120, 60, 900  # archivos que se listan uno a uno, nombres de un nivel, subcarpetas y letras del principio
 
 
 class Folder:
@@ -58,24 +60,62 @@ class Folder:
         return self.name(to)
 
 
+def _amount(files):
+    """Cuántos archivos, cuánto ocupan y de qué tipos son sobre todo."""
+    kinds = Counter(p.suffix.lower() or "sin extensión" for p, _ in files).most_common(3)
+    size = sum(s for _, s in files)
+    text = f"{size / 1e9:.1f} GB" if size >= 1e9 else f"{size / 1e6:.1f} MB" if size >= 1e6 else f"{max(1, size // 1000)} KB"
+    return f"{len(files)} {'archivo' if len(files) == 1 else 'archivos'}, {text} ({', '.join(f'{k} {n}' for k, n in kinds)})"
+
+
+def _overview(folder, start, found):
+    """Una carpeta con demasiados archivos para listarlos: primero sus subcarpetas y después lo que hay suelto."""
+    inside, loose = {}, []
+    for p, size in found:
+        first, *deeper = p.relative_to(start).parts
+        if deeper:
+            inside.setdefault(first, []).append((p, size))
+        else:
+            loose.append(p.name)
+    out = [f"Hay {len(found)} archivos. Este es el primer nivel."]
+    if inside:
+        out.append("\nSubcarpetas. Para entrar en una, usa ver_carpeta con su nombre:")
+        out += [f"{folder.name(start / name)}/ {_amount(files)}" for name, files in sorted(inside.items(), key=lambda x: (x[0].startswith("."), x[0].lower()))[:TOP]]
+        if len(inside) > TOP:
+            out.append(f"Y {len(inside) - TOP} subcarpetas más")
+    if loose:
+        loose.sort(key=lambda n: not n.lower().startswith(("readme", "leeme", "léeme")))
+        out.append(f"\nArchivos sueltos, {len(loose)}:\n" + ", ".join(loose[:HERE]) + (f" y {len(loose) - HERE} más" if len(loose) > HERE else ""))
+    return "\n".join(out)
+
+
 def archivos(carpeta, cambiar=False):
     """Leer los archivos de ``carpeta``. Con ``cambiar``, también crear, editar, mover y borrar, siempre con permiso."""
     folder = Folder(carpeta)
 
     def ver_carpeta(patron: str = "*", carpeta: str = "") -> str:
-        """Lista los archivos, con su tamaño. Incluye las subcarpetas.
+        """Lista los archivos, con su tamaño. Incluye las subcarpetas; si hay muchos, las resume y luego se entra en cada una.
 
         patron: filtra por nombre, por ejemplo *.pdf o *factura*
         carpeta: solo los de esta subcarpeta
         """
-        start, out, more = folder.path(carpeta or "."), [], 0
+        start, wanted = folder.path(carpeta or "."), patron.lower().split("/")[-1] or "*"
+        if start.is_file():
+            raise ValueError("Es un archivo. Usa leer_archivo")
+        found = []
         for p in folder.walk(start):
-            if Path(p.name.lower()).match(patron.lower().split("/")[-1] or "*"):
-                if len(out) < 200:
-                    out.append(f"{folder.name(p)} ({p.stat().st_size:,} bytes)".replace(",", "."))
-                else:
-                    more += 1
-        return "\n".join(out) + (f"\nHay {more} más. Usa un patrón o una subcarpeta" if more else "") or "No hay archivos"
+            if Path(p.name.lower()).match(wanted):
+                try:
+                    found.append((p, p.stat().st_size))
+                except OSError:
+                    continue
+        if not found:
+            return "No hay archivos"
+        if len(found) > ALL:
+            text = _overview(folder, start, found)
+        else:
+            text = "\n".join(f"{folder.name(p)} ({size:,} bytes)".replace(",", ".") for p, size in found)
+        return text + ("\n\nEsto son solo nombres. Para saber qué contienen, abre los importantes con mirar_archivos o leer_archivo" if len(found) > 3 else "")
 
     def leer_archivo(archivo: str, desde_linea: int = 1) -> str:
         """Lee un archivo de texto, código, Word, Excel, PowerPoint o PDF.
@@ -95,6 +135,28 @@ def archivos(carpeta, cambiar=False):
             part.append(line)
         rest = len(lines) - start + 1 - len(part)
         return "\n".join(part) + (f"\n[Quedan {rest} líneas. Sigue con desde_linea={start + len(part)}]" if rest > 0 else "") or "(vacío)"
+
+    def mirar_archivos(archivos: list[str]) -> str:
+        """Lee el principio de varios archivos a la vez. Úsala para saber de qué trata una carpeta o elegir cuál leer entero.
+
+        archivos: hasta 8 nombres, con su subcarpeta
+        """
+        if not archivos:
+            raise ValueError("Falta decir qué archivos")
+        out = []
+        for name in archivos[:8]:
+            try:
+                path = folder.path(name)
+                if path.is_dir():
+                    raise ValueError("Es una carpeta. Usa ver_carpeta")
+                text = text_of(path).strip()
+                part = text if len(text) <= HEAD else text[:HEAD].rsplit("\n" if "\n" in text[HEAD // 2 : HEAD] else " ", 1)[0] + f"\n[Sigue: {len(text)} letras en total]"
+                out.append(f"=== {folder.name(path)}\n{part or '(vacío)'}")
+            except (ValueError, OSError) as exc:
+                out.append(f"=== {name}\nNo se pudo leer: {exc}")
+        if len(archivos) > 8:
+            out.append(f"[Faltan {len(archivos) - 8}: pídelos en otra llamada]")
+        return "\n\n".join(out)
 
     def buscar_texto(texto: str, patron: str = "*") -> str:
         """Busca un texto dentro de los archivos y da las líneas donde aparece.
@@ -122,7 +184,7 @@ def archivos(carpeta, cambiar=False):
         note = f"\n[{failed} archivos no se pudieron leer]" if failed else ""
         return ("\n".join(out) or f"No aparece «{texto}»") + note
 
-    reading = [tool(ver_carpeta, ask=False), tool(leer_archivo, ask=False), tool(buscar_texto, ask=False)]
+    reading = [tool(ver_carpeta, ask=False), tool(leer_archivo, ask=False), tool(mirar_archivos, ask=False), tool(buscar_texto, ask=False)]
     if not cambiar:
         return reading
 
