@@ -40,6 +40,10 @@ class Layer(ctypes.Structure):
         ("ring", ctypes.c_int64),
         ("pos", ctypes.c_int64),
         ("board", ctypes.c_void_p),
+        ("form", ctypes.c_int64),  # distinto de cero: una capa corriente, sin lo propio de Gemma
+        ("ask_form", ctypes.c_int64),
+        ("next_norm", ctypes.c_void_p),
+        ("third", ctypes.c_void_p),
     ]
 
 
@@ -78,7 +82,7 @@ def native():
     if not path.exists():
         raise RuntimeError(f"Falta {name}. Ejecuta python scripts/build_swarm.py")
     lib = ctypes.CDLL(str(path))
-    if lib.kibo_swarm_version() != 19:
+    if lib.kibo_swarm_version() != 20:
         raise RuntimeError("Núcleo nativo de otra versión")
     P, N, I, L = ctypes.c_void_p, ctypes.c_ssize_t, ctypes.c_int, ctypes.c_int64
     for name, result, *args in (

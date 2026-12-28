@@ -78,7 +78,7 @@ static const struct Scales {
     Scales() { for (int i = 0; i < 256; i++) half[i] = std::ldexp(0.5f, i - 127); }
 } SCALES;
 
-API int kibo_swarm_version() { return 19; }
+API int kibo_swarm_version() { return 20; }
 
 static inline __m256 sum8(const __m256* s) {
     __m256 a = _mm256_hadd_ps(_mm256_hadd_ps(s[0], s[1]), _mm256_hadd_ps(s[2], s[3]));
@@ -1404,6 +1404,11 @@ struct Layer {
     uint64_t g_ask, g_o, g_gate, g_down, g_norms, g_keys, g_values;  // lo mismo en la tarjeta
     int64_t ring, pos;  // sitios de su memoria y posición del token
     struct Board* board;  // nulo: todo en la CPU
+    // Con ``form`` distinto de cero la capa es la corriente: sin parte densa ni normalizaciones añadidas, con SiLU y tres matrices
+    // por experto. En ella ffn_norm normaliza la entrada de los expertos y next_norm la del selector siguiente.
+    int64_t form, ask_form;   // formatos de compuerta, valor y salida, y de q, k, v y o: un byte cada uno
+    const float* next_norm;
+    const uint8_t* const* third;  // la matriz de valor de cada experto
 };
 
 // Una tarjeta NVIDIA preparada por gemma_gpu.py: funciones del controlador, núcleos y zonas de trabajo.
@@ -1543,7 +1548,7 @@ static bool board_attention(const Layer& l, Bench& b) {
 static void route(Engine* e, const Layer& l, Bench& b) {
     const ptrdiff_t h = l.h;
     for (ptrdiff_t i = 0; i < h; i++) l.x[i] += b.a[i];
-    if (Board* g = l.board; g && !g->broken) {  // la parte densa se calcula allí mientras tanto
+    if (Board* g = l.board; g && !g->broken && !l.form) {  // la parte densa se calcula allí mientras tanto
         rms(l.x, h, l.eps, l.ffn_norm, b.a.data());
         const int groups = (int)h / 32, dense = (int)l.dense, down = dense / 32;
         g->send(g->x, b.a.data(), h);
@@ -1552,10 +1557,11 @@ static void route(Engine* e, const Layer& l, Bench& b) {
         g->run(g->flat4, h, g->mid, l.g_down, g->out, (int)h, down);
         if (!g->broken) g->query(nullptr);  // para que empiece ya
     }
-    rms(l.x, h, l.eps, nullptr, b.a.data());
+    rms(l.x, h, l.eps, l.form ? l.ffn_norm : nullptr, b.a.data());
     Route r{b.a.data(), l.router, b.logits.data(), h};
     together(e, l.experts, Route::piece, &r);
     if (l.next) {
+        if (l.form) rms(l.x, h, l.eps, l.next_norm, b.a.data());
         r.w = l.next, r.y = l.guess;
         together(e, l.experts, Route::piece, &r);
     }
@@ -1573,8 +1579,8 @@ static void route(Engine* e, const Layer& l, Bench& b) {
         kept += b.logits[best] / total;
     }
     std::sort(l.ids, l.ids + l.top);
-    for (ptrdiff_t i = 0; i < l.top; i++) l.weight[i] = b.logits[l.ids[i]] / total / kept * l.each[l.ids[i]];
-    rms(l.x, h, l.eps, l.pre2, l.mix);
+    for (ptrdiff_t i = 0; i < l.top; i++) l.weight[i] = b.logits[l.ids[i]] / total / kept * (l.each ? l.each[l.ids[i]] : 1.0f);
+    rms(l.x, h, l.eps, l.form ? l.ffn_norm : l.pre2, l.mix);
 }
 
 // Atención y elección de expertos.
@@ -1595,10 +1601,11 @@ API void kibo_layer_begin(Engine* e, const Layer* p) {
         choose();
         return;
     }
+    auto kind = [&](int i) { return l.form ? (int)(l.ask_form >> 8 * i & 255) : 2; };
     b.brief.fill(b.a.data(), h);
-    b.pieces.add(&b.brief, l.q, h, wide, b.q.data(), 2);
-    b.pieces.add(&b.brief, l.k, h, narrow, b.k.data(), 2);
-    if (l.v) b.pieces.add(&b.brief, l.v, h, narrow, b.v.data(), 2);
+    b.pieces.add(&b.brief, l.q, h, wide, b.q.data(), kind(0));
+    b.pieces.add(&b.brief, l.k, h, narrow, b.k.data(), kind(1));
+    if (l.v) b.pieces.add(&b.brief, l.v, h, narrow, b.v.data(), kind(2));
     b.pieces.run(e);
     for (ptrdiff_t i = 0; i < l.heads; i++) {
         float* q = b.q.data() + i * d;
@@ -1607,16 +1614,17 @@ API void kibo_layer_begin(Engine* e, const Layer* p) {
     }
     for (ptrdiff_t i = 0; i < l.groups; i++) {
         float *key = l.keys + (i * l.room + l.at) * d, *value = l.values + (i * l.room + l.at) * d;
-        rms((l.v ? b.v : b.k).data() + i * d, d, l.eps, nullptr, value);
+        if (l.form) std::copy(b.v.data() + i * d, b.v.data() + i * d + d, value);
+        else rms((l.v ? b.v : b.k).data() + i * d, d, l.eps, nullptr, value);
         rms(b.k.data() + i * d, d, l.eps, l.k_norm, key);
         spin(key, d, l.cos, l.sin);
     }
-    Attend a{b.q.data(), l.keys, l.values, l.sinks, b.o.data(), 1, l.heads, l.groups, d, l.room, l.at, l.window, 1.0f};
+    Attend a{b.q.data(), l.keys, l.values, l.sinks, b.o.data(), 1, l.heads, l.groups, d, l.room, l.at, l.window, l.form ? 1 / std::sqrt((float)d) : 1.0f};
     together(e, l.groups, [](void* arg, ptrdiff_t i) { attend(*(const Attend*)arg, i, 0, 1); }, &a);
     b.brief.fill(b.o.data(), wide);
-    b.pieces.add(&b.brief, l.o, wide, h, b.a.data(), 2);
+    b.pieces.add(&b.brief, l.o, wide, h, b.a.data(), kind(3));
     b.pieces.run(e);
-    rms(b.a.data(), h, l.eps, l.post_attention, b.a.data());
+    if (!l.form) rms(b.a.data(), h, l.eps, l.post_attention, b.a.data());
     choose();
 }
 
@@ -1652,11 +1660,11 @@ API int kibo_layer_end(Engine* e, const Layer* p, int count, Ticket* const* tick
     const ptrdiff_t h = l.h;
     if ((ptrdiff_t)b.items.size() < count + 1) b.items.resize(count + 1);
     bool away = l.board && !l.board->broken;
-    if (!away) rms(l.x, h, l.eps, l.ffn_norm, b.a.data()), b.brief.fill(b.a.data(), h);
+    if (!away && !l.form) rms(l.x, h, l.eps, l.ffn_norm, b.a.data()), b.brief.fill(b.a.data(), h);
     if (count) b.second.fill(l.mix, h);
     for (int i = 0; i <= count; i++) {
         Bench::Item& t = b.items[i];
-        t.inner = i ? l.inner : l.dense, t.phase = !i && away ? 2 : 0;
+        t.inner = i ? l.inner : l.dense, t.phase = !i && (away || l.form) ? 2 : 0;
         t.ticket = i ? tickets[i - 1] : nullptr, t.up = i ? up[i - 1] : nullptr, t.down = i ? down[i - 1] : l.down;
         t.wide.resize(2 * t.inner), t.half.resize(t.inner), t.out.resize(h);
     }
@@ -1686,7 +1694,11 @@ API int kibo_layer_end(Engine* e, const Layer* p, int count, Ticket* const* tick
         const int64_t t0 = now();
         for (int i : chosen) {
             Bench::Item& t = b.items[i];
-            if (t.phase) b.pieces.add(&t.mid, t.down, t.inner, h, t.out.data(), 2);
+            if (t.phase) b.pieces.add(&t.mid, t.down, t.inner, h, t.out.data(), l.form ? (int)(l.form >> 16 & 255) : 2);
+            else if (l.form) {
+                b.pieces.add(&b.second, t.up, h, t.inner, t.wide.data(), (int)(l.form & 255));
+                b.pieces.add(&b.second, l.third[i - 1], h, t.inner, t.wide.data() + t.inner, (int)(l.form >> 8 & 255));
+            }
             else if (i) b.pieces.add(&b.second, t.up, h, 2 * t.inner, t.wide.data(), 2);
             else {
                 b.pieces.add(&b.brief, l.gate, h, t.inner, t.wide.data(), 2);
@@ -1700,14 +1712,15 @@ API int kibo_layer_end(Engine* e, const Layer* p, int count, Ticket* const* tick
                 left--;
                 continue;
             }
-            kibo_gelu(t.wide.data(), t.wide.data() + t.inner, t.inner, t.half.data());
+            if (l.form) kibo_silu(t.wide.data(), t.wide.data() + t.inner, t.inner, t.half.data());
+            else kibo_gelu(t.wide.data(), t.wide.data() + t.inner, t.inner, t.half.data());
             t.mid.fill(t.half.data(), t.inner);
         }
         b.ns[3] += now() - t0;
     }
     return 1;
     };
-    if (!compute(count + (away ? 0 : 1))) return 0;
+    if (!compute(count + (away || l.form ? 0 : 1))) return 0;
     const int64_t t1 = now();
     b.sent.resize((remote + 1) * h);
     const bool came = away && l.board->fetch(b.sent.data(), l.board->out, (remote + 1) * h);
@@ -1730,6 +1743,11 @@ API int kibo_layer_end(Engine* e, const Layer* p, int count, Ticket* const* tick
             kibo_add(b.a.data(), h, &zero, l.weight + i, from < 0 ? b.sent.data() + (~from + 1) * h : b.items[from + 1].out.data(), 1);
         }
         mixed = b.a.data();
+    }
+    if (l.form) {
+        for (ptrdiff_t i = 0; i < h; i++) l.x[i] += mixed[i];
+        b.ns[5] += now() - t2;
+        return 1;
     }
     std::vector<float>& out = b.items[0].out;
     rms(mixed, h, l.eps, l.post2, b.a.data());

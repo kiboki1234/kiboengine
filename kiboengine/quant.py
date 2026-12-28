@@ -5,11 +5,13 @@ error menor que el de guardarla en BF16. Solo los expertos elegidos se leen del 
 """
 
 import ctypes
+import time
 
 import numpy as np
 
-from .core.store import Packed
-from .swarm import Swarm
+from .core.native import Layer
+from .core.store import Packed, Slot
+from .swarm import FADE, Swarm
 
 NAMES = dict(q="attn_q", k="attn_k", v="attn_v", o="attn_output")
 
@@ -18,6 +20,10 @@ class Quant(Swarm):
     def __init__(self, root, *, gpu_mib=0, hold=None, **options):
         self.gpu_mib = gpu_mib  # la tarjeta aún no calcula estos formatos
         super().__init__(root, gpu_mib=0, **options)
+        self.state, self.feed = np.empty(self.h, np.float32), np.empty((1, self.h), np.float32)
+        self.ahead_of, self.ahead_logits = None, np.empty(self.experts, np.float32)
+        self.picked, self.shares = np.empty((1, self.top), np.int64), np.empty((1, self.top), np.float32)
+        self.steps = [self.prepare(l) for l in range(self.n)]
 
     def load_layer(self, l):
         p, info, g = f"blk.{l}.", self.files.info, self.family
@@ -79,3 +85,108 @@ class Quant(Swarm):
 
     def job_format(self, l, single):
         return (6 if single else 5) | self.layers[l]["format"]
+
+    # ----- Un solo token: la capa entera va en el núcleo y aquí se decide qué se lee del disco -----
+
+    def prepare(self, l):
+        """Direcciones que el núcleo necesita para hacer la capa ``l`` con un solo token."""
+        w, after = self.layers[l], self.layers[l + 1] if l + 1 < self.n else None
+        step = Layer(**{k: w[k][0].address for k in "qkvo"})
+        for name in ("norm1", "norm2", "router", "q_norm", "k_norm", "sinks"):
+            if name in w:
+                w[name] = np.ascontiguousarray(w[name], np.float32)
+        plain = dict(attn_norm=w["norm1"], ffn_norm=w["norm2"], router=w["router"], sinks=w["sinks"], q_norm=w["q_norm"], k_norm=w["k_norm"])
+        plain.update(x=self.state, mix=self.feed, guess=self.ahead_logits, ids=self.picked, weight=self.shares)
+        for k, a in plain.items():
+            setattr(step, k, a.ctypes.data)
+        step.h, step.heads, step.groups, step.d, step.window = self.h, self.q, self.k, self.d, 0
+        step.inner, step.experts, step.top, step.eps = self.i, self.experts, self.top, self.eps
+        step.form, step.ask_form = w["format"] >> 8, sum(w[k][0].code << 8 * i for i, k in enumerate("qkvo"))
+        if after:
+            after["norm2"], after["router"] = (np.ascontiguousarray(after[k], np.float32) for k in ("norm2", "router"))
+            step.next_norm = after["norm2"].ctypes.data
+        return step
+
+    def preview(self, l):
+        return self.ahead_logits if self.ahead_of == l else super().preview(l)
+
+    def hurry(self, l, wanted):
+        """Pide ya los expertos que faltan, sin quitar otro que también hace falta ahora."""
+        cache, keys = self.cache, {(l, e) for e in wanted}
+        cache.busy |= keys
+        try:
+            for key in sorted(keys):
+                if key not in cache.items:
+                    slot = cache.place(key)
+                    if slot is None:
+                        return
+                    cache.misses += 1
+                    cache.hits -= 1  # al calcularlo constará como presente
+                    self.fetch(*key, slot, 0)
+        finally:
+            cache.busy -= keys
+
+    def step(self, l):
+        step, memory, (lib, engine), cache = self.steps[l], self.memory[l], self.engine, self.cache
+        a = time.perf_counter()
+        step.at, step.pos = memory.room(self.pos, 1), self.pos
+        step.room, step.keys, step.values = memory.keys.shape[1], memory.keys.ctypes.data, memory.values.ctypes.data
+        step.cos, step.sin = self.angles
+        soon = self.look is not None and l + 1 < self.n
+        step.next = self.layers[l + 1]["router"].ctypes.data if soon else None
+        lib.kibo_layer_begin(engine, ctypes.byref(step))
+        self.ahead_of = l + 1 if soon else None
+        b = time.perf_counter()
+        ids = self.picked
+        wanted = ids[0].tolist()
+        self.hurry(l, wanted)
+        slots = [cache.items.get((l, e)) for e in wanted]
+        if any(s is None or not (s.loading or s.state == Slot.DONE) for s in slots):
+            # Falta sitio para algún experto: se calculan por tandas.
+            self.hidden = self.state[None].copy()
+            mixed = np.ascontiguousarray(self.mix(l, self.feed, ids.copy(), self.shares.copy()), np.float32)
+            good = lib.kibo_layer_end(engine, ctypes.byref(step), 0, None, None, None, mixed.ctypes.data, None, 0)
+        else:
+            if self.look is not None:
+                self.look.learn(l, ids[0])
+            self.score[l] *= FADE if self.habit else 0.87
+            self.score[l][ids[0]] += 1
+            self.discard(l, wanted)
+            keys = [(l, e) for e in wanted]
+            for slot in slots:
+                if slot.ticket is not None:
+                    lib.kibo_raise(engine, slot.ticket)
+            cache.busy.update(keys)
+            cache.hits += len(wanted)
+            if self.look is not None:
+                if self.look.reach > 1:
+                    self.hidden = self.state[None].copy()
+                self.look_ahead(l)
+            Many = ctypes.c_void_p * len(slots)
+            gate, up, down = (Many(*(s.address[i] for s in slots)) for i in range(3))
+            step.third = ctypes.addressof(up)
+            good = lib.kibo_layer_end(engine, ctypes.byref(step), len(slots), Many(*(s.ticket for s in slots)), gate, down, None, None, 0)
+            for slot in slots:
+                slot.finish()
+            cache.busy.difference_update(keys)
+        if good != 1:
+            self.wipe()
+            raise IOError("No se pudo leer un experto del disco")
+        self.times["attention"] += b - a
+        self.times["experts"] += time.perf_counter() - b
+
+    def run(self, tokens):
+        self.ahead_of = None
+        if len(tokens) != 1 or self.trace:
+            return super().run(tokens)
+        if self.pos >= self.context:
+            raise ValueError("La entrada supera el contexto")
+        self.state[:] = self.embedding(tokens)[0]
+        angle = np.float32(self.pos) * self.inv
+        turn = (np.cos(angle) * self.rope_scale).astype(np.float32), (np.sin(angle) * self.rope_scale).astype(np.float32)
+        self.angles = turn[0].ctypes.data, turn[1].ctypes.data
+        for l in range(self.n):
+            self.step(l)
+            self.relieve()
+        self.pos += 1
+        return self.rms(self.state[None], self.norm)
