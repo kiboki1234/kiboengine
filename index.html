@@ -99,7 +99,7 @@ header a:not(.logo):hover{text-decoration:underline}@media(max-width:820px){head
 <div><h3>Leer un texto de 4.000 tokens</h3><p>Segundos hasta la primera palabra de la respuesta. Menos es mejor.</p><div id="c-read"></div></div>
 <div><h3>Una respuesta completa</h3><p>Segundos desde que preguntas hasta que termina, con una pregunta corta.</p><div id="c-total"></div></div>
 </div>
-<p class="note caveat">Son medidas de una o dos ejecuciones en un solo equipo, del 25 y el 26 de diciembre de 2026. Con menos RAM libre todo va más lento: dos días después, Gemma dio 7,3 tokens por segundo y gpt-oss-120b, entre 1,9 y 2. No se ha medido la calidad de los modelos con pruebas estándar. <a href="informe.html">El informe completo</a> cuenta el método, los datos y lo que no funcionó.</p>
+<p class="note caveat">Son medidas de una o dos ejecuciones en un solo equipo, del 25 y el 26 de diciembre de 2026. Con menos RAM libre todo va más lento: en días posteriores, Gemma dio 7,8 tokens por segundo y gpt-oss-120b, entre 1,9 y 2. Con conversaciones de agente, más largas, Gemma dio entre 5,1 y 5,9. No se ha medido la calidad de los modelos con pruebas estándar. <a href="informe.html">El informe completo</a> cuenta el método, los datos y lo que no funcionó.</p>
 </div></section>
 
 <style>
@@ -142,15 +142,17 @@ header a:not(.logo):hover{text-decoration:underline}@media(max-width:820px){head
 @media(max-width:860px){.lib{grid-template-columns:minmax(0,1fr)}.lib pre{font-size:13px;padding:16px}}
 </style>
 <section class="band" id="libreria"><div class="in lib">
-<div><h2>Úsalo en tu propia aplicación</h2><p class="lead">El motor también es una librería de Python. Tu programa conversa con el modelo sin abrir la ventana de KiboEngine.</p>
-<ul><li>Funciona en Windows y Linux, con Python 3.10 o posterior</li><li>No necesita PyTorch con los modelos de expertos</li><li>El modelo se descarga aparte</li><li>Por ahora, solo texto y sin herramientas para agentes</li></ul>
+<div><h2>Úsalo en tu propia aplicación o crea un agente</h2><p class="lead">El motor también es una librería de Python. Tu programa conversa con el modelo, y el modelo puede usar las herramientas que le des.</p>
+<ul><li>Funciona en Windows y Linux, con Python 3.10 o posterior</li><li>No necesita PyTorch con los modelos de expertos</li><li>El modelo se descarga aparte</li><li>Con herramientas hechas para leer y editar archivos, consultar tablas, ejecutar código, calcular y buscar en Wikipedia</li><li>Se conecta a herramientas de otros programas con MCP</li><li>Pide permiso antes de cambiar algo</li><li>Por ahora solo texto: las imágenes, el vídeo y el 3D están en la aplicación</li></ul>
 <p class="links"><a href="https://github.com/kiboki1234/kiboengine/blob/main/docs/LIBRERIA.md">Guía de la librería</a><a href="https://pypi.org/project/kiboengine/">Ver en PyPI</a></p></div>
 <div><pre tabindex="0" aria-label="Orden para instalar"><code>pip install kiboengine</code></pre>
 <pre tabindex="0" aria-label="Ejemplo en Python"><code>from kiboengine import Engine
 
 with Engine("models/gpt-oss-20b") as engine:
     for text in engine.chat("¿Qué es un átomo?"):
-        print(text, end="", flush=True)</code></pre></div>
+        print(text, end="", flush=True)</code></pre>
+<pre tabindex="0" aria-label="Orden para abrir un agente en una carpeta"><code>kiboengine agente MODELO --carpeta CARPETA</code></pre>
+<p class="note" style="margin-top:14px">Un agente trabaja en una carpeta y muestra cada paso. En ocho tareas sencillas, gpt-oss-20b y Gemma 4 acertaron todas y tardaron entre 23 segundos y casi 2 minutos. Los agentes todavía no están en la aplicación de Windows. <a href="informe.html">Ver las pruebas en el informe</a></p></div>
 </div></section>
 
 <style>
