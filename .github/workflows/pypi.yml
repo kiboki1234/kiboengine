@@ -32,6 +32,7 @@ jobs:
   probar:
     needs: construir
     strategy:
+      fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest, ubuntu-24.04-arm]
         python: ["3.10", "3.13"]

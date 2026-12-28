@@ -277,7 +277,7 @@ def datos(carpeta):
         except (sqlite3.Error, sqlite3.Warning) as exc:
             said = "solo se permiten consultas SELECT" if "not authorized" in str(exc) else exc
             if "no such" in str(exc):
-                db.set_authorizer(None)
+                db.set_authorizer(lambda *_: sqlite3.SQLITE_OK)  # quitarlo con None no vale en Python 3.10
                 known = [f"{n} ({', '.join(c[1] for c in db.execute(f'PRAGMA table_info({chr(34)}{n}{chr(34)})'))})" for (n,) in db.execute("SELECT name FROM sqlite_master WHERE type='table' LIMIT 20").fetchall() if '"' not in n]
                 said = f"{exc}. Tablas y columnas que hay: {'; '.join(known)}"
             raise ValueError(f"La consulta falló: {said}") from None
