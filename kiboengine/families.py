@@ -44,6 +44,10 @@ class Family:
         if self.hidden % self.multiple or self.inner % self.multiple or self.head % 8:
             raise ValueError("Dimensiones no admitidas por el motor nativo")
 
+    def shape(self, l):
+        """(grupos, dimensión) de la atención de una capa."""
+        return self.groups, self.head
+
     def rooms(self):
         """(grupos, dimensión, ventana) de la memoria de cada capa."""
         return [(self.groups, self.head, w) for w in self.window]

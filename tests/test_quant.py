@@ -231,3 +231,20 @@ def test_the_command_line_measures_with_the_card(pair, fake, tmp_path, monkeypat
     data = json.loads(out.read_text(encoding="utf-8"))
     assert data["gpu_error"] is None and data["gpu_hits"] > 0 and data["gpu_mib"] > 0 and "expertos_1" in data["gpu_steps_ms"]
     assert "expertos" in capsys.readouterr().out
+
+
+def test_reading_with_the_card_does_not_change_a_bit(pair, fake):
+    """Textos largos: los expertos y la atención de muchos tokens a la vez, en la tarjeta y en la CPU."""
+    root, _ = pair
+    text = np.random.default_rng(8).integers(0, VOCAB, 280).tolist()
+
+    def read(**options):
+        with small(root, **options) as m:
+            out = [m.forward(text[:200]), m.forward(text[200:201]), m.forward(text[201:260]), m.forward(text[260:261])]
+            return np.stack(out).tobytes(), m
+
+    expected, _ = read()
+    for bulk in (2, 40, "medir"):
+        got, m = read(gpu_mib=None, library=fake[1], cache_mib=20, look=1, bulk=bulk)
+        assert m.gpu_error is None and got == expected, bulk
+        assert bulk != 2 or m.gpu_seconds > 0

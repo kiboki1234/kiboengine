@@ -21,7 +21,7 @@ class Quant(Swarm):
     slow = 0.985  # lo que recuerda ``use`` de cada palabra a la siguiente
 
     def __init__(self, root, *, gpu_mib=0, hold=None, library=None, video_mib=512, awake=False, **options):
-        self.gpu_mib, self.card, self.reading = gpu_mib, None, False
+        self.gpu_mib, self.card, self.reading, self.fresh = gpu_mib, None, False, False
         super().__init__(root, gpu_mib=0, video_mib=video_mib, **options)
         self.state, self.feed = np.empty(self.h, np.float32), np.empty((1, self.h), np.float32)
         self.ahead_of, self.ahead_logits = None, np.empty(self.experts, np.float32)
@@ -32,6 +32,8 @@ class Quant(Swarm):
 
             try:
                 self.card = QuantCard(self, library=library, reserve_mib=video_mib, awake=awake)
+                if self.weigh and self.card.crew:
+                    self.few, self.few_dense = self.weigh_card(self.card.crew, self.card.crew.parts)
             except (GpuError, OSError, AttributeError) as exc:
                 self.gpu_error = str(exc)
 
@@ -46,13 +48,39 @@ class Quant(Swarm):
         self.card.close()
         self.card = None
 
+    def lose_gpu(self, error):
+        if self.card:
+            self.lose_card(str(error))
+        else:
+            super().lose_gpu(error)
+
+    def reader(self):
+        """La tarjeta para leer textos."""
+        return self.card.crew if self.card else None
+
+    def counts(self):
+        """Si lo que guarda la tarjeta cuenta: al escribir siempre, y al leer solo si también lee."""
+        return self.card is not None and (not self.reading or self.card.crew is not None)
+
     def away(self):
-        """Expertos que guarda la tarjeta. Al leer un texto los calcula todos la CPU, así que ahí no cuentan."""
-        return self.card.items if self.card and not self.reading else ()
+        return self.card.items if self.counts() else ()
 
     def present(self, l):
         here = self.cache.items.here[l]
-        return here | self.card.here[l] if self.card and not self.reading else here
+        return here | self.card.here[l] if self.counts() else here
+
+    def read_text(self, l, x, ids, wanted, rows, results):
+        if not (self.card and self.card.crew):
+            return super().read_text(l, x, ids, wanted, rows, results)
+        self.card.crew.form = self.layers[l]["format"]
+        busy, items = np.bincount(ids.reshape(-1), minlength=self.experts), self.card.items
+        away = [e for e in wanted if (l, e) in items or busy[e] >= self.few]
+        near = set(away)
+        self.gather(l, x, ids, [e for e in wanted if e not in near], rows, results)
+        away = self.soonest(l, away, items)
+        left = self.bulk(l, x, ids, away, rows, results, items) if away else ()
+        if left:
+            self.gather(l, x, ids, left, rows, results)
 
     def load_layer(self, l):
         p, info, g = f"blk.{l}.", self.files.info, self.family
@@ -103,6 +131,12 @@ class Quant(Swarm):
     def linears(self, x, *pairs):
         """Productos con la misma entrada. Las matrices del mismo formato van en un solo reparto entre hilos."""
         x = np.ascontiguousarray(x, np.float32)
+        if len(x) >= max(self.few_dense, 2) and (crew := self.reader() if self.card else None):
+            try:
+                out = [crew.submit(self.timed_gpu, crew.product, w, x).result() for w, _ in pairs]
+                return [y if b is None else np.add(y, b, y) for y, (_, b) in zip(out, pairs, strict=True)]
+            except GpuError as exc:
+                self.lose_card(str(exc))
         out = [np.empty((len(x), w.shape[0]), np.float32) for w, _ in pairs]
         for code in dict.fromkeys(w.code for w, _ in pairs):
             some = [(w, y) for (w, _), y in zip(pairs, out, strict=True) if w.code == code]
@@ -229,13 +263,20 @@ class Quant(Swarm):
     def run(self, tokens):
         self.ahead_of = None
         if len(tokens) != 1 or self.trace:
-            self.reading = True
+            self.reading = self.fresh = True
             try:
                 return super().run(tokens)
             finally:
                 self.reading = False
         if self.pos >= self.context:
             raise ValueError("La entrada supera el contexto")
+        if self.fresh and self.card and self.card.free:
+            try:
+                self.card.ready()
+                self.card.fill(self.use, self.cache)
+            except GpuError as exc:
+                self.lose_card(str(exc))
+        self.fresh = False
         self.state[:] = self.embedding(tokens)[0]
         angle = np.float32(self.pos) * self.inv
         turn = (np.cos(angle) * self.rope_scale).astype(np.float32), (np.sin(angle) * self.rope_scale).astype(np.float32)

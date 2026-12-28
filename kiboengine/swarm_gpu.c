@@ -159,6 +159,14 @@ static inline __attribute__((always_inline)) void gelu(int id, const float* wide
     mid[id] = (g * s) * u;
 }
 
+// Compuerta SiLU con la misma forma: cada token lleva seguidas sus compuertas y sus valores.
+INLINE void silu2(int id, const float* wide, float* mid, int count, int inner) {
+    if (id >= count) return;
+    const float* g = wide + (long long)(id / inner) * 2 * inner + id % inner;
+    float a = g[0], b = g[inner];
+    mid[id] = a / (1.0f + exponential(a * -1.0f)) * b;
+}
+
 // ----- Gemma 4, un token: atención, parte densa y puntuaciones ---------------------------------
 // Las matrices se guardan giradas: la unidad ``u`` de 16 bits del bloque ``g`` de todas las filas va seguida, así
 // los hilos vecinos leen posiciones vecinas. Unidades por bloque: 9 en Q4_0 y 105 en Q6_K.
@@ -963,7 +971,8 @@ INLINE void eight(const SHARED float* from, float* to) {
 #pragma unroll
     for (int i = 0; i < 4; i++) to[i] = a[i], to[4 + i] = b[i];
 }
-enum { MXFP4, BF16, Q4, TURNED, TALL };  // las dos últimas: Q4 y BF16 con la matriz girada, como la deja kibo_flip
+// PACKED más el tipo de GGUF, y 32 más si está girada.
+enum { MXFP4, BF16, Q4, TURNED, TALL, PACKED = 64 };  // TURNED y TALL: Q4 y BF16 con la matriz girada, como la deja kibo_flip
 
 // La memoria interna atiende a la vez a 32 hilos vecinos solo si piden 32 posiciones distintas de una misma fila de
 // 128 bytes. Por eso los hilos vecinos comparten carril y se reparten las filas y los tokens, y no al revés.
@@ -985,6 +994,29 @@ INLINE void tile_load(int id, int kind, const float* x, const void* weights, con
             float h = half_scale(scales[g]);
 #pragma unroll
             for (int i = 0; i < 16; i++) w[i] = twice(word, i) * h;
+        } else if (kind >= PACKED) {  // GGUF de formatos K: los mismos pesos que any_line en swarm.cpp
+            const int code = kind & 31, units = code == 14 ? 105 : code == 13 ? 88 : 72, in = d % 256, spot = in % 32 / 2;
+            const long long next = kind & 32 ? rows : 1;
+            const unsigned short* p = (const unsigned short*)weights + (kind & 32 ? (long long)(d / 256 * units) * rows + r : ((long long)r * (cols / 256) + d / 256) * units);
+            unsigned z[8], more[8];
+            if (code == 14) {
+                const int half = in / 128, k = in % 128 / 32, sc = (int)(p[(96 + in / 32) * next] >> in % 32 / 16 * 8 & 255);
+                const float f = half_float(p[104 * next]) * (float)(signed char)sc;
+#pragma unroll
+                for (int i = 0; i < 8; i++) z[i] = (unsigned)p[(32 * half + k % 2 * 16 + spot + i) * next] >> k / 2 * 4, more[i] = (unsigned)p[(64 + 16 * half + spot + i) * next] >> 2 * k;
+#pragma unroll
+                for (int i = 0; i < 16; i++) w[i] = (float)((int)((z[i / 2] >> i % 2 * 8 & 15) | (more[i / 2] >> i % 2 * 8 & 3) << 4) - 32) * f;
+            } else {
+                const int part32 = in / 32, i64 = part32 / 2, j = part32 % 2, five = code == 13;
+                const unsigned s0 = p[2 * next] | (unsigned)p[3 * next] << 16, s1 = p[4 * next] | (unsigned)p[5 * next] << 16, s2 = p[6 * next] | (unsigned)p[7 * next] << 16;
+                const unsigned big = part32 < 4 ? s0 & 0x3f3f3f3f : (s2 & 0x0f0f0f0f) | (s0 >> 6 & 0x03030303) << 4;
+                const unsigned less = part32 < 4 ? s1 & 0x3f3f3f3f : (s2 >> 4 & 0x0f0f0f0f) | (s1 >> 6 & 0x03030303) << 4;
+                const float f = half_float(p[0]) * (float)(big >> part32 % 4 * 8 & 255), m = half_float(p[next]) * (float)(less >> part32 % 4 * 8 & 255);
+#pragma unroll
+                for (int i = 0; i < 8; i++) z[i] = (unsigned)p[((five ? 24 : 8) + 16 * i64 + spot + i) * next] >> 4 * j, more[i] = five ? (unsigned)p[(8 + spot + i) * next] >> (2 * i64 + j) : 0;
+#pragma unroll
+                for (int i = 0; i < 16; i++) w[i] = (float)(int)((z[i / 2] >> i % 2 * 8 & 15) | (more[i / 2] >> i % 2 * 8 & 1) << 4) * f - m;
+            }
         } else if (kind == TALL) {
             const unsigned short* p = (const unsigned short*)weights + (long long)d * rows + r;
 #pragma unroll
@@ -1268,6 +1300,8 @@ KERNEL void kibo_tile3(const float* x, const void* w, const u8* scales, const fl
 KERNEL void kibo_tile4(const float* x, const void* w, const u8* scales, const float* bias, float* y, int rows, int cols, int n) {
     tile(TALL, x, w, scales, bias, y, rows, cols, n);
 }
+KERNEL void kibo_tilek(const float* x, const void* w, float* y, int rows, int cols, int n, int kind) { tile(kind, x, w, 0, 0, y, rows, cols, n); }
+KERNEL void kibo_silu2(const float* wide, float* mid, int count, int inner) { silu2(ROW, wide, mid, count, inner); }
 KERNEL void kibo_match(const float* q, const float* keys, float* scores, int queries, int seen, int wide, int d, int each, int start, int first, int n, int window) {
     int id = __nvvm_read_ptx_sreg_tid_x(), block = __nvvm_read_ptx_sreg_ctaid_x(), across = (seen + 63) / 64;
     int k0 = block % across * 64, q0 = block / across * 32;

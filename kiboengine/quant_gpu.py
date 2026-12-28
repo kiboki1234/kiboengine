@@ -11,11 +11,86 @@ from pathlib import Path
 
 import numpy as np
 
-from .gemma_gpu import CALLS, CHUNK, Board, Card
-from .swarm_gpu import MIB, GpuError, Vigil
+from . import reading
+from .gemma_gpu import CALLS, Board, Card, Crew
+from .swarm_gpu import MIB, ROWS, TILE, GpuError, Vigil
+from .swarm_gpu import TOKENS as WIDTH
 
 KERNELS = "flip", "crowdk", "narrowk", "vigil"
+BYTES = {12: 144, 13: 176, 14: 210}  # de cada bloque de 256 pesos
 GROUP = 32  # sitios que se piden juntos: la tarjeta reserva por bloques de 2 MiB y uno a uno se perdería una cuarta parte
+
+
+class QuantCrew(Crew):
+    """La tarjeta al leer un texto: muchos tokens a la vez, con los mismos bits que la CPU."""
+
+    NAMES = "flip", "tilek", "silu2", "match", "weigh", "mingle"
+
+    def __init__(self, card, module, desk):
+        self.form = card.model.layers[0]["format"]
+        super().__init__(card, module, desk)
+
+    @classmethod
+    def sizes(cls, m, shapes, desk):
+        wide = m.q * m.d
+        return [4 * cls.BATCH * s for s in (max(wide, m.h), max(wide, 2 * m.i, m.h), m.i, m.h)] + [desk]
+
+    def tile(self, turned, x, weight, y, rows, cols, n, code):
+        self.block("tilek", TILE * -(-rows // ROWS) * -(-n // WIDTH), (x, weight, y), (rows, cols, n, 64 + code + 32 * turned))
+
+    def product(self, weight, x):
+        """x @ W.T con una matriz de la RAM."""
+        rows, cols = weight.shape
+        out = self.model.pool.take((len(x), rows))
+        self.upload(self.staging, weight.data)
+        for a in range(0, len(x), self.BATCH):
+            part = np.ascontiguousarray(x[a : a + self.BATCH], np.float32)
+            self.upload(self.xs, part)
+            self.tile(False, self.xs, self.staging, self.wides, rows, cols, len(part), weight.code)
+            self.download(out[a : a + len(part)], self.wides)
+        return out
+
+    def expert(self, place, x):
+        m, out, turned = self.model, self.model.pool.take(x.shape), place != self.staging
+        gate, down = self.form >> 8 & 255, self.form >> 24 & 255
+        after = place + 2 * m.i * m.h // 256 * BYTES[gate]
+        for a in range(0, len(x), self.BATCH):
+            part = np.ascontiguousarray(x[a : a + self.BATCH], np.float32)
+            n = len(part)
+            self.upload(self.xs, part)
+            self.tile(turned, self.xs, place, self.wides, 2 * m.i, m.h, n, gate)
+            self.block("silu2", m.i * n, (self.wides, self.mids), (m.i * n, m.i), 128)
+            self.tile(turned, self.mids, after, self.outs, m.h, m.i, n, down)
+            self.download(out[a : a + n], self.outs)
+        return out
+
+    def exact(self):
+        """Un experto de cada formato con varios tokens, tal como llega del disco y girado, y una atención."""
+        m, r = self.model, np.random.default_rng(2)
+        x = r.standard_normal((13, m.h)).astype(np.float32)
+        for form in {w["format"] for w in m.layers}:
+            self.form, parts = form, self.card.sample(form, r)
+            kinds = [form >> 8 * i & 255 for i in (1, 2, 3)]
+            gate, up, mid, y = (np.empty((13, n), np.float32) for n in (m.i, m.i, m.i, m.h))
+            many = lambda x, w, rows, code, y: m.lib.kibo_many(x.ctypes.data, 13, w.ctypes.data, rows, x.shape[1], code, y.ctypes.data)
+            many(x, parts[0], m.i, kinds[0], gate), many(x, parts[1], m.i, kinds[1], up)
+            for a, b, c in zip(gate, up, mid, strict=True):
+                m.lib.kibo_silu(a.ctypes.data, b.ctypes.data, m.i, c.ctypes.data)
+            many(mid, parts[2], m.h, kinds[2], y)
+            place = self.card.free[-1]
+
+            def both(parts=parts, place=place):
+                self.store(self.staging, parts)
+                plain = self.expert(self.staging, x)
+                self.card.put(place, parts)
+                return plain, self.expert(place, x)
+
+            if any(z.tobytes() != y.tobytes() for z in self.submit(both).result()):
+                return False
+            self.parts = parts
+        self.form = m.layers[0]["format"]
+        self.parts = self.card.sample(self.form, r)
+        return reading.exact(self, m.lib, m.engine[1])
 
 
 class QuantCard(Card):
@@ -48,7 +123,7 @@ class QuantCard(Card):
             setattr(b, k, ctypes.cast(getattr(self.lib, call), ctypes.c_void_p).value)
         b.context = self.context.value
         self.expert_bytes, self.reserve = -(-m.expert_bytes // 256) * 256, reserve_mib * MIB
-        self.staging = self.alloc(min(CHUNK, 2 * self.expert_bytes))
+        self.staging = self.alloc(max(2 * self.expert_bytes, *(w[k][0].nbytes for w in m.layers for k in "qkvo")))
         b.ints, b.out = self.alloc(2 * m.h + m.h // 4), self.alloc(4 * m.h * (m.top + 1))
         b.wides, b.mints, b.munits, b.msums = (self.alloc(k * m.i * m.top) for k in (8, 2, 1, 1))
         if self.awake:
@@ -56,11 +131,20 @@ class QuantCard(Card):
             b.watch = self.vigil.handle
         self.here = np.zeros((m.n, m.experts), bool)
         self.items, self.free, self.hits, self.copies = {}, [], 0, 0
+        # Sitio para leer textos: va antes que los expertos, que se quedan con todo lo demás.
+        desk = min(reading.DESK // 2, 6 * MIB + 64 * m.context * m.d)
+        free, total = ctypes.c_size_t(), ctypes.c_size_t()
+        self.call("cuMemGetInfo_v2", ctypes.byref(free), ctypes.byref(total))
+        if free.value > sum(QuantCrew.sizes(m, (), desk)) + self.reserve + 64 * self.expert_bytes or self.model.gpu_mib:
+            self.crew = QuantCrew(self, module, desk)
         self.settle()
         if not self.free:
             raise GpuError("No queda memoria de vídeo libre")
         if not self.check():
             raise GpuError("Esta tarjeta no da los mismos resultados que la CPU")
+        if self.crew and not self.crew.exact():  # leer se queda en la CPU
+            self.crew.close()
+            self.crew = None
         self.slots = len(self.free)
         self.used = self.slots * self.expert_bytes
 
@@ -94,18 +178,37 @@ class QuantCard(Card):
         self.put(place, parts)
         self.copies += 1
 
+    def sample(self, form, r):
+        """Un experto al azar con los formatos ``form``."""
+        m, parts = self.model, []
+        for i, rows, cols in ((1, m.i, m.h), (2, m.i, m.h), (3, m.h, m.i)):
+            code = form >> 8 * i & 255
+            raw = r.integers(0, 256, (rows * cols // 256, BYTES[code]), np.uint8)
+            raw[:, slice(208, 210) if code == 14 else slice(0, 4)] = r.uniform(1e-4, 4e-4, (len(raw), 1 if code == 14 else 2)).astype(np.float16).view(np.uint8)
+            parts.append(raw.reshape(-1))
+        return parts
+
+    def fill(self, use, cache):
+        """De una vez, los expertos más usados que ya están en la RAM: así la respuesta empieza a toda velocidad."""
+        order = np.where(cache.items.here & ~self.here, use, 0).ravel()
+        for i in np.argsort(-order, kind="stable")[: len(self.free)].tolist():
+            key = divmod(i, use.shape[1])
+            slot = cache.items.get(key)
+            if order[i] <= 0:
+                break
+            if slot is None or key in cache.busy or slot.loading or slot.state != slot.DONE:
+                continue
+            self.keep(key, slot.parts)
+            self.here[key] = True
+            cache.free.append(cache.items.pop(key))
+
     def check(self):
         """Un experto al azar de cada formato debe dar aquí los mismos bits que en la CPU."""
         m, b, r = self.model, self.board, np.random.default_rng(0)
-        sizes = {12: 144, 13: 176, 14: 210}
         place = self.free[-1]
         for form in {w["format"] for w in m.layers}:
             kinds = [form >> 8 * i & 255 for i in (1, 2, 3)]
-            parts = []
-            for code, rows, cols in zip(kinds, (m.i, m.i, m.h), (m.h, m.h, m.i), strict=True):
-                raw = r.integers(0, 256, (rows * cols // 256, sizes[code]), np.uint8)
-                raw[:, slice(208, 210) if code == 14 else slice(0, 4)] = r.uniform(1e-4, 4e-4, (len(raw), 1 if code == 14 else 2)).astype(np.float16).view(np.uint8)
-                parts.append(raw.reshape(-1))
+            parts = self.sample(form, r)
             x = r.standard_normal(m.h).astype(np.float32)
             gate, up, mid, y, got = (np.empty(n, np.float32) for n in (m.i, m.i, m.i, m.h, m.h))
             short = lambda x, w, rows, cols, code, y: m.lib.kibo_short(x.ctypes.data, w.ctypes.data, rows, cols, code, y.ctypes.data)

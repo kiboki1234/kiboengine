@@ -576,6 +576,10 @@ API void kibo_brief_input(const float* x, ptrdiff_t cols, int16_t* v, float* uni
     s.release();
 }
 
+API void kibo_many(const float* x, ptrdiff_t n, const uint8_t* w, ptrdiff_t rows, ptrdiff_t cols, int kind, float* y) {
+    k_many(kind, x, n, w, cols, rows, 0, rows, y);
+}
+
 API void kibo_lines(const uint8_t* w, ptrdiff_t rows, ptrdiff_t cols, int kind, float* out) {
     for (ptrdiff_t r = 0; r < rows; r++) any_line(kind, w + r * (cols / 256 * k_bytes(kind)), cols, out + r * cols);
 }

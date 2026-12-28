@@ -93,6 +93,7 @@ def native():
         ("q6", None, P, N, P, N, N, P),
         ("q6_rows", None, P, N, N, P),
         ("brief_input", None, P, N, P, P, P),
+        ("many", None, P, N, P, N, N, I, P),
         ("lines", None, P, N, N, I, P),
         ("short", None, P, P, N, N, I, P),
         ("layer_begin", None, P, P),

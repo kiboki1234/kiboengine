@@ -38,17 +38,23 @@ if not mark.exists():
 out = ROOT / "artifacts" / "qwen30" / time.strftime("%Y%m%d-%H%M%S")
 out.mkdir(parents=True)
 question = "¿Por qué cambia la duración del día a lo largo del año? Explícalo en español en tres oraciones."
-cases = (("procesador", ["--pace", "normal", "--gpu-mib", "0"]), ("tarjeta", ["--pace", "normal"]), ("tarjeta-2", ["--pace", "normal"]), ("tarjeta-ultra", ["--pace", "ultra"]))
-for name, more in cases:
+long = (ROOT / "README.md").read_text(encoding="utf-8")[:8000] + "\n\nResume este texto en tres oraciones."
+cases = (
+    ("tarjeta", question, 200, ["--pace", "normal"]),
+    ("tarjeta-ultra", question, 200, ["--pace", "ultra"]),
+    ("lectura-tarjeta", long, 120, ["--pace", "normal", "--context", "6000"]),
+    ("lectura-procesador", long, 120, ["--pace", "normal", "--context", "6000", "--gpu-mib", "0"]),
+)
+for name, prompt, count, more in cases:
     free = psutil.virtual_memory().available / 2**30
     print(f"\n=== {name} === RAM libre al empezar: {free:.1f} GiB", flush=True)
     with (out / "ram-libre.txt").open("a", encoding="utf-8") as f:
         f.write(f"{name} {free:.2f}\n")
     with (out / f"{name}-errores.txt").open("w", encoding="utf-8") as errors:
-        done = subprocess.run([sys.executable, "-B", "-m", "kiboengine.swarm", str(to), "--prompt", question, "--new-tokens", "200", "--metrics", str(out / f"{name}.json"), *more], cwd=ROOT, check=False, stderr=errors)
+        done = subprocess.run([sys.executable, "-B", "-m", "kiboengine.swarm", str(to), "--prompt", prompt, "--new-tokens", str(count), "--metrics", str(out / f"{name}.json"), *more], cwd=ROOT, check=False, stderr=errors)
     if done.returncode:
         print("ERROR:", (out / f"{name}-errores.txt").read_text(encoding="utf-8", errors="replace")[-1500:])
 for p in sorted(out.glob("*.json")):
     d = json.loads(p.read_text(encoding="utf-8"))
-    print(f"{p.stem}: {d['tokens_per_s']} tokens/s, {d['rss_peak_mib'] / 1024:.1f} GiB de RAM, {d['gpu_mib']} MiB de tarjeta, primera palabra en {d['first_token_s']} s. {d['gpu_error'] or ''}")
+    print(f"{p.stem}: {d['tokens_per_s']} tokens/s, {d['rss_peak_mib'] / 1024:.1f} GiB de RAM, {d['gpu_mib']} MiB de tarjeta, {d['prompt_tokens']} tokens leídos, primera palabra en {d['first_token_s']} s. {d['gpu_error'] or ''}")
 print("\nListo. Resultados en", out)

@@ -407,7 +407,7 @@ class Swarm(Reader):
         done, (lib, engine) = np.empty(1, np.int64), self.engine
 
         def here():
-            job = Job(None, *place, *([a.ctypes.data for a in extras] or [None, None]), x.ctypes.data, out.ctypes.data, n, self.i, self.h, 0, self.family.kind)
+            job = Job(None, *place, *([a.ctypes.data for a in extras] or [None, None]), x.ctypes.data, out.ctypes.data, n, self.i, self.h, 0, self.job_format(0, False))
             lib.kibo_start(engine, ctypes.byref(job))
             while not lib.kibo_collect(engine, done.ctypes.data, 1):
                 pass
