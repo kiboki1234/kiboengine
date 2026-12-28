@@ -22,8 +22,20 @@ from kiboengine.tuning import read_gpu  # noqa: E402
 p = argparse.ArgumentParser()
 p.add_argument("model", type=Path)
 p.add_argument("--solo", nargs="*", default=["propio", "general", "general-ultra", "propio-ultra", "fabrica"])
+p.add_argument("--afinar", action="store_true", help="Prueba repartos distintos de llama.cpp para elegir el mejor")
 p.add_argument("--fuera", type=Path, default=ROOT / "artifacts" / "general")
 a = p.parse_args()
+cores = str(psutil.cpu_count(logical=False) or 4)
+BATCH = ["--ubatch-size", "2048", "--batch-size", "2048"]
+OTHERS = {  # todos con una conversación, los pesos leídos con mmap y el margen de fábrica en la tarjeta
+    "lote-grande": ["--threads", cores, *BATCH],
+    "expertos-cpu": ["--threads", cores, *BATCH, "--cpu-moe", "--no-repack"],
+    "expertos-cpu-mitad": ["--threads", str(max(1, int(cores) // 2)), *BATCH, "--cpu-moe", "--no-repack"],
+    "cache-cpu-95": ["--threads", cores, "--moe-cache-fit", "--moe-cache-cpu-share", "0.95", "--no-repack", "--load-mode", "mmap"],
+    "cache-cpu-50": ["--threads", cores, "--moe-cache-fit", "--moe-cache-cpu-share", "0.5", "--no-repack", "--load-mode", "mmap"],
+}
+if a.afinar:
+    a.solo = [*OTHERS, "propio-ultra"]
 file = gguf_file(a.model)
 out = a.fuera / time.strftime("%Y%m%d-%H%M%S")
 out.mkdir(parents=True)
@@ -36,10 +48,12 @@ log = (out / "registro.txt").open("w", encoding="utf-8")
 sys.stderr = log
 
 for name in a.solo:
-    pace = "ultra" if name.endswith("ultra") else "normal"
+    pace = "ultra" if name.endswith("ultra") or name in OTHERS else "normal"
     general.arrange = ours
     if name == "fabrica":
         general.arrange = lambda path, s, pc, pace, context: (["--model", str(path), "--ctx-size", str(context)], dict(context=context, where="", fits=True))
+    if name in OTHERS:
+        general.arrange = lambda path, s, pc, pace, context, more=OTHERS[name]: (["--model", str(path), "--ctx-size", str(context), "--parallel", "1", "--cache-ram", "0", *more], dict(context=context, where="", fits=True))
     ram, card = psutil.virtual_memory().available, read_gpu()
     print(f"\n=== {name} === RAM libre: {ram / 2**30:.1f} GiB", flush=True)
     print(f"\n=== {name} ===", file=log, flush=True)
