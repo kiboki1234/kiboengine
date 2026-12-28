@@ -115,6 +115,52 @@ def test_card_holds_the_fixed_part(tiny, fake):
     assert limit == 160
 
 
+def test_card_grows_with_the_conversation(tiny, fake, monkeypatch):
+    """La memoria de la conversación empieza corta en la tarjeta, crece quitando expertos y encoge en la siguiente."""
+    from kiboengine.gemma_gpu import Card
+
+    folder, model = tiny
+    words = np.random.default_rng(6).integers(3, 320, 200).tolist()
+
+    def talk(m, sizes):
+        out = [m.forward(words[:20])]
+        for i, t in enumerate(words[20:], 20):
+            out.append(m.forward(words[i : i + 1]))
+            wide = [r for r, w in zip(m.card.ring, m.window, strict=True) if not w]
+            sizes.append((wide[0], len(m.card.items) + len(m.card.free)))
+            assert m.card.slots == sizes[-1][1] and m.card.here.sum() == len(m.card.items)
+        return np.stack(out).tobytes()
+
+    fake[0].fake_set(-1, ctypes.c_double(0))
+    options = dict(context=256, cache_mib=1, threads=2, look=1, gpu_mib=None, library=fake[1])
+    with open_model(folder, **options) as m:
+        whole = talk(m, [])
+        assert not m.card.crew or isinstance(m.table.data, np.memmap)  # la copia de la RAM sobraba
+    fake[0].fake_set(-1, ctypes.c_double(0))
+    monkeypatch.setattr(Card, "START", 32)
+    with open_model(folder, **options) as m:
+        assert m.card, m.gpu_error
+        sizes = []
+        assert talk(m, sizes) == whole
+        assert [s for s in dict.fromkeys(r for r, _ in sizes)] == [32, 64, 128, 256] and sizes[-1][1] < sizes[0][1]
+        m.reset()
+        again = []
+        assert talk(m, again) == whole and again[0] == sizes[0]
+        # Sin sitio para crecer ni expertos que quitar, sigue la CPU.
+        m.reset()
+        m.forward(words[:1])
+        while m.card.yield_slot():
+            pass
+        fake[0].fake_full()
+        for t in words[1:60]:
+            m.forward([t])
+        assert m.card is None and "cuMemAlloc" in m.gpu_error
+        with torch.no_grad():
+            expected = model(input_ids=torch.tensor([words[:61]]), use_cache=False).logits[0, -1].numpy()
+        assert np.abs(m.forward(words[60:61]) - expected).mean() < 2e-4 * np.abs(expected).max()
+        assert not isinstance(m.table.data, np.memmap)  # la parte fija volvió a la RAM
+
+
 def test_formats_match_the_reference():
     from gguf import GGMLQuantizationType as T
     from gguf.quants import dequantize, quantize

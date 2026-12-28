@@ -148,6 +148,8 @@ class Crew:
 class Card:
     """``model``: un Gemma ya cargado en RAM."""
 
+    START, MOST = 2048, 8192  # tokens que caben en las capas globales al empezar y como mucho
+
     def __init__(self, model, *, reserve_mib=512, library=None, awake=False):
         self.model, self.context = model, ctypes.c_void_p()
         self.awake, self.vigil, self.crew = awake, None, None
@@ -202,10 +204,13 @@ class Card:
         shapes = [f.shape(l) for l in range(m.n)]
         wide = max(m.q * d for _, d in shapes)
         # La ventana guarda exactamente lo que se puede ver. Las capas globales, el contexto hasta un máximo.
-        self.ring = [min(w or m.context, w or 8192) for w in m.window]
+        # Estas empiezan cortas y crecen con la conversación: mientras sobre, ese sitio es para expertos.
+        self.limit = min(m.context, self.MOST)
+        self.reserve = reserve_mib * MIB
+        self.ring = [w or min(self.limit, self.START) for w in m.window]
         weights = sum(m.layers[l][k].nbytes for l in range(m.n) for k in m.layers[l] if hasattr(m.layers[l][k], "code")) + m.table.nbytes
         memory = sum(8 * r * k * d for r, (k, d) in zip(self.ring, shapes, strict=True))
-        most = max(self.ring) * m.q
+        most = max(self.limit, *self.ring) * m.q
         work = CHUNK + 4 * most * 2 + 8 * TOKENS * max(k * d for k, d in shapes) + 64 * wide + 8 * m.table.shape[0] + 4 * MIB
         free, total = ctypes.c_size_t(), ctypes.c_size_t()
         self.call("cuMemGetInfo_v2", ctypes.byref(free), ctypes.byref(total))
@@ -236,7 +241,7 @@ class Card:
             self.upload(step.g_norms, np.concatenate((w["attn_q_norm"].ravel(), w["attn_k_norm"].ravel())).astype(np.float32))
             step.g_keys, step.g_values = (self.alloc(4 * groups * d * self.ring[l]) for _ in range(2))
             step.ring = self.ring[l]
-        self.limit = min([r for r, w in zip(self.ring, m.window, strict=True) if not w], default=m.context)
+        self.stale = set()  # capas cuyas claves hay que volver a copiar enteras
         self.used = weights + memory + work
         if self.awake:
             self.vigil = Vigil(m.lib, self.lib, self.context, self.kernels["vigil"], self.alloc(16384))
@@ -246,21 +251,70 @@ class Card:
         self.items, self.free, self.hits, self.copies = {}, [], 0, 0
         self.expert_bytes = m.expert_bytes
         self.call("cuMemGetInfo_v2", ctypes.byref(free), ctypes.byref(total))
-        desk = min(reading.DESK // 2, 6 * MIB + 64 * max(self.ring) * max(d for _, d in shapes))
+        desk = min(reading.DESK // 2, 6 * MIB + 64 * max(self.limit, *self.ring) * max(d for _, d in shapes))
         if free.value > sum(Crew.sizes(m, shapes, desk)) + (reserve_mib + 16) * MIB:
             self.crew = Crew(self, module, desk)
             if not self.crew.exact():  # leer se queda en la CPU
                 self.crew.close()
                 self.crew = None
-            self.call("cuMemGetInfo_v2", ctypes.byref(free), ctypes.byref(total))
-        for _ in range(max(0, (free.value - reserve_mib * MIB) // self.expert_bytes)):
+        self.settle()
+        if self.free and (m.top > 8 or not self.check()):
+            self.free = []
+        self.slots = len(self.free)
+        self.hosts = self.slots > 0  # admite expertos, aunque en este momento no quepa ninguno
+
+    def settle(self):
+        """Reparte entre los expertos la memoria que queda por encima de la reserva."""
+        free, total = ctypes.c_size_t(), ctypes.c_size_t()
+        self.call("cuMemGetInfo_v2", ctypes.byref(free), ctypes.byref(total))
+        for _ in range(max(0, (free.value - self.reserve) // self.expert_bytes)):
             try:
                 self.free.append(self.alloc(self.expert_bytes))
             except GpuError:
                 break  # otra aplicación tomó memoria entretanto
-        if self.free and (m.top > 8 or not self.check()):
-            self.free = []
-        self.slots = len(self.free)
+
+    def yield_slot(self):
+        """Devuelve a la tarjeta el sitio de un experto: uno vacío o el que menos se usa."""
+        if not self.free:
+            if not self.items:
+                return False
+            worst = min(self.items, key=lambda k: self.model.use[k])
+            self.here[worst] = False
+            self.free.append(self.items.pop(worst))
+        self.call("cuMemFree_v2", ctypes.c_uint64(self.free.pop()))
+        self.slots -= 1
+        return True
+
+    def fit(self, pos):
+        """Ajusta a la conversación el sitio de las capas globales. Crece al doble y encoge al empezar otra."""
+        wide = [l for l, w in enumerate(self.model.window) if not w]
+        now, size = min((self.ring[l] for l in wide), default=self.limit), min(self.limit, self.START)
+        while size <= pos and size < self.limit:
+            size = min(self.limit, 2 * size)
+        if not wide or size == now or (size < now and self.done):
+            return
+        shapes = [self.model.family.shape(l) for l in wide]
+        for l in wide:
+            step = self.model.steps[l]
+            self.call("cuMemFree_v2", ctypes.c_uint64(step.g_keys))
+            self.call("cuMemFree_v2", ctypes.c_uint64(step.g_values))
+        if self.hosts and size > now:
+            for _ in range(-(-sum(8 * k * d * (size - now) for k, d in shapes) // self.expert_bytes)):
+                self.yield_slot()
+        for l, (k, d) in zip(wide, shapes, strict=True):
+            step, places = self.model.steps[l], []
+            while len(places) < 2:
+                try:
+                    places.append(self.alloc(4 * k * d * size))
+                except GpuError:
+                    if not self.yield_slot():
+                        raise
+            step.g_keys, step.g_values = places
+            step.ring = self.ring[l] = size
+            self.stale.add(l)
+        if self.hosts and size < now:
+            self.settle()
+            self.slots = len(self.free) + len(self.items)
 
     def matrix(self, *parts):
         """Matrices con las mismas columnas, una debajo de otra, giradas en la propia tarjeta."""
@@ -375,20 +429,22 @@ class Card:
 
     def catch_up(self, pos):
         """Copia las claves y los valores que calculó la CPU desde el último token de la tarjeta."""
-        if self.done >= pos:
-            self.done = pos
-            return
+        self.done = min(self.done, pos)
         self.call("cuCtxSetCurrent", self.context)
+        self.fit(pos)
+        if self.done == pos and not self.stale:
+            return
         m = self.model
         for l in range(m.n):
             memory, (groups, d), step = m.memory[l], m.family.shape(l), m.steps[l]
-            for a in range(max(self.done, pos - self.ring[l] + 1, 0), pos, TOKENS):
+            for a in range(max(0 if l in self.stale else self.done, pos - self.ring[l] + 1, 0), pos, TOKENS):
                 n = min(TOKENS, pos - a)
                 at = a - memory.base
                 part = np.stack((memory.keys[:, at : at + n], memory.values[:, at : at + n]), 1).transpose(2, 1, 0, 3)
                 self.upload(self.moving, part)
                 self.run("keep", part.size, (self.moving, step.g_keys, step.g_values), (groups, d, self.ring[l], a, n))
         self.done = pos
+        self.stale.clear()
 
     def touch(self):
         if self.vigil:

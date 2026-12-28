@@ -13,15 +13,18 @@ import numpy as np
 from .core.native import Layer
 from .core.store import Slot
 from .gemma_gpu import Card
-from .swarm import Swarm
+from .swarm import FADE, Swarm
 from .swarm_gpu import GpuError
 
 SHARED = ("attn_q", "attn_k", "attn_v", "attn_output", "ffn_gate", "ffn_up", "ffn_down")
+PLACES = dict(zip(SHARED, ("q", "k", "v", "o", "gate", "up", "down"), strict=True))  # su nombre en el núcleo
 NORMS = ("attn_norm", "attn_q_norm", "attn_k_norm", "post_attention_norm", "ffn_norm", "post_ffw_norm", "post_ffw_norm_1")
 NORMS += ("post_ffw_norm_2", "pre_ffw_norm_2", "layer_output_scale", "ffn_gate_inp")
 
 
 class Gemma(Swarm):
+    slow = 0.985  # lo que recuerda ``use`` de cada palabra a la siguiente: aquí lo aplica la tarjeta
+
     def __init__(self, root, *, gpu_mib=None, library=None, video_mib=512, awake=False, **options):
         # Los expertos son pequeños: enviarlos uno a uno a la tarjeta frena. En ella va la parte fija del modelo.
         # Con una cantidad en ``gpu_mib`` se usa para expertos, como en los demás modelos. Con 0, para nada.
@@ -37,8 +40,40 @@ class Gemma(Swarm):
                     # La parte fija ya vive en la tarjeta: sin viaje, compensa antes.
                     self.few, _ = self.weigh_card(self.card.crew, self.card.crew.parts)
                     self.few_dense = 32 if self.few < 10**9 else 10**9
+                self.lighten()
             except (GpuError, OSError, AttributeError) as exc:
                 self.gpu_error = str(exc)
+
+    def lighten(self):
+        """Suelta la copia en RAM de la parte fija, que ya calcula la tarjeta: ese sitio vale más para expertos.
+
+        Queda enlazada al archivo del disco. No ocupa RAM mientras no se toque, y si la tarjeta falla a mitad
+        de una palabra el núcleo sigue leyéndola de ahí. Al leer textos solo se usa si la tarjeta también lee.
+        """
+        if not self.card.crew or self.few >= 10**9:
+            return
+        before = self.fixed_bytes()
+        self.lend(lambda key: self.linked(key))
+        self.given, self.few_dense = True, 2  # desde dos tokens: en la CPU habría que traerla del disco
+        self.cache.limit = max(self.cache.limit, min(self.most, self.cache.limit + before // self.expert_bytes))
+
+    def regain(self):
+        """Vuelve a cargar en RAM lo que solo estaba en la tarjeta."""
+        if getattr(self, "given", False):
+            self.given = False
+            self.cache.shrink(max(self.cache.minimum, self.cache.made - self.fixed_bytes() // self.expert_bytes))
+            self.lend(self.packed)
+
+    def fixed_bytes(self):
+        return self.table.nbytes + sum(w[n].nbytes for w in self.layers for n in SHARED if n in w)
+
+    def lend(self, get):
+        for l, w in enumerate(self.layers):
+            for name in SHARED:
+                if name in w:
+                    w[name] = get(f"blk.{l}.{name}.weight")
+                    setattr(self.steps[l], PLACES[name], w[name].address)
+        self.table = get("token_embd.weight")
 
     def close(self):
         if getattr(self, "card", None):
@@ -69,6 +104,7 @@ class Gemma(Swarm):
         self.gpu_error = reason
         self.card.close()
         self.card = None
+        self.regain()
 
     def lose_gpu(self, error):
         if getattr(self, "card", None):
@@ -245,11 +281,10 @@ class Gemma(Swarm):
             self.picked, self.shares = np.empty((1, self.top), np.int64), np.empty((1, self.top), np.float32)
         w, f = self.layers[l], self.family
         groups, d = f.shape(l)
-        packed = dict(q="attn_q", k="attn_k", v="attn_v", o="attn_output", gate="ffn_gate", up="ffn_up", down="ffn_down")
         plain = dict(attn_norm="attn_norm", q_norm="attn_q_norm", k_norm="attn_k_norm", post_attention="post_attention_norm")
         plain.update(ffn_norm="ffn_norm", post1="post_ffw_norm_1", pre2="pre_ffw_norm_2", post2="post_ffw_norm_2", post="post_ffw_norm")
         plain.update(router="router", each="each", sinks="sinks")
-        step = Layer(**{k: w[name].address for k, name in packed.items() if name in w})
+        step = Layer(**{k: w[name].address for name, k in PLACES.items() if name in w})
         for k, name in plain.items():
             w[name] = np.ascontiguousarray(w[name], np.float32)
             setattr(step, k, w[name].ctypes.data)
@@ -300,7 +335,7 @@ class Gemma(Swarm):
         else:
             if self.look is not None:
                 self.look.learn(l, ids[0])
-            self.score[l] *= 0.87
+            self.score[l] *= FADE if self.habit else 0.87
             self.score[l][ids[0]] += 1
             self.use[l][ids[0]] += 1
             self.discard(l, chosen)

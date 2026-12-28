@@ -224,6 +224,7 @@ def test_long_context_in_uneven_pieces_matches_reference(pair, monkeypatch):
         expected = model(torch.tensor([ids.tolist()])).logits[0].numpy()
     for step, pieces in ((8, [100, 1, 1, 37, 1, 60, 1, 1, 38]), (1024, [240]), (8, [1] * 240)):
         monkeypatch.setattr(Memory, "STEP", step)
+        monkeypatch.setattr(Memory, "FINE", min(step, 256))
         with small(root, context=240) as m:
             at = 0
             for n in pieces:
@@ -348,3 +349,22 @@ def test_victim_is_the_least_useful_idle_expert(pair):
         assert cache.victim(0) is None
         cache.busy.clear()
         assert cache.victim(0) in cache.items
+
+
+def test_reading_does_not_forget_what_writing_needs(pair):
+    """Un texto largo no borra qué expertos hacen falta al escribir, y la regla no cambia el resultado."""
+    root, _ = pair
+    said = {}
+    for habit in (None, 0.2):
+        with small(root, context=256) as m:
+            m.habit = habit
+            out = list(m.generate([1, 2, 3], 12))
+            liked = m.score.copy()
+            before = m.score.argmax(1)
+            out.append(m.prefill(list(range(5, 69)), m.best))
+            said[habit] = [*out, *(m.best([t]) for t in range(8))]
+            kept = np.take_along_axis(m.score, before[:, None], 1)[:, 0]
+            if habit:
+                assert (kept >= 0.5 * liked.max(1)).all()
+            assert np.isfinite(m.score).all() and (m.use >= 0).all()
+    assert said[None] == said[0.2]

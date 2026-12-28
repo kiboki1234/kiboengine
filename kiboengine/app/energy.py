@@ -152,7 +152,10 @@ class Meter:
         self.thread.join(5)
         if self.smi:
             self.smi.kill()
-            self.smi.wait(5)
+            try:
+                self.smi.wait(5)
+            except subprocess.TimeoutExpired:
+                pass  # Windows a veces tarda en cerrarlo: lo ya medido vale igual
 
     def mean(self, begin, end):
         return average(self.samples, begin, end)

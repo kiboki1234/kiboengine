@@ -170,19 +170,23 @@ class Memory:
     la conversación.
     """
 
-    STEP = 1024
+    STEP, FINE = 1024, 256  # de cuánto en cuánto crece: fino mientras es corta o con ventana
 
     def __init__(self, heads, size, window):
         self.window = window
         self.base = 0  # posición del texto que ocupa el índice 0
         self.keys, self.values = (np.empty((heads, 0, size), np.float32) for _ in range(2))
 
+    def size(self, n):
+        step = self.FINE if self.window or n < 4 * self.STEP else self.STEP
+        return -(-n // step) * step + (self.FINE if self.window else 0)
+
     def room(self, pos, n):
         """Hace sitio para ``n`` tokens desde ``pos``. Devuelve el índice del primero."""
         keep = min(pos, self.window - 1) if self.window else pos
         have = self.keys.shape[1]
         if pos - self.base + n > have or self.base > pos - keep:
-            size = -(-(keep + n) // self.STEP) * self.STEP + (self.STEP if self.window else 0)
+            size = self.size(keep + n)
             source = pos - keep - self.base
             if source < 0:
                 raise ValueError("La ventana deslizante ya no guarda esos tokens")
@@ -196,17 +200,17 @@ class Memory:
 
     def start(self, base, n):
         """Vacía la memoria y deja sitio para ``n`` tokens recuperados desde la posición ``base``."""
-        size, (heads, _, d) = -(-(n + 1) // self.STEP) * self.STEP + (self.STEP if self.window else 0), self.keys.shape
+        size, (heads, _, d) = self.size(n + 1), self.keys.shape
         self.base = base
         self.keys, self.values = (np.empty((heads, size, d), np.float32) for _ in range(2))
 
     def trim(self, pos):
         """Tras una entrada larga, devuelve la RAM que la ventana ya no necesita."""
-        if self.window and self.keys.shape[1] > self.window + 3 * self.STEP:
+        if self.window and self.keys.shape[1] > self.window + 3 * self.FINE:
             self.room(pos, self.keys.shape[1])
             keep = pos - self.base
             for name in ("keys", "values"):
-                setattr(self, name, getattr(self, name)[:, : keep + self.STEP].copy())
+                setattr(self, name, getattr(self, name)[:, : keep + self.FINE].copy())
 
 
 class Pool:

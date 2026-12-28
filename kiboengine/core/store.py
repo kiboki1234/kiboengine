@@ -238,6 +238,11 @@ class Reader:
         (data,) = self.pull([(path, offset, self.files.size(key))])
         return Packed(data, shape, kind)
 
+    def linked(self, key):
+        """Como ``packed``, pero sin ocupar RAM: los bytes se traen del archivo cuando se tocan."""
+        path, offset, shape, kind = self.files.info[key]
+        return Packed(np.memmap(path, np.uint8, "r", offset, (self.files.size(key),)), shape, kind)
+
     def floats(self, key):
         x = self.view(key)
         return self.widen(x) if x.dtype == np.uint16 else x.astype(np.float32)

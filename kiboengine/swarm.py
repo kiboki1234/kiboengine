@@ -46,6 +46,8 @@ from .swarm_gpu import Gpu, GpuError, present
 PIECE = 2048  # tokens por tanda en la atención. Múltiplo de 16, el reparto de kibo_attend.
 BULK = 24  # Tokens de un experto a partir de los cuales compensa enviarlo a la GPU.
 DENSE = 64  # Lo mismo para las matrices de atención.
+FADE = 0.93  # lo que recuerda la RAM de cada palabra escrita a la siguiente
+HABIT = 0.2  # peso de un texto leído frente a lo aprendido al escribir. Elegido con rutas grabadas de gpt-oss-120b
 
 
 def yarn(cfg):
@@ -156,6 +158,8 @@ class Output:
 
 
 class Swarm(Reader):
+    slow = 0.93  # como ``FADE``, para la tarjeta
+
     def __init__(self, root, *, context=1024, cache_mib=1024, threads=4, reserve_mib=1536, ahead=None, readers=4, trace=None, gpu_mib=0, grow_mib=0, look=0, second=True, video_mib=512, hold=None, awake=False, memo=None, stretch=None, bulk=None):
         c = read_config(root)
         f = self.family = family(c)
@@ -216,6 +220,7 @@ class Swarm(Reader):
         minimum = max(self.top, threads) + threads + ahead + 4 * look
         self.score = np.zeros((self.n, self.experts))
         self.use = np.zeros((self.n, self.experts))  # como score, pero olvida más despacio: para la tarjeta
+        self.habit = HABIT  # None: la regla anterior, para comparar
         self.reads = np.zeros((self.n, self.experts))  # lecturas de esta sesión: dicen qué conviene copiar a otro disco
         self.past, self.saved = None, time.monotonic()  # lecturas de otras sesiones
         self.root = Path(root)
@@ -746,6 +751,24 @@ class Swarm(Reader):
         w = self.layers[l]
         return self.mix(l, x, *self.family.choose(self.steady(x, w["router"]) + w["router_bias"]))
 
+    def count_use(self, l, ids):
+        """Anota qué expertos se usaron, para decidir cuáles se quedan en memoria.
+
+        Un texto usa casi todos los de la capa, y no los mismos que hacen falta al escribir. Por eso una lectura
+        solo pesa ``HABIT``: si borrara lo aprendido, cada respuesta empezaría leyendo del disco lo que ya tuvo.
+        """
+        n = len(ids)
+        if n == 1 or self.habit is None:
+            for table, keep in ((self.score, FADE if self.habit else 0.87), (self.use, 0.93)):
+                table[l] *= keep**n
+                np.add.at(table[l], ids, 1)
+            return
+        often = np.bincount(ids.reshape(-1), minlength=self.experts) / n
+        for table, keep in ((self.score, FADE), (self.use, self.slow)):
+            part = self.habit if table[l].any() else 1.0
+            table[l] *= 1 - part
+            table[l] += part * often / (1 - keep)  # lo que sumaría si se usara así al escribir
+
     def mix(self, l, x, ids, top):
         """Suma de los expertos ``ids`` de cada token de ``x``, con los pesos ``top``."""
         if self.trace:
@@ -753,10 +776,7 @@ class Swarm(Reader):
         if self.look is not None:
             self.look.learn(l, ids[-1])
         wanted = np.unique(ids).tolist()
-        self.score[l] *= 0.87 ** len(ids)
-        np.add.at(self.score[l], ids, 1)
-        self.use[l] *= 0.93 ** len(ids)
-        np.add.at(self.use[l], ids, 1)
+        self.count_use(l, ids)
         self.discard(l, set(wanted))
         rows, results = {}, {}
         if len(ids) > 1:
@@ -1146,7 +1166,7 @@ class Swarm(Reader):
 
     def memory_bytes(self, tokens):
         """RAM de claves y valores para una conversación de ``tokens``."""
-        return sum(min(tokens, w + Memory.STEP) * 8 * k * d if w else tokens * 8 * k * d for k, d, w in self.family.rooms())
+        return sum(min(tokens, w + 2 * Memory.FINE) * 8 * k * d if w else tokens * 8 * k * d for k, d, w in self.family.rooms())
 
     def reset(self):
         self.forget()
