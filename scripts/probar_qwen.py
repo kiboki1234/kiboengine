@@ -8,6 +8,8 @@ import time
 from fnmatch import fnmatch
 from pathlib import Path
 
+import psutil
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from kiboengine.app.library import CATALOG  # noqa: E402
@@ -38,7 +40,10 @@ out.mkdir(parents=True)
 question = "¿Por qué cambia la duración del día a lo largo del año? Explícalo en español en tres oraciones."
 cases = (("procesador", ["--pace", "normal", "--gpu-mib", "0"]), ("tarjeta", ["--pace", "normal"]), ("tarjeta-2", ["--pace", "normal"]), ("tarjeta-ultra", ["--pace", "ultra"]))
 for name, more in cases:
-    print(f"\n=== {name} ===", flush=True)
+    free = psutil.virtual_memory().available / 2**30
+    print(f"\n=== {name} === RAM libre al empezar: {free:.1f} GiB", flush=True)
+    with (out / "ram-libre.txt").open("a", encoding="utf-8") as f:
+        f.write(f"{name} {free:.2f}\n")
     subprocess.run([sys.executable, "-B", "-m", "kiboengine.swarm", str(to), "--prompt", question, "--new-tokens", "200", "--metrics", str(out / f"{name}.json"), *more], cwd=ROOT, check=False)
 for p in sorted(out.glob("*.json")):
     d = json.loads(p.read_text(encoding="utf-8"))
