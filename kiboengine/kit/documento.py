@@ -68,7 +68,7 @@ def pdf(source):
     except PyPdfError as exc:
         raise ValueError(f"No se pudo leer el PDF: {exc}") from None
     if not any(p.split("\n", 1)[1] for p in pages):
-        raise ValueError("El PDF no tiene texto: puede ser un escaneo, y este modelo no ve imágenes")
+        raise ValueError("El PDF no tiene texto: puede ser un escaneo. Si tienes leer_imagen, úsala con este archivo")
     return "\n".join(pages)
 
 

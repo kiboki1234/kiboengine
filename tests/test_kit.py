@@ -301,3 +301,30 @@ def test_a_big_folder_shows_its_subfolders_first(tmp_path):
     assert "motor/nucleo/swarm.py" in use["ver_carpeta"](carpeta="motor")
     seen = use["mirar_archivos"](archivos=["motor/nucleo/swarm.py", "README.md", "no.txt", "motor"])
     assert "Reparte los expertos" in seen and "letras en total" in seen and "# Proyecto" in seen and seen.count("No se pudo leer") == 2 and "motor/" in seen and len(seen) < 2500
+
+
+def test_images_are_read_by_the_ocr(folder, monkeypatch):
+    from kiboengine.kit import imagen as module
+
+    asked = []
+
+    def fake(model, path, page, detail, stopped):
+        asked.append((path.name, page, detail))
+        return dict(text="a" * 8000, pages=2, cut=False)
+
+    real = module._read
+    monkeypatch.setattr(module, "_read", fake)
+    (folder / "foto.JPG").write_bytes(b"x")
+    (use,) = module.lector(folder, "modelo")
+    first = use(archivo="foto.JPG")
+    assert "Página 1 de 2. Sigue con desde_letra=7000" in first and "Comprueba las cifras" in first and not use.ask
+    assert use(archivo="foto.JPG", desde_letra=7000).startswith("a" * 1000 + "\n[") and asked == [("foto.JPG", 1, False)]  # no se lee dos veces
+    use(archivo="foto.JPG", pagina=2)
+    assert len(asked) == 2
+    for bad in ("nota.txt", "../foto.JPG", "no.png"):
+        (folder / "nota.txt").write_text("hola")
+        with pytest.raises(ValueError):
+            use(archivo=bad)
+    monkeypatch.setattr(module, "_read", real)
+    with pytest.raises(ValueError, match="se detuvo"):
+        module._read(folder, folder / "foto.JPG", 1, False, lambda: True)

@@ -62,6 +62,8 @@ def inspect(root):
         except (ValueError, KeyError) as exc:
             raise ValueError(f"{kind} tiene ficha, pero no admite esta variante: {exc}") from exc
         return dict(mode="enjambre", reason="Pesos de tres valores: caben en la RAM y en la tarjeta", total_gb=round(total / 1e9, 1), per_token_gb=round(total / 1e9, 2))
+    if kind == "unlimited_ocr":
+        return dict(mode="lector", reason="Unlimited-OCR: lee el texto de imágenes y PDF escaneados")
     if kind in FAMILIES and kind != "qwen3_5":  # sin comprimir es un modelo denso más
         try:
             card = family(cfg)
@@ -111,6 +113,10 @@ def main(argv=None):
             from .swarm import main as go
         else:
             from .swarm_chat import main as go
+        return go([root, *rest])
+    if mode == "lector":
+        from .ocr import main as go
+
         return go([root, *rest])
     if mode == "universal":
         from .universal import Unsupported

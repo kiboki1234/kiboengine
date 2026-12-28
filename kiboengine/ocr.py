@@ -9,6 +9,7 @@ página entera pero solo los últimos 128 tokens escritos: no crece con la longi
 
 import argparse
 import html
+import json
 import re
 import sys
 import time
@@ -193,22 +194,82 @@ def clean(raw):
     return re.sub(r"<table[^>]*>.*?</table>", grid, text, flags=re.S)
 
 
-def main():
+def picture(path, page=1):
+    """(imagen, páginas) de una imagen o de un PDF."""
     from PIL import Image
 
+    path = Path(path)
+    if path.suffix.lower() != ".pdf":
+        try:
+            image = Image.open(path)
+            count = getattr(image, "n_frames", 1) if path.suffix.lower() in (".tif", ".tiff") else 1
+            if not 1 <= page <= count:
+                raise ValueError(f"Tiene {count} {'página' if count == 1 else 'páginas'}")
+            image.seek(page - 1)
+            image.load()
+        except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
+            raise ValueError(f"No se pudo abrir la imagen: {exc}") from None
+        return image, count
+    try:
+        import pypdfium2
+    except ImportError:
+        raise ValueError('Para leer PDF escaneados hace falta: pip install "kiboengine[agentes]"') from None
+    try:
+        book = pypdfium2.PdfDocument(path)
+    except pypdfium2.PdfiumError as exc:
+        raise ValueError(f"No se pudo abrir el PDF: {exc}") from None
+    try:
+        if not 1 <= page <= len(book):
+            raise ValueError(f"Tiene {len(book)} {'página' if len(book) == 1 else 'páginas'}")
+        sheet = book[page - 1]
+        return sheet.render(scale=2048 / max(*sheet.get_size(), 1)).to_pil().convert("RGB"), len(book)
+    finally:
+        book.close()
+
+
+def start(a):
+    from .families import read_config
     from .swarm import settings
 
+    options = settings(a.modelo, a.ritmo, gpu_mib=0 if a.cpu else None)
+    return Ocr(a.modelo, context=min(16384, read_config(a.modelo)["max_position_embeddings"]), **options)
+
+
+def answer(a):
+    """Para otros programas: una línea JSON con el texto."""
+    try:
+        image, pages = picture(a.imagen, a.pagina)
+        with start(a) as m:
+            ids, end, cut = [], time.monotonic() + a.segundos, True
+            source = m.read(image, detail=a.detalle, limit=a.limite)
+            for token in source:
+                ids.append(token)
+                if time.monotonic() > end:
+                    break
+            else:
+                cut = len(ids) >= a.limite
+            out = dict(text=clean(m.tokenizer_decode(ids)), pages=pages, cut=cut, tokens=len(ids))
+    except (ValueError, OSError, MemoryError, RuntimeError) as exc:
+        out = dict(error=str(exc) or type(exc).__name__)
+    sys.stdout.write(json.dumps(out, ensure_ascii=True) + "\n")
+
+
+def main(argv=None):
     p = argparse.ArgumentParser(description="Lee una imagen con Unlimited-OCR")
     p.add_argument("modelo", type=Path)
-    p.add_argument("imagen", type=Path)
+    p.add_argument("imagen", type=Path, help="imagen o PDF")
     p.add_argument("--detalle", action="store_true", help="mira también la página por partes: mejor con letra pequeña, más lento")
     p.add_argument("--crudo", action="store_true", help="con las marcas de posición")
     p.add_argument("--ritmo", default="normal", choices=("tranquilo", "normal", "ultra"))
     p.add_argument("--limite", type=int, default=8192)
     p.add_argument("--cpu", action="store_true", help="sin tarjeta")
-    a = p.parse_args()
-    options = settings(a.modelo, a.ritmo, gpu_mib=0 if a.cpu else None)
-    with Ocr(a.modelo, context=16384, **options) as m:
+    p.add_argument("--pagina", type=int, default=1, help="página del PDF")
+    p.add_argument("--segundos", type=float, default=3600, help="tiempo máximo de escritura")
+    p.add_argument("--json", action="store_true", help="una línea para otros programas")
+    a = p.parse_args(argv)
+    if a.json:
+        return answer(a)
+    with start(a) as m:
         t, marks = time.perf_counter(), {}
 
         def progress(part, done, total):
@@ -216,7 +277,7 @@ def main():
             print(f"\r{part} {100 * done // total} %   ", end="", file=sys.stderr, flush=True)
 
         ids, first = [], None
-        for token in m.read(Image.open(a.imagen), detail=a.detalle, limit=a.limite, progress=progress):
+        for token in m.read(picture(a.imagen, a.pagina)[0], detail=a.detalle, limit=a.limite, progress=progress):
             first = first or time.perf_counter()
             ids.append(token)
         end = time.perf_counter()

@@ -32,8 +32,8 @@ crear = [
     "torch>=2.6", "transformers==5.5.0", "accelerate==1.13.0", "diffusers==0.37.1", "safetensors>=0.7", "ftfy", "sentencepiece==0.2.1",
     "protobuf>=4", "imageio==2.37.3", "imageio-ffmpeg==0.6.0", "scipy>=1.11", "pillow>=10", "zstandard>=0.23",
 ]
-# Para que los agentes lean PDF y Excel. Word y PowerPoint no necesitan nada.
-agentes = ["pypdf>=5", "openpyxl>=3.1"]
+# Para que los agentes lean PDF, Excel e imágenes. Word y PowerPoint no necesitan nada.
+agentes = ["pypdf>=5", "openpyxl>=3.1", "pypdfium2>=4.30", "pillow>=10"]
 pruebas = ["pytest>=8"]
 
 [project.urls]

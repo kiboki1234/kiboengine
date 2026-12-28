@@ -11,12 +11,13 @@ Dale a cada agente solo las que necesita: el modelo lee la descripción de todas
 
 from .basico import calcular, calcular_fecha, notas, plan, preguntar
 from .carpeta import archivos, datos
+from .imagen import lector
 from .mcp import Mcp
 from .permiso import en_terminal, permitir_todo
 from .sistema import terminal
 from .web import internet
 
-__all__ = ["Mcp", "GUIA", "archivos", "calcular", "calcular_fecha", "completo", "datos", "en_terminal", "internet", "notas", "permitir_todo", "plan", "preguntar", "terminal"]
+__all__ = ["Mcp", "GUIA", "archivos", "calcular", "calcular_fecha", "completo", "datos", "en_terminal", "internet", "lector", "notas", "permitir_todo", "plan", "preguntar", "terminal"]
 
 
 GUIA = """Eres un agente que resuelve tareas en el equipo del usuario con las herramientas que tienes.

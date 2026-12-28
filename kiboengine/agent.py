@@ -15,11 +15,13 @@ from pathlib import Path
 NEVER = {"ejecutar_comando", "ejecutar_python"}  # cada orden es distinta: el permiso no vale para la siguiente
 
 
-def toolbox(carpeta, *, cambiar=True, ordenes=True, internet=True, preguntar=None):
-    """Las herramientas de un agente que trabaja en ``carpeta``, según lo que se le deje hacer."""
+def toolbox(carpeta, *, cambiar=True, ordenes=True, internet=True, preguntar=None, ocr=None, detenida=None):
+    """Las herramientas de un agente que trabaja en ``carpeta``, según lo que se le deje hacer. ``ocr``: carpeta de Unlimited-OCR."""
     from . import kit
 
     tools = [*kit.archivos(carpeta, cambiar=cambiar), *kit.datos(carpeta), kit.calcular, kit.calcular_fecha, kit.plan(), *kit.notas(carpeta)[not cambiar :]]
+    if ocr:
+        tools += kit.lector(carpeta, ocr, detenida)
     if ordenes:
         tools += kit.terminal(carpeta)
     if internet:
@@ -87,6 +89,7 @@ def main(argv=None):
     p.add_argument("--tarea", help="Hace esta tarea y termina")
     p.add_argument("--solo-leer", action="store_true", help="Sin cambiar archivos ni ejecutar órdenes")
     p.add_argument("--sin-internet", action="store_true")
+    p.add_argument("--ocr", type=Path, metavar="CARPETA", help="Carpeta de Unlimited-OCR, para leer fotos y PDF escaneados")
     p.add_argument("--mcp", action="append", default=[], metavar="ORDEN", help="Orden que abre un servidor MCP. Se puede repetir")
     p.add_argument("--pasos", type=int, default=25, help="Herramientas seguidas antes de parar")
     p.add_argument("--esfuerzo", choices=("low", "medium", "high"), default="low", help="Cuánto razona")
@@ -99,7 +102,7 @@ def main(argv=None):
     if not a.carpeta.is_dir():
         p.error(f"No existe la carpeta {a.carpeta}")
     question = None if a.tarea else lambda q: input(f"\n\n  El agente pregunta: {q}\n  Respuesta: ")
-    tools = toolbox(a.carpeta, cambiar=not a.solo_leer, ordenes=not a.solo_leer, internet=not a.sin_internet, preguntar=question)
+    tools = toolbox(a.carpeta, cambiar=not a.solo_leer, ordenes=not a.solo_leer, internet=not a.sin_internet, preguntar=question, ocr=a.ocr)
     servers = []
     try:
         for order in a.mcp:

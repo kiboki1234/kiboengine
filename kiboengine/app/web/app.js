@@ -51,7 +51,7 @@ const MODULES = {
   video: create("video", "Tus vídeos", "video"),
   audio: [["inicio", "Audio", "audio"]],
   shape: create("shape", "Tus modelos 3D", "3d"),
-  models: [["todos", "Todos", "models", ""], ["texto", "Texto", "models", "texto"], ["imagen", "Imágenes", "models", "imagen"], ["video", "Vídeo", "models", "video"], ["3d", "3D", "models", "3d"]],
+  models: [["todos", "Todos", "models", ""], ["texto", "Texto", "models", "texto"], ["imagen", "Imágenes", "models", "imagen"], ["video", "Vídeo", "models", "video"], ["3d", "3D", "models", "3d"], ["lector", "Lectura", "models", "lector"]],
   pc: [["equipo", "Equipo", "pc"], ["ajustes", "Ajustes del motor", "pc"], ["medir", "Medir velocidad", "pc"], ["micro", "Experimental", "lab"]],
   paper: [["informe", "Informe", "paper"]],
 };
@@ -530,7 +530,7 @@ function drawWorks(kind, box) {
 }
 
 /* Biblioteca */
-const KIND = {texto: "Texto", imagen: "Imagen", video: "Vídeo", "3d": "3D", otro: "Sin modo"};
+const KIND = {texto: "Texto", lector: "Lee imágenes", imagen: "Imagen", video: "Vídeo", "3d": "3D", otro: "Sin modo"};
 function speed(s) { return s ? (s < 1 ? `Unas ${number(1 / s, 1)} palabras por segundo, estimado` : `Una palabra cada ${number(s, 1)} s, estimado`) : ""; }
 function scale(gb, most) {
   const ram = state ? state.ram.total * 1.0737 : 16, top = Math.max(most, ram) * 1.02;
@@ -567,9 +567,9 @@ function drawModels() {
   const quiet = (text, onclick) => el("button", {className: "quiet", textContent: text, onclick});
   $("#scale-text").textContent = state ? `La línea marca los ${number(state.ram.total)} GB de RAM de este PC. Lo que pasa de ella se lee del SSD mientras el modelo trabaja. Quedan ${number(state.disk_free_gb, 0)} GB libres en el disco.` : "";
   const mine = models.installed.filter(m => !shelfKind || m.kind === shelfKind), texts = !shelfKind || shelfKind === "texto";
-  $("#models-title").textContent = shelfKind ? `Tus modelos de ${{texto: "texto", imagen: "imágenes", video: "vídeo", "3d": "3D"}[shelfKind]}` : "Tus modelos, a escala de tu memoria";
+  $("#models-title").textContent = shelfKind ? `Tus modelos de ${{texto: "texto", imagen: "imágenes", video: "vídeo", "3d": "3D", lector: "lectura"}[shelfKind]}` : "Tus modelos, a escala de tu memoria";
   $("#find").hidden = $("#shelf-use").hidden = !texts;
-  for (const o of $("#shelf-use").options) o.hidden = shelfKind === "texto" && ["imagen", "video", "3d"].includes(o.value);
+  for (const o of $("#shelf-use").options) o.hidden = shelfKind === "texto" && ["imagen", "video", "3d", "lector"].includes(o.value);
   $("#library").replaceChildren(...mine.map(m => {
     const live = state?.downloads[m.id];
     if (live) {

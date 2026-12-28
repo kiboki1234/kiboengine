@@ -246,3 +246,34 @@ def test_tables_become_markdown():
     joined = '<table><tr><td colspan="2">x</td></tr></table>'
     assert clean(joined) == joined
     assert clean("<|det|>title [1, 2, 3, 4]<|/det|>Hola") == "## Hola"
+
+
+def test_one_line_for_other_programs(tiny, tmp_path, monkeypatch, capsys):
+    from tokenizers import Tokenizer, models
+
+    from kiboengine import ocr
+    from kiboengine.app.library import Library
+    from kiboengine.run import inspect
+
+    folder = tiny[0]
+    Tokenizer(models.WordLevel({f"w{i}": i for i in range(512)}, "w0")).save(str(folder / "tokenizer.json"))
+    monkeypatch.setattr(ocr, "IMAGE", 9)
+    pdfium = pytest.importorskip("pypdfium2")
+    book = pdfium.PdfDocument.new()
+    for _ in range(2):
+        book.new_page(200, 300)
+    book.save(tmp_path / "dos.pdf")
+    image, pages = ocr.picture(tmp_path / "dos.pdf", 2)
+    assert pages == 2 and max(image.size) == 2048 and image.mode == "RGB"
+
+    def ask(*args):
+        ocr.main([str(folder), *map(str, args), "--json", "--cpu", "--limite", "4"])
+        return json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+
+    said = ask(tmp_path / "dos.pdf")
+    assert "error" not in said, said
+    assert said["pages"] == 2 and said["tokens"] == 4 and said["cut"] and said["text"].startswith("w")
+    assert ask(tmp_path / "dos.pdf", "--pagina", 3) == dict(error="Tiene 2 páginas")
+    (tmp_path / "rota.png").write_bytes(b"no")
+    assert "No se pudo abrir" in ask(tmp_path / "rota.png")["error"]
+    assert inspect(folder)["mode"] == "lector" and Library(folder.parent).reader() == folder

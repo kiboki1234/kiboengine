@@ -8,13 +8,13 @@ const Agent = (() => {
 
   /* Qué hace cada herramienta, en palabras. */
   const SAY = {
-    ver_carpeta: a => `Mirar la carpeta${a.carpeta ? ` ${a.carpeta}` : ""}`, leer_archivo: a => `Leer ${a.archivo}`, mirar_archivos: a => `Mirar ${(a.archivos || "").replace(/[[\]"]/g, "")}`, buscar_texto: a => `Buscar «${a.texto}» en los archivos`,
+    ver_carpeta: a => `Mirar la carpeta${a.carpeta ? ` ${a.carpeta}` : ""}`, leer_archivo: a => `Leer ${a.archivo}`, leer_imagen: a => `Leer la imagen ${a.archivo}${+a.pagina > 1 ? `, página ${a.pagina}` : ""}`, mirar_archivos: a => `Mirar ${(a.archivos || "").replace(/[[\]"]/g, "")}`, buscar_texto: a => `Buscar «${a.texto}» en los archivos`,
     escribir_archivo: a => `Escribir ${a.archivo}`, editar_archivo: a => `Cambiar ${a.archivo}`, mover_archivo: a => `Mover ${a.archivo} a ${a.destino}`, borrar_archivo: a => `Borrar ${a.archivo}`,
     consultar_datos: a => a.sql ? `Consultar ${a.archivo}` : `Mirar las tablas de ${a.archivo}`, calcular: a => `Calcular ${a.expresion}`, calcular_fecha: () => "Calcular una fecha",
     actualizar_plan: () => "Actualizar el plan", guardar_nota: () => "Guardar una nota", leer_notas: () => "Leer sus notas", preguntar_al_usuario: () => "Preguntarte",
     ejecutar_comando: () => "Ejecutar una orden", ejecutar_python: () => "Ejecutar un programa de Python", buscar_web: a => `Buscar «${a.texto}» en internet`, abrir_pagina: a => `Abrir ${a.url}`,
   };
-  const LABEL = {archivo: "Archivo", contenido: "Contenido", buscar: "Texto actual", reemplazar: "Texto nuevo", todas: "Todas las veces que aparece", destino: "Destino", orden: "Orden", codigo: "Programa", segundos: "Tiempo máximo, en segundos", nota: "Nota", url: "Dirección", desde_letra: "Desde la letra", enlaces: "Con enlaces"};
+  const LABEL = {archivo: "Archivo", pagina: "Página", detalle: "Con detalle", contenido: "Contenido", buscar: "Texto actual", reemplazar: "Texto nuevo", todas: "Todas las veces que aparece", destino: "Destino", orden: "Orden", codigo: "Programa", segundos: "Tiempo máximo, en segundos", nota: "Nota", url: "Dirección", desde_letra: "Desde la letra", enlaces: "Con enlaces"};
   const RISK = {ejecutar_comando: "Puede tocar cualquier cosa de tu PC, también fuera de la carpeta. Léela entera antes de permitirla.", ejecutar_python: "Puede tocar cualquier cosa de tu PC, también fuera de la carpeta. Léelo entero antes de permitirlo.",
     borrar_archivo: "Queda una copia en .kiboengine/copias, dentro de la carpeta.", editar_archivo: "Queda una copia del original en .kiboengine/copias.", escribir_archivo: "Si ya existe, queda una copia del original en .kiboengine/copias.", abrir_pagina: "El sitio verá tu dirección de internet y la página que pide."};
   const say = (tool, args) => { try { return (SAY[tool] || (() => tool))(args || {}).slice(0, 160); } catch { return tool; } };

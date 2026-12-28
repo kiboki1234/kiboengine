@@ -210,7 +210,7 @@ class Task:
             self.tell(dict(call=dict(id=what.id, name=what.name, args=args)))
             self.view.append(dict(call=dict(id=what.id, name=what.name, args={k: v[:SHOWN] for k, v in args.items()}, result=None, error=None)))
         else:
-            if not what.error and what.name in ("leer_archivo", "mirar_archivos", "consultar_datos"):
+            if not what.error and what.name in ("leer_archivo", "mirar_archivos", "consultar_datos", "leer_imagen"):
                 if what.name == "mirar_archivos":  # solo los que de verdad se abrieron
                     names = re.findall(r"^=== (.+)\n(?!No se pudo leer)", what.result, re.M)
                 else:
@@ -286,10 +286,11 @@ class Agents:
 
     def tools(self, talk):
         """Las mismas herramientas y permisos mientras no cambie lo que se le deja hacer."""
-        key = talk["id"], talk["folder"], talk["can"], talk["web"]
+        ocr = self.app.library.reader()
+        key = talk["id"], talk["folder"], talk["can"], talk["web"], ocr
         if self.kit is None or self.kit[0] != key:
             can = talk["can"]
-            made = toolbox(talk["folder"], cambiar=can != "leer", ordenes=can == "todo", internet=talk["web"], preguntar=lambda q: self.task.question(q))
+            made = toolbox(talk["folder"], cambiar=can != "leer", ordenes=can == "todo", internet=talk["web"], preguntar=lambda q: self.task.question(q), ocr=ocr, detenida=lambda: self.task is None or self.task.halt.is_set())
             self.kit = key, made, set()
         return self.kit[1:]
 

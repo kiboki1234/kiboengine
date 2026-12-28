@@ -72,6 +72,10 @@ CATALOG = [
         ],
     },
     text("gpt-oss 20B", "openai/gpt-oss-20b", 13.8, "Buen equilibrio entre calidad y velocidad.", per_token_gb=1.27, shared_gb=2.5),
+    {
+        **text("Unlimited-OCR", "baidu/Unlimited-OCR", 6.7, "Lee fotos, capturas y PDF escaneados, con sus tablas. Lo usan los agentes cuando está instalado."),
+        **dict(kind="lector", mode="lector", license="MIT"),
+    },
     text("OLMoE 7B", "allenai/OLMoE-1B-7B-0924-Instruct", 13.8, "Ligero. Respuestas sencillas y mejor en inglés.", per_token_gb=1.61, shared_gb=0.7),
     dict(
         id="Qwen-Image-2512",
@@ -148,7 +152,7 @@ CATALOG += SHELF
 for entry in CATALOG:
     entry.setdefault("use", "conversar" if entry["kind"] == "texto" else entry["kind"])
     entry["page"] = f"https://huggingface.co/{entry['sources'][0]['repo']}"
-KINDS = {"enjambre": "texto", "universal": "texto", "video-grande": "video", "video-imagen": "video", "imagen": "imagen", "3d": "3d", "video": "video"}
+KINDS = {"lector": "lector", "enjambre": "texto", "universal": "texto", "video-grande": "video", "video-imagen": "video", "imagen": "imagen", "3d": "3d", "video": "video"}
 
 
 def folder_bytes(folder):
@@ -244,6 +248,10 @@ class Library:
             raise ValueError(f"{card['name']} no sirve para esto")
         return folder, card
 
+    def reader(self):
+        """La carpeta del modelo que lee imágenes, si está instalado y completo."""
+        return next((self.models / c["id"] for c in self.installed() if c["mode"] == "lector" and not c["problem"]), None)
+
     def continuer(self):
         """Modelo que arranca desde una imagen, si está instalado y completo."""
         card = next((c for c in self.installed() if c["mode"] == "video-imagen" and not c["problem"]), None)
@@ -275,6 +283,8 @@ def judge(cfg, names):
     if not any(n.endswith(".safetensors") for n in names):
         other = "GGUF" if any(n.endswith(".gguf") for n in names) else "otro formato"
         raise ValueError(f"Sus pesos están en {other}. KiboEngine necesita SafeTensors, normalmente en la versión original del modelo")
+    if kind == "unlimited_ocr":
+        return "lector"
     if kind in FAMILIES and kind != "qwen3_5":
         try:
             family(cfg)
@@ -321,7 +331,7 @@ def consult(value):
     size = sum(files[n] for n in used) / GB
     card = text(repo.split("/")[1], repo, round(size, 1), "")
     card["license"] = (info.card_data or {}).get("license") or "sin indicar" if info.card_data else "sin indicar"
-    card.update(mode=mode, repo=repo, per_token_gb=card["gb"])
+    card.update(mode=mode, kind=KINDS[mode], repo=repo, per_token_gb=card["gb"])
     if mode == "enjambre":
         card["per_token_gb"] = None
         if inner := cfg.get("moe_intermediate_size") or (cfg.get("intermediate_size") if cfg["model_type"] == "olmoe" else None):
@@ -329,7 +339,7 @@ def consult(value):
             count = cfg.get("num_experts") or cfg.get("num_local_experts")
             card["per_token_gb"] = round(each * cfg.get("num_experts_per_tok", 8), 2)
             card["shared_gb"] = round(max(0.0, size - each * count), 1)
-    card["advice"] = (
+    card["advice"] = "Lee el texto de imágenes. Lo usan los agentes." if mode == "lector" else (
         "Modelo de expertos: solo lee los que usa cada palabra."
         if mode == "enjambre"
         else "Modelo denso: usa todos sus pesos en cada palabra. Si no cabe en la memoria irá lento."

@@ -142,6 +142,9 @@ def verdict(card, pc, seconds=None):
             return "no", f"{what} necesita una tarjeta NVIDIA de 4 GB o más"
         if spare < 3:
             return "no", f"{what} necesita al menos 8 GB de RAM"
+    elif card["kind"] == "lector":
+        if spare < 2:
+            return "no", "Necesita al menos 6 GB de RAM"
     elif card["kind"] == "3d":
         if spare < 3.5:
             return "no", "El 3D necesita al menos 8 GB de RAM"
