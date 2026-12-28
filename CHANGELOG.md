@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.28.0
+
+- Agentes: `engine.run(tarea, tools=[funciones])` deja que el modelo use funciones de Python, con límite de pasos y permisos.
+- `tools` en `engine.chat` y en el servidor, con el formato de la API de OpenAI. Funciona con gpt-oss, Gemma 4 y Qwen.
+- Al recibir el resultado de una herramienta, el modelo lee solo ese resultado y no toda la conversación.
+- `kiboengine.kit`: herramientas ya hechas para archivos, tablas, terminal, internet, cálculo, plan y notas. Las que cambian algo piden permiso.
+- MCP: usa herramientas de otros programas, con la versión de julio de 2026 del protocolo y las anteriores.
+- `kiboengine agente MODELO --carpeta CARPETA`: un agente completo en la terminal.
+- Si una tarea larga llena la memoria, se recortan los resultados antiguos y sigue.
+
 ## 0.27.0
 
 - El motor se puede usar como librería: `from kiboengine import Engine`. Ver [docs/LIBRERIA.md](docs/LIBRERIA.md).

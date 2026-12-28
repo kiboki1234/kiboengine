@@ -4,13 +4,16 @@ La usan por igual la aplicación (``app/worker.py``) y las que integran el motor
 """
 
 import json
+import re
 import threading
+import uuid
 
 import psutil
 
 from . import tuning
 from .hilo import ASK, Hilo, compose, pieces, recent, stamp, transcript
 from .sampling import sampler
+from .tools import Full, TagCalls, from_gemma, from_json, harmless
 
 
 class Pieces:
@@ -117,6 +120,172 @@ def plain(messages):
     return [(m["role"], m["content"].strip()) for m in messages]
 
 
+# ----- Conversaciones con herramientas ----------------------------------------------------------------
+
+
+class ChannelCalls:
+    """Las peticiones de gpt-oss: un mensaje dirigido a ``functions.nombre`` con los datos en JSON."""
+
+    def __init__(self, tok):
+        names = ("<|channel|>", "<|message|>", "<|start|>", "<|end|>", "<|return|>", "<|call|>")
+        self.marks = {tok.token_to_id(n): n for n in names}
+        self.tok, self.pieces = tok, Pieces(tok)
+        self.head, self.channel, self.to, self.args = [], None, None, []
+
+    def add(self, token):
+        mark = self.marks.get(token)
+        if mark == "<|channel|>":
+            self.head.append(token)
+        elif mark == "<|message|>":
+            head = self.tok.decode(self.head, skip_special_tokens=False).replace("<|constrain|>", " ")
+            to = re.search(r"to=([^\s<]+)", head)
+            self.to, self.args = to and to[1].removeprefix("functions."), []
+            self.channel = (re.search(r"<\|channel\|>\s*(\w+)", head) or ["", ""])[1]
+            self.pieces.clear()
+        elif mark:
+            to, self.to, self.head, self.channel = self.to, None, [], None
+            if to:
+                return [("call", from_json(to, self.tok.decode(self.args)))]
+        elif self.channel is None:
+            self.head.append(token)
+        elif self.to:
+            self.args.append(token)
+        elif text := self.pieces.add(token):
+            return [("text" if self.channel == "final" else "think", text)]
+        return []
+
+    def rest(self):
+        return []
+
+
+class ThoughtCalls:
+    """Las de Gemma 4: <|tool_call>call:nombre{…}<tool_call|>."""
+
+    def __init__(self, tok, prompt):
+        self.tok, self.view, self.args = tok, Thoughts(tok), None
+        self.open, self.shut = tok.token_to_id("<|tool_call>"), tok.token_to_id("<tool_call|>")
+        if prompt.endswith("<|channel>thought\n"):  # la plantilla ya abrió el razonamiento
+            self.view.thinking, self.view.head = True, None
+
+    def add(self, token):
+        if token == self.open:
+            self.args = []
+        elif token == self.shut and self.args is not None:
+            text, self.args = self.tok.decode(self.args, skip_special_tokens=False), None
+            self.view.pieces.clear()
+            return [("call", from_gemma(text))]
+        elif self.args is not None:
+            self.args.append(token)
+        elif piece := self.view.add(token):
+            return [piece]
+        return []
+
+    def rest(self):
+        return []
+
+
+class TextCalls:
+    """Las de Qwen y otros: <tool_call>…</tool_call>."""
+
+    def __init__(self, tok, prompt):
+        self.view, self.calls = Tags(tok, prompt), TagCalls()
+
+    def add(self, token):
+        piece = self.view.add(token)
+        if not piece or piece[0] != "text":
+            return [piece] if piece else []
+        return list(self.calls.add(piece[1]))
+
+    def rest(self):
+        return list(self.calls.rest())
+
+
+def with_tools(root, messages, tools):
+    if tools and not accepts_tools(root):
+        raise ValueError(f"{root.name} no aprendió a usar herramientas. Prueba con gpt-oss, Gemma 4 o Qwen")
+    return bool(tools) or any(m["role"] == "tool" or m.get("tool_calls") for m in messages)
+
+
+def accepts_tools(root):
+    from .swarm import template
+
+    try:
+        return bool(re.search(r"\btools\b", template(root)[0]))
+    except FileNotFoundError:
+        return False
+
+
+def arguments(call):
+    """Los datos de una petición de la API, como diccionario. Vacío si no se entienden."""
+    value = call["function"].get("arguments")
+    return value if isinstance(value, dict) else from_json("", value or "").arguments or {}
+
+
+def shape(messages):
+    """La conversación en un formato que se puede comparar: escribir el JSON de otra forma no la cambia."""
+
+    def one(c):
+        value = arguments(c)
+        return c["function"]["name"], json.dumps(value, sort_keys=True) if value else str(c["function"].get("arguments") or "{}")
+
+    return [(m["role"], (m.get("content") or "").strip(), tuple(map(one, m.get("tool_calls") or ())), m.get("tool_call_id")) for m in messages]
+
+
+def native(messages, harmony, marks):
+    """Los mensajes como los esperan las plantillas de los modelos."""
+    out, names = [], {}
+    for m in messages:
+        text = m.get("content") or ""
+        if m["role"] == "tool":
+            out.append(dict(role="tool", tool_call_id=m["tool_call_id"], name=names.get(m["tool_call_id"], ""), content=harmless(text, marks)))
+            continue
+        new = dict(role=m["role"], content=text)
+        thought = m.get("reasoning_content") if m["role"] == "assistant" else None
+        if thought:
+            new["thinking" if harmony else "reasoning_content"] = thought
+        if calls := m.get("tool_calls"):
+            names.update({c["id"]: c["function"]["name"] for c in calls})
+            new["tool_calls"] = [dict(id=c["id"], type="function", function=dict(name=c["function"]["name"], arguments=arguments(c))) for c in calls]
+            if harmony and thought:
+                new["content"] = ""  # su plantilla no admite las dos cosas
+        out.append(new)
+    if not harmony:
+        return out
+    # gpt-oss pide las herramientas de una en una: cada petición va con su resultado detrás.
+    apart = []
+    for m in out:
+        calls = m.get("tool_calls") or ()
+        if len(calls) < 2:
+            if m["role"] != "tool" or not any(m is x for x in apart):
+                apart.append(m)
+            continue
+        for i, c in enumerate(calls):
+            apart.append(dict(m if i == 0 else dict(role="assistant", content=""), tool_calls=[c]))
+            apart += [x for x in out if x["role"] == "tool" and x["tool_call_id"] == c["id"]]
+    return apart
+
+
+def results(root, messages, effort, tools, harmony, marks):
+    """Lo que la plantilla escribe entre la última petición de herramientas y lo siguiente que dirá el modelo."""
+    from .swarm import render
+
+    mark, last = f"KIBO-{uuid.uuid4().hex}", len(messages)
+    while messages[last - 1]["role"] == "tool":
+        last -= 1
+    blank = [m if i < last else dict(m, content=mark) for i, m in enumerate(messages)]
+    a, b = (render(root, native(x, harmony, marks), effort, tools) for x in (blank, messages))
+    at, close = a.index(mark), "<|call|>" if harmony else "<tool_call|>" if "<tool_call|>" in a else "</tool_call>"
+    if a[:at] != b[:at]:
+        raise ValueError("La plantilla del modelo no permite encadenar resultados")
+    return b[a.rindex(close, 0, at) + (0 if harmony else len(close)) :]
+
+
+def inner_marks(tok):
+    """Marcas internas del modelo que un resultado no debe poder escribir."""
+    known = [t for t in tok.get_added_tokens_decoder().values() if len(t.content) > 2]
+    return [t.content for t in known if t.special or "tool" in t.content or "think" in t.content]
+
+
 class SwarmChat:
     """Modelos de expertos: la conversación sigue en memoria y cada mensaje solo procesa lo nuevo."""
 
@@ -139,9 +308,10 @@ class SwarmChat:
         self.tell, self.halted = tell, False
         self.hilo = Hilo(hilo) if hilo else None
         self.notes, self.covered = "", 0  # lo que resume el principio de la conversación que hay en memoria
+        self.trail = None  # lo mismo que ``seen`` en una conversación con herramientas
         self.last = None  # (mensajes, conversación, esfuerzo) de la última respuesta, para ordenarla después
         self.root, self.tok = root, load_tokenizer(root)
-        self.harmony = self.model.family.harmony
+        self.harmony, self.marks = self.model.family.harmony, inner_marks(self.tok)
         self.seen, self.request, self.effort = None, [], "low"
         self.talk = Conversation(self.model, self.tok, self.opening, stop_ids(root), None if self.harmony else self.following)
         self.using, self.closed = threading.Lock(), threading.Event()
@@ -286,9 +456,57 @@ class SwarmChat:
         self.talk.clear()
         self.seen = None
 
-    def answer(self, messages, limit, effort, talk=None, sampling=None):
+    def act(self, messages, limit, effort, sampling, tools):
+        """Una respuesta que puede pedir herramientas. Si llegan sus resultados, solo se leen ellos."""
+        from .swarm import render
+
         with self.using:
-            self.halted, whole = False, messages
+            self.halted, self.seen, self.last, trail, self.trail = False, None, None, self.trail, None
+            self.notes, self.covered = "", 0
+            count = next((i for i, m in enumerate(reversed(messages)) if m["role"] != "tool"), 0)
+            same = trail and trail["tools"] == tools and trail["effort"] == effort and self.talk.tokens
+            before, ids, text = shape(messages[: -(count or 1)]), None, ""
+            if same and before == trail["said"]:
+                if count and trail["calls"] == count:
+                    text = results(self.root, messages, effort, tools, self.harmony, self.marks)
+                elif not count and not trail["calls"] and not trail["thought"] and not self.harmony:
+                    text = self.next_text(messages[-1]["content"], effort)
+                ids = self.encode(text) if text else None
+                if ids and self.model.pos + len(ids) + min(limit, 1024) > self.model.context:
+                    ids = None  # se lee de nuevo, sin los razonamientos que ya no hacen falta
+            if ids is None:
+                self.talk.clear()
+                text = render(self.root, native(messages, self.harmony, self.marks), effort, tools)
+                ids = self.encode(text)
+            gemma = self.model.family.kind == 2
+            view = ChannelCalls(self.tok) if self.harmony else ThoughtCalls(self.tok, text) if gemma else TextCalls(self.tok, text)
+            said, calls, thought = [], [], bool(same and count and trail["thought"])
+            for token in self.talk.ask("", limit, pick=sampler(sampling), ids=ids):
+                parts = view.add(token)
+                if token in self.talk.stops:
+                    parts = [*parts, *view.rest()]
+                for kind, what in parts:
+                    said += [what] if kind == "text" else []
+                    calls += [what] if kind == "call" else []
+                    thought = thought or kind == "think"
+                parts = [(kind, what.message() if kind == "call" else what) for kind, what in parts]
+                yield parts[0] if parts else None
+                yield from parts[1:]
+            if self.talk.pending in self.talk.stops:
+                reply = dict(role="assistant", content="".join(said), tool_calls=[c.message() for c in calls])
+                self.trail = dict(said=shape([*messages, reply]), calls=len(calls), thought=gemma and thought, tools=tools, effort=effort)
+
+    def next_text(self, text, effort):
+        from .swarm import next_turn
+
+        return next_turn(self.root, text, effort)
+
+    def answer(self, messages, limit, effort, talk=None, sampling=None, tools=None):
+        if with_tools(self.root, messages, tools):
+            yield from self.act(messages, limit, effort, sampling, tools)
+            return
+        with self.using:
+            self.halted, whole, self.trail = False, messages, None
             talk = talk or "api " + stamp(self.split(messages)[1][:1])
             messages, notes, covered = self.arrange(messages, limit, talk)
             follows = self.seen is not None and plain(whole[:-1]) == self.seen and effort == self.effort and notes == self.notes
@@ -347,21 +565,27 @@ class UniversalChat:
         self.stops, self.halt, self.used = stop_ids(root), False, 0
         self.context = min(context, getattr(self.model.model.config, "max_position_embeddings", None) or context)
 
-    def answer(self, messages, limit, effort, talk=None, sampling=None):
-        from .swarm import chat
+    def answer(self, messages, limit, effort, talk=None, sampling=None, tools=None):
+        from .swarm import render
 
+        acts = with_tools(self.root, messages, tools)
         try:
-            text = chat(self.root, messages[-1]["content"], effort, messages[:-1])
+            text = render(self.root, native(messages, False, inner_marks(self.tok)) if acts else messages, effort, tools)
             ids = self.tok.encode(text, add_special_tokens=False).ids
         except FileNotFoundError:  # modelo base, sin plantilla de conversación
             text = ""
             ids = self.tok.encode(messages[-1]["content"]).ids
         if len(ids) >= self.context:
-            raise ValueError("La conversación ya no cabe en la memoria del modelo")
-        self.halt, view = False, Tags(self.tok, text)
+            raise Full("La conversación ya no cabe en la memoria del modelo")
+        self.halt, view = False, TextCalls(self.tok, text) if acts else Tags(self.tok, text)
         for token in self.model.generate(ids, min(limit, self.context - len(ids)), self.stops, sampler(sampling)):
             self.used = len(ids)
-            yield view.add(token)
+            parts = view.add(token) if acts else [view.add(token)]
+            if acts and token in self.stops:
+                parts += view.rest()
+            parts = [(x[0], x[1].message() if x[0] == "call" else x[1]) for x in parts if x]
+            yield parts[0] if parts else None
+            yield from parts[1:]
             if self.halt:
                 return
 

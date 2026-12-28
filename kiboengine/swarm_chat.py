@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 from .swarm import MIB, PACES, chat, next_turn, open_model, other_running, settings
+from .tools import Full
 
 HELP = """  /archivo RUTA   añade un archivo de texto a tu próximo mensaje
   /nuevo          empieza otra conversación
@@ -55,14 +56,17 @@ class Conversation:
         start, end, message = (self.special(n) for n in ("<|start|>", "<|end|>", "<|message|>"))
         return [*carry, end, start, *word("user"), message, *plain, end, start, *word("assistant")]
 
-    def ask(self, text, limit, on_ready=lambda: None, pick=None):
-        """Genera la respuesta token a token. ``stop`` la detiene tras el token en curso. ``pick`` elige cada palabra."""
+    def ask(self, text, limit, on_ready=lambda: None, pick=None, ids=None):
+        """Genera la respuesta token a token. ``stop`` la detiene tras el token en curso. ``pick`` elige cada palabra.
+
+        ``ids`` son los tokens que leer, ya preparados, en lugar de ``text``.
+        """
         self.stop = False
         step = self.model.best if pick is None else lambda tokens: pick(self.model.forward(tokens))
-        ids = self.turn(text)
+        ids = self.turn(text) if ids is None else ids
         room = self.model.context - self.model.pos - len(ids)
         if room < 1:
-            raise ValueError("No cabe en la memoria de la conversación")
+            raise Full("No cabe en la memoria de la conversación")
         if self.pending is not None:
             self.tokens.pop()  # se vuelve a contar dentro de ids, o era la marca de fin
         self.pending = None

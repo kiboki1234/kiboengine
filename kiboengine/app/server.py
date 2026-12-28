@@ -22,6 +22,7 @@ import psutil
 
 from .. import __version__, memo, sampling, tuning
 from ..hilo import TITLES, Hilo
+from ..tools import read_messages, read_tools
 from ..tuning import read_gpu
 from .bench import Bench
 from .components import Graphics, driver
@@ -548,19 +549,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def pieces(self, body):
         """Valida los mensajes, carga el modelo y devuelve los trozos de la respuesta."""
-        messages = []
+        messages, tools = [], None
+        choice = body.get("tool_choice") or "auto"
+        if choice not in ("auto", "none"):
+            raise ValueError("tool_choice solo admite auto o none")
+        if body.get("tools") and choice == "auto":
+            tools = read_tools(body["tools"])[0]
         for m in body["messages"]:
-            content = m["content"]
+            content = m.get("content")
             if isinstance(content, list):  # formato por partes de la API de OpenAI
                 if any(p.get("type") != "text" for p in content):
                     raise ValueError("Solo se admite texto")
                 content = "".join(p["text"] for p in content)
-            role = "system" if m["role"] == "developer" else m["role"]
-            if role not in ("system", "user", "assistant") or not isinstance(content, str):
-                raise ValueError("Mensaje no válido")
-            messages.append(dict(role=role, content=content))
-        if not messages or messages[-1]["role"] != "user" or not messages[-1]["content"].strip():
-            raise ValueError("El último mensaje debe ser del usuario")
+            messages.append(dict(m, role="system" if m["role"] == "developer" else m["role"], content=content))
+        messages = read_messages(messages)
         limit = self.limit(body)
         effort = body.get("reasoning_effort") or body.get("effort") or "low"
         if effort not in ("low", "medium", "high"):
@@ -569,7 +571,7 @@ class Handler(BaseHTTPRequestHandler):
         if talk is not None and not re.fullmatch(r"[a-z0-9]{8,40}", str(talk)):
             raise ValueError("Conversación no válida")
         chosen = sampling.check(body.get("temperature"), body.get("top_p"), body.get("seed"))
-        return self.app.load(body["model"], body.get("pace")).ask(messages, limit, effort, talk, chosen)
+        return self.app.load(body["model"], body.get("pace")).ask(messages, limit, effort, talk, chosen, tools)
 
     def stream(self):
         self.close_connection = True
@@ -594,9 +596,8 @@ class Handler(BaseHTTPRequestHandler):
             pieces.close()
 
     def completions(self, body):
-        for name in ("tools", "functions"):
-            if body.get(name):
-                raise ValueError("Las herramientas no están admitidas todavía")
+        if body.get("functions"):
+            raise ValueError("«functions» es el formato antiguo: usa «tools»")
         pieces, name, made = self.pieces(body), f"chatcmpl-{uuid.uuid4().hex}", int(time.time())
         base = dict(id=name, created=made, model=body["model"])
 
@@ -609,7 +610,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 yield dict(error=str(exc))
 
-        said, done, streaming = [], {}, False
+        said, calls, done, streaming = [], [], {}, False
         try:
             for data in safe():
                 if "error" in data:
@@ -624,17 +625,23 @@ class Handler(BaseHTTPRequestHandler):
                     said.append(data["text"])
                     if streaming:
                         self.event(chunk(dict(content=data["text"])))
+                elif "call" in data:
+                    if streaming:
+                        self.event(chunk(dict(tool_calls=[dict(data["call"], index=len(calls))])))
+                    calls.append(data["call"])
                 elif streaming and "think" in data:
                     self.event(chunk(dict(reasoning_content=data["think"])))
                 elif streaming and "done" not in data:
                     self.wfile.write(b": espera\n\n")
                     self.wfile.flush()
                 done = data.get("done", done)
-            reason = "length" if (done.get("tokens") or 0) >= self.limit(body) else "stop"
+            reason = "tool_calls" if calls else "length" if (done.get("tokens") or 0) >= self.limit(body) else "stop"
             if streaming:
                 self.event(chunk({}, reason))
                 return self.event("[DONE]")
             message = dict(role="assistant", content="".join(said))
+            if calls:
+                message.update(content="".join(said) or None, tool_calls=calls)
             usage = dict(completion_tokens=done.get("tokens"))
             return self.reply(dict(base, object="chat.completion", choices=[dict(index=0, message=message, finish_reason=reason)], usage=usage))
         finally:

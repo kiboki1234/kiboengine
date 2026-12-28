@@ -6,7 +6,7 @@
         for text in engine.chat("Explícame qué es un agujero negro"):
             print(text, end="", flush=True)
 
-``Engine`` y ``Reply`` son la parte estable: lo demás del paquete puede cambiar entre versiones.
+``Engine``, ``Reply``, ``Run`` y ``Call`` son la parte estable: lo demás del paquete puede cambiar entre versiones.
 """
 
 from __future__ import annotations
@@ -18,22 +18,15 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from . import sampling
+from . import tools as tools_
+from .tools import Call
 
 PACES = "tranquilo", "normal", "ultra"
 EFFORTS = "low", "medium", "high"
 
 
 def _messages(asked):
-    if isinstance(asked, str):
-        asked = [dict(role="user", content=asked)]
-    out = []
-    for m in asked:
-        if not isinstance(m, dict) or m.get("role") not in ("system", "user", "assistant") or not isinstance(m.get("content"), str):
-            raise ValueError("Cada mensaje es un diccionario con «role» (system, user o assistant) y «content», que es un texto")
-        out.append(dict(role=m["role"], content=m["content"]))
-    if not out or out[-1]["role"] != "user" or not out[-1]["content"].strip():
-        raise ValueError("El último mensaje debe ser del usuario")
-    return out
+    return tools_.read_messages([dict(role="user", content=asked)] if isinstance(asked, str) else asked)
 
 
 class Reply:
@@ -45,12 +38,12 @@ class Reply:
     def __init__(self, source, limit, full):
         self._source, self._limit, self._cut = source, limit, False
         self._full, self._limited = full, False
-        self._said, self._thought = [], []
+        self._said, self._thought, self._calls = [], [], []
         self._start, self._first, self._last, self._count = time.perf_counter(), None, None, 0
         self.done = False
 
-    def pieces(self) -> Iterator[tuple[str, str]]:
-        """Parejas ``("think" o "text", trozo)`` en el orden en que se escriben."""
+    def pieces(self) -> Iterator[tuple[str, str | Call]]:
+        """Parejas ``("think" o "text", trozo)`` en el orden en que se escriben. Con herramientas, también ``("call", Call)``."""
         while not self.done:
             if self._cut:
                 raise RuntimeError("Esta respuesta se cortó: el motor recibió otra pregunta o se cerró")
@@ -67,7 +60,9 @@ class Reply:
             self._first = self._first or self._last
             self._count += 1
             if piece:
-                (self._said if piece[0] == "text" else self._thought).append(piece[1])
+                if piece[0] == "call":
+                    piece = "call", tools_.from_message(piece[1])
+                dict(text=self._said, think=self._thought, call=self._calls)[piece[0]].append(piece[1])
                 yield piece
 
     def __iter__(self) -> Iterator[str]:
@@ -97,6 +92,20 @@ class Reply:
         self._finish()
         return "".join(self._thought)
 
+    @property
+    def calls(self) -> list[Call]:
+        """Las herramientas que pide el modelo. Vacía si ya respondió."""
+        self._finish()
+        return list(self._calls)
+
+    @property
+    def message(self) -> dict:
+        """La respuesta como mensaje, lista para añadirla a la conversación."""
+        out = dict(role="assistant", content=self.text)
+        if self._calls:
+            out.update(tool_calls=[c.message() for c in self._calls], reasoning_content=self.thinking)
+        return out
+
     def __str__(self):
         return self.text
 
@@ -110,6 +119,102 @@ class Reply:
             speed=round((self._count - 1) / span, 2) if span else None,
             limited=self._limited,
         )
+
+
+class Run:
+    """Una tarea en marcha: el modelo pide herramientas, se ejecutan y sigue hasta responder.
+
+    Al recorrerla da el texto. ``events()`` da también cada paso. ``text`` y ``messages`` esperan a que termine.
+    """
+
+    def __init__(self, ask, messages, cards, functions, max_steps, max_result, confirm):
+        self._ask, self._cards, self._functions = ask, cards, functions
+        self._max_steps, self._max_result, self._confirm = max_steps, max_result, confirm
+        self._messages, self._source, self._text = messages, None, ""
+        self.calls: list[Call] = []
+        self.done = self.limited = False
+
+    def events(self) -> Iterator[tuple[str, str | Call]]:
+        """``("think", trozo)``, ``("text", trozo)``, ``("call", Call)`` antes de ejecutarla y ``("result", Call)`` después."""
+        if self._source is None:
+            self._source = self._work()
+        return self._source
+
+    def _work(self):
+        for step in range(self._max_steps + 1):
+            for turn in range(2):
+                reply = self._ask(self._messages)
+                try:
+                    yield from (piece for piece in reply.pieces() if piece[0] != "call")
+                    break
+                except tools_.Full:
+                    if turn or not self._shorten():
+                        raise
+            self._messages = [*self._messages, reply.message]
+            if not reply.calls:
+                self._text, self.limited, self.done = reply.text, reply.stats["limited"], True
+                return
+            if step == self._max_steps:
+                break
+            for call in reply.calls:
+                self.calls.append(call)
+                yield "call", call
+                self._execute(call)
+                self._messages = [*self._messages, dict(role="tool", tool_call_id=call.id, content=call.result)]
+                yield "result", call
+        self._messages.pop()  # una petición sin resultado: la conversación sigue siendo válida sin ella
+        self._text, self.limited, self.done = reply.text, True, True
+
+    def _shorten(self):
+        """La conversación no cabe: recorta los resultados antiguos, que ya se usaron, y conserva los dos últimos."""
+        places = [i for i, m in enumerate(self._messages) if m["role"] == "tool"][:-2]
+        long = [i for i in places if len(self._messages[i]["content"]) > 400]
+        out = list(self._messages)
+        for i in long:
+            out[i] = dict(out[i], content=out[i]["content"][:200] + "\n[Resultado antiguo recortado. Repite la herramienta si lo necesitas]")
+        self._messages = out
+        return bool(long)
+
+    def _execute(self, call):
+        try:
+            data = tools_.check_call(call, self._cards)
+            tool = self._functions[call.name]
+            asks = tool.needs(data)
+            asks = bool(self._confirm) if asks is None else asks
+            if asks and not self._confirm(call):
+                call.error = "No autorizada"
+                call.result = "El usuario no autorizó esta acción. No la repitas: sigue sin ella o explica por qué hace falta"
+                return
+            if asks and tool.granted:
+                tool.granted(data)
+            call.result = tools_.written(tool(**data), self._max_result)
+        except Exception as exc:  # noqa: BLE001 - el modelo recibe el fallo y puede corregirse
+            call.error = str(exc) or type(exc).__name__
+            call.result = tools_.written(f"Error: {call.error}", self._max_result)
+
+    def _finish(self):
+        for _ in self.events():
+            pass
+        if not self.done:
+            raise RuntimeError("Esta tarea se interrumpió antes de terminar")
+
+    def __iter__(self) -> Iterator[str]:
+        return (what for kind, what in self.events() if kind == "text")
+
+    @property
+    def text(self) -> str:
+        """La respuesta final."""
+        self._finish()
+        return self._text
+
+    @property
+    def messages(self) -> list[dict]:
+        """La conversación completa, con las herramientas y sus resultados. Sirve para continuarla."""
+        self._finish()
+        return list(self._messages)
+
+    def __str__(self):
+        return self.text
 
 
 class Engine:
@@ -133,7 +238,7 @@ class Engine:
         low_priority: bool = False,
         on_progress: Callable[[int], None] | None = None,
     ):
-        from .dialog import SwarmChat, UniversalChat
+        from .dialog import SwarmChat, UniversalChat, accepts_tools
         from .run import inspect
 
         if pace not in PACES:
@@ -144,6 +249,7 @@ class Engine:
         plan = inspect(self.model)
         self.mode = plan["mode"]
         self._reply, self._turn, self._closed = None, threading.Lock(), False
+        self.accepts_tools = accepts_tools(self.model)
 
         def tell(**data):
             if on_progress and "reading" in data:
@@ -163,6 +269,7 @@ class Engine:
         self,
         messages: str | list[dict],
         *,
+        tools: list | None = None,
         max_tokens: int = 4096,
         effort: str = "low",
         temperature: float = 0.0,
@@ -173,8 +280,12 @@ class Engine:
 
         Si la lista continúa la conversación anterior, solo se lee lo nuevo. ``temperature=0`` elige siempre
         la palabra más probable. ``effort`` es cuánto razona antes, en los modelos que razonan.
+
+        ``tools`` son funciones de Python o descripciones en el formato de OpenAI. Aquí no se ejecutan: las que
+        pida el modelo quedan en ``Reply.calls``. Para ejecutarlas solas está ``run``.
         """
         messages = _messages(messages)
+        cards = self._cards(tools)[0]
         if effort not in EFFORTS:
             raise ValueError(f"effort debe ser uno de estos: {', '.join(EFFORTS)}")
         if isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or max_tokens < 1:
@@ -185,8 +296,41 @@ class Engine:
                 raise RuntimeError("El motor está cerrado")
             if self._reply:
                 self._reply._drop()
-            self._reply = Reply(self._chat.answer(messages, max_tokens, effort, None, chosen), max_tokens, self._filled)
+            self._reply = Reply(self._chat.answer(messages, max_tokens, effort, None, chosen, cards or None), max_tokens, self._filled)
             return self._reply
+
+    def _cards(self, tools):
+        cards, functions = tools_.read_tools(tools or [])
+        if cards and not self.accepts_tools:
+            raise ValueError(f"{self.model.name} no aprendió a usar herramientas. Prueba con gpt-oss, Gemma 4 o Qwen")
+        return cards, functions
+
+    def run(
+        self,
+        messages: str | list[dict],
+        tools: list,
+        *,
+        max_steps: int = 10,
+        max_result: int = 8000,
+        confirm: Callable[[Call], bool] | None = None,
+        **options,
+    ) -> Run:
+        """Resuelve una tarea usando ``tools``: funciones de Python con tipos y documentación, o las de ``kiboengine.kit``.
+
+        ``max_steps``   veces que puede pedir herramientas antes de parar.
+        ``max_result``  letras de cada resultado que lee el modelo. Lo demás se recorta.
+        ``confirm``     función que recibe cada petición y dice si se ejecuta. La necesitan las del kit que cambian algo.
+                        Sin ella, tus propias funciones se ejecutan siempre.
+        ``options``     las mismas de ``chat``: ``max_tokens``, ``effort``, ``temperature``, ``top_p`` y ``seed``.
+        """
+        cards, functions = self._cards(tools)
+        if not cards or len(functions) < len(cards):
+            raise ValueError("run necesita al menos una herramienta, y todas deben ser funciones de Python")
+        if confirm is None and (asking := [n for n, t in functions.items() if t.ask]):
+            raise ValueError(f"Estas herramientas piden permiso: {', '.join(asking)}. Pasa confirm, una función que diga si se ejecuta cada una")
+        if isinstance(max_steps, bool) or not isinstance(max_steps, int) or max_steps < 1:
+            raise ValueError("max_steps debe ser un número entero, de 1 o más")
+        return Run(lambda m: self.chat(m, tools=cards, **options), _messages(messages), cards, functions, max_steps, max_result, confirm)
 
     def _filled(self, written):
         room = self._chat.room()

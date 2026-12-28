@@ -652,6 +652,37 @@ def test_electricity_is_measured_or_declared_unknown(tmp_path, monkeypatch):
     assert bench.electricity({}) == []
 
 
+def test_tools_travel_in_the_format_of_the_api(client, monkeypatch):
+    call = dict(id="call_1", type="function", function=dict(name="clima", arguments='{"ciudad": "Quito"}'))
+    card = dict(type="function", function=dict(name="clima", description="Clima", parameters=dict(type="object", properties=dict(ciudad=dict(type="string")))))
+    asked = []
+
+    class Loaded:
+        def ask(self, messages, limit, effort, talk, sampling, tools):
+            asked.append((messages, tools))
+            yield dict(think="miro")
+            if messages[-1]["role"] == "user" and tools:
+                yield dict(call=call)
+            else:
+                yield dict(text="18 grados")
+            yield dict(done=dict(tokens=5))
+
+    monkeypatch.setattr(client.app, "load", lambda *_: Loaded())
+    talk = [dict(role="user", content="¿Clima en Quito?")]
+    body = dict(model="x", messages=talk, tools=[card])
+    choice = client("/v1/chat/completions", body)[1]["choices"][0]
+    assert choice["finish_reason"] == "tool_calls" and choice["message"]["tool_calls"] == [call] and choice["message"]["content"] is None
+    parts = [json.loads(p)["choices"][0] for p in list(client.events("/v1/chat/completions", dict(body, stream=True)))[:-1]]
+    assert [c for p in parts for c in p["delta"].get("tool_calls", [])] == [dict(call, index=0)] and parts[-1]["finish_reason"] == "tool_calls"
+    more = [*talk, choice["message"], dict(role="tool", tool_call_id="call_1", content="18")]
+    choice = client("/v1/chat/completions", dict(body, messages=more))[1]["choices"][0]
+    assert choice["message"]["content"] == "18 grados" and choice["finish_reason"] == "stop"
+    assert asked[-1][0][1]["tool_calls"] == [call] and asked[-1][1][0]["function"]["name"] == "clima"
+    assert client("/v1/chat/completions", dict(body, tool_choice="none"))[1]["choices"][0]["finish_reason"] == "stop" and asked[-1][1] is None
+    for wrong in (dict(tool_choice="required"), dict(functions=[card]), dict(tools=[dict(type="x")]), dict(messages=more[:2]), dict(messages=[talk[0], more[2]])):
+        assert client("/v1/chat/completions", {**body, **wrong})[0] == 400
+
+
 def test_opening_another_version_replaces_the_one_that_is_idle(tmp_path, monkeypatch):
     from kiboengine.app import desktop
 

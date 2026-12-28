@@ -131,7 +131,7 @@ Compatible con la de OpenAI para conversar, en `http://127.0.0.1:11500/v1`, mien
 curl http://127.0.0.1:11500/v1/chat/completions -H "Content-Type: application/json" -d "{\"model\":\"gpt-oss-20b\",\"messages\":[{\"role\":\"user\",\"content\":\"Hola\"}]}"
 ```
 
-Siempre elige la palabra más probable: ignora `temperature`. No admite herramientas ni imágenes. Solo escucha en este equipo y rechaza peticiones de páginas web. No tiene contraseña: cualquier programa de este PC puede usarla.
+Sin `temperature` elige siempre la palabra más probable. Admite herramientas (`tools`) con gpt-oss, Gemma 4 y Qwen, pero no imágenes. Solo escucha en este equipo y rechaza peticiones de páginas web. No tiene contraseña: cualquier programa de este PC puede usarla.
 
 ## Qué lleva el instalador
 

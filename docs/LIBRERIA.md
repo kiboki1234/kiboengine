@@ -65,6 +65,98 @@ La respuesta se recorre mientras se escribe. `reply.text` espera al final, `repl
 
 Hay un ejemplo completo en [ejemplos/conversar.py](https://github.com/kiboki1234/kiboengine/blob/main/ejemplos/conversar.py).
 
+## Crear un agente
+
+Un agente es el modelo más unas funciones que puede usar. El modelo pide una función, KiboEngine la ejecuta, le devuelve el resultado y sigue hasta responder.
+
+```python
+from kiboengine import Engine
+
+def precio(producto: str) -> str:
+    """Da el precio actual de un producto.
+
+    producto: nombre del producto en singular
+    """
+    return consultar_mi_base_de_datos(producto)
+
+with Engine("models/gpt-oss-20b") as engine:
+    print(engine.run("¿Qué cuesta más, el café o el cacao?", tools=[precio]))
+```
+
+Cada función necesita **tipos y documentación**: es lo único que el modelo sabe de ella. Una línea `dato: explicación` describe ese dato. Se admiten `str`, `int`, `float`, `bool`, `list`, `dict`, `Literal` y `Optional`.
+
+| Opción de `run` | Por defecto | Qué hace |
+|---|---|---|
+| `max_steps` | 10 | Veces que puede pedir herramientas antes de parar |
+| `max_result` | 8000 | Letras de cada resultado que lee el modelo. El resto se recorta |
+| `confirm` | ninguna | Función que recibe cada petición y dice si se ejecuta. Es obligatoria con las herramientas del kit que cambian algo |
+
+También acepta las opciones de `chat`. Lo que devuelve se puede recorrer mientras escribe. `run.events()` da cada paso, `run.text` la respuesta, `run.calls` las herramientas usadas y `run.messages` la conversación, para continuarla. `run.limited` avisa si paró antes de terminar.
+
+**Permisos.** Sin `confirm`, tus propias funciones se ejecutan siempre. Úsala si alguna función borra, envía o paga:
+
+```python
+def permiso(call):
+    return input(f"¿Ejecutar {call.name} con {call.arguments}? (s/n) ") == "s"
+
+engine.run("Envía el resumen a Marta", tools=[enviar_correo], confirm=permiso)
+```
+
+Lo que devuelve una función también lo lee el modelo. Si viene de una web o de un correo ajeno, alguien puede haber escrito ahí instrucciones para engañarlo. No juntes sin permisos una función que lee cosas de fuera con otra que borra, envía o paga.
+
+Si una función falla, el modelo recibe el error y puede corregirse. Para ejecutar tú las herramientas, usa `engine.chat(mensajes, tools=[...])` y mira `reply.calls`.
+
+**Qué modelos.** gpt-oss, Gemma 4 y Qwen. OLMoE no aprendió a usarlas y da un error. Cada paso obliga a leer y escribir más, así que un agente tarda varias veces lo que una respuesta.
+
+Hay un ejemplo corto en [ejemplos/agente_carpeta.py](https://github.com/kiboki1234/kiboengine/blob/main/ejemplos/agente_carpeta.py).
+
+## Herramientas ya hechas
+
+```python
+from kiboengine.kit import GUIA, archivos, calcular, en_terminal
+
+tarea = [dict(role="system", content=GUIA), dict(role="user", content="Resume las notas de enero en resumen.md")]
+engine.run(tarea, tools=[*archivos("D:/Notas", cambiar=True), calcular], confirm=en_terminal)
+```
+
+| Del kit | Herramientas | ¿Pide permiso? |
+|---|---|---|
+| `archivos(carpeta)` | Ver la carpeta, leer (texto, código, Word, Excel, PowerPoint y PDF) y buscar texto | No |
+| `archivos(carpeta, cambiar=True)` | Además: escribir, editar, mover y borrar | Sí |
+| `datos(carpeta)` | Consultar con SQL un CSV, un Excel o una base SQLite, sin cambiarlos | No |
+| `terminal(carpeta)` | Ejecutar órdenes y programas de Python | Sí, cada vez |
+| `internet()` | Buscar y abrir páginas | Abrir un sitio nuevo, sí |
+| `calcular`, `calcular_fecha` | Operaciones exactas, fechas y plazos | No |
+| `plan()` | Lista de pasos en tareas largas | No |
+| `notas(carpeta)` | Recordar datos entre conversaciones | Guardar, sí |
+| `preguntar(función)` | Hacer una pregunta al usuario | No |
+| `completo(carpeta)` | Todas las anteriores | Según cada una |
+
+- Las de archivos y datos **no salen de la carpeta** que indiques. Lo que se edita o se borra deja una copia en `.kiboengine/copias`.
+- `terminal` **no está encerrada**: una orden puede tocar todo lo que tú puedas tocar. Lee cada una antes de permitirla.
+- `internet()` busca en Wikipedia. Para buscar en toda la web hace falta un servicio: una clave de Brave Search (`internet(brave="…")` o la variable `KIBO_BRAVE`) o un SearXNG propio (`searxng="…"` o `KIBO_SEARXNG`). No abre direcciones de tu red local.
+- Para leer PDF y Excel: `pip install "kiboengine[agentes]"`.
+- Da a cada agente solo las que necesita. Con todas, el modelo lee entre 1.300 y 2.300 tokens antes de empezar y elige peor.
+
+**Herramientas de otros, con MCP.** Hay servidores MCP para GitHub, bases de datos, calendarios y muchos otros programas:
+
+```python
+from kiboengine.kit import Mcp
+
+with Mcp("npx", "-y", "@modelcontextprotocol/server-memory") as mcp:
+    engine.run("…", tools=mcp.tools, confirm=en_terminal)
+```
+
+Un servidor MCP se ejecuta en tu equipo con tus permisos: usa solo los de quien te fíes. Todas sus herramientas piden permiso, salvo las que indiques en `libres=[…]`.
+
+## Un agente en la terminal
+
+```
+kiboengine agente models/gpt-oss-20b --carpeta D:/Proyecto
+```
+
+Trae todas las herramientas, muestra cada paso y pregunta antes de cambiar algo. Con `--solo-leer` no puede cambiar nada, con `--tarea "…"` hace una sola cosa y termina, y con `--mcp "orden"` añade un servidor.
+
 ## Servidor local
 
 Para programas en otros lenguajes, con el formato de la API de OpenAI:
@@ -73,13 +165,15 @@ Para programas en otros lenguajes, con el formato de la API de OpenAI:
 kiboengine app --servidor --home CARPETA
 ```
 
-Los modelos van en `CARPETA/models`. La dirección es `http://127.0.0.1:11500/v1` y solo acepta programas del mismo equipo. Admite `stream`, `max_tokens`, `reasoning_effort`, `temperature`, `top_p` y `seed`. Sin `temperature` usa 0.
+Los modelos van en `CARPETA/models`. La dirección es `http://127.0.0.1:11500/v1` y solo acepta programas del mismo equipo. Admite `stream`, `max_tokens`, `reasoning_effort`, `temperature`, `top_p`, `seed` y `tools`. Con `tools`, tu programa ejecuta lo que pida el modelo y envía el resultado, igual que con OpenAI. Sin `temperature` usa 0.
 
 ## Lo que falta
 
-- Herramientas (`tools`): el servidor las rechaza.
+- Servidores MCP remotos, por HTTP. Solo se admiten los que se abren en el mismo equipo.
+- Ver imágenes o manejar un navegador.
+- Obligar al modelo a usar una herramienta: el servidor solo admite `tool_choice` con `auto` o `none`.
 - Imágenes, vídeo y 3D desde la librería.
 - La opción `stop` con textos de parada: el servidor no la tiene en cuenta.
 - La librería no resume conversaciones largas como hace la aplicación: si no caben, da un error.
 
-`Engine` y `Reply` son la parte que intentaremos no cambiar. El resto de los módulos puede cambiar en cualquier versión.
+`Engine`, `Reply`, `Run` y `Call` son la parte que intentaremos no cambiar. El resto de los módulos puede cambiar en cualquier versión.

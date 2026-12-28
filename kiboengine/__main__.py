@@ -1,4 +1,4 @@
-"""python -m kiboengine abre la aplicación. Con un nombre delante, hace una sola cosa: run, ajustes, imagen, video-grande, video o 3d."""
+"""python -m kiboengine abre la aplicación. Con un nombre delante, hace una sola cosa: run, agente, ajustes, imagen, video-grande, video o 3d."""
 
 import sys
 from importlib import import_module
@@ -7,6 +7,7 @@ from importlib.util import find_spec
 COMMANDS = {
     "app": "app.desktop",
     "run": "run",
+    "agente": "agent",
     "ajustes": "tuning",
     "imagen": "image.qwen",
     "video-grande": "video.large",

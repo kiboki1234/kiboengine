@@ -1168,7 +1168,26 @@ def open_model(root, **options):
 
 
 def chat(root, prompt, effort, before=()):
-    """Plantilla de conversación del propio modelo, sin transformers. ``before``: mensajes anteriores."""
+    """Lo que lee el modelo para responder a ``prompt``. ``before``: mensajes anteriores."""
+    return render(root, [*before, {"role": "user", "content": prompt}], effort)
+
+
+def template(root):
+    """La plantilla de conversación del modelo, como texto, y sus demás ajustes."""
+    path, extra = Path(root) / "tokenizer_config.json", {}
+    if path.exists():
+        extra = json.loads(path.read_text(encoding="utf-8"))
+    path = Path(root) / "chat_template.jinja"
+    source = path.read_text(encoding="utf-8") if path.exists() else extra.get("chat_template")
+    if isinstance(source, list):  # varias plantillas con nombre
+        source = next((x["template"] for x in source if x["name"] == "default"), None)
+    if not source:
+        raise FileNotFoundError(f"{Path(root).name} no trae plantilla de conversación")
+    return source, extra
+
+
+def render(root, messages, effort, tools=None):
+    """Plantilla de conversación del propio modelo, sin transformers. ``tools``: descripciones de herramientas."""
     from datetime import date, datetime, time as clock
 
     from jinja2 import nodes
@@ -1197,27 +1216,20 @@ def chat(root, prompt, effort, before=()):
     fixed = os.environ.get("KIBO_DATE")
     now = datetime.combine(date.fromisoformat(fixed), clock()) if fixed else datetime.now()
     env.globals.update(raise_exception=fail, strftime_now=now.strftime)
-    path, extra = Path(root) / "tokenizer_config.json", {}
-    if path.exists():
-        extra = json.loads(path.read_text(encoding="utf-8"))
+    source, extra = template(root)
     names = {}
     for key in ("bos_token", "eos_token"):
         value = extra.get(key) or ""
         names[key] = value["content"] if isinstance(value, dict) else value
-    path = Path(root) / "chat_template.jinja"
-    source = path.read_text(encoding="utf-8") if path.exists() else extra.get("chat_template")
-    if isinstance(source, list):  # varias plantillas con nombre
-        source = next((x["template"] for x in source if x["name"] == "default"), None)
-    if not source:
-        raise FileNotFoundError(f"{Path(root).name} no trae plantilla de conversación")
     if effort == "high" and "'xhigh'" in source.replace('"', "'"):  # así llaman algunos modelos a su máximo
         effort = "xhigh"
     return env.from_string(source).render(
-        messages=[*before, {"role": "user", "content": prompt}],
+        messages=messages,
         add_generation_prompt=True,
         reasoning_effort=effort,
         enable_thinking=effort != "low",
         **names,
+        **({"tools": tools} if tools else {}),
     )
 
 

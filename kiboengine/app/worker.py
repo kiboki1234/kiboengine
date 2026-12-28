@@ -1,7 +1,7 @@
 """Proceso que tiene cargado un modelo de texto. Habla con el servidor por líneas JSON.
 
-Entrada: {"messages": [...], "limit": n, "effort": "low", "sampling": {...}}  o  {"stop": true}
-Salida:  {"ready": ...}, {"reading": %}, {"think": "..."}, {"text": "..."}, {"done": {...}} y {"error": "..."}
+Entrada: {"messages": [...], "limit": n, "effort": "low", "sampling": {...}, "tools": [...]}  o  {"stop": true}
+Salida:  {"ready": ...}, {"reading": %}, {"think": "..."}, {"text": "..."}, {"call": {...}}, {"done": {...}} y {"error": "..."}
 """
 
 import argparse
@@ -76,7 +76,7 @@ def main(argv=None):
         order = wanted.get()
         try:
             start, marks = time.perf_counter(), []
-            for piece in chat.answer(order["messages"], order["limit"], order.get("effort", "low"), order.get("talk"), order.get("sampling")):
+            for piece in chat.answer(order["messages"], order["limit"], order.get("effort", "low"), order.get("talk"), order.get("sampling"), order.get("tools")):
                 marks.append(time.perf_counter())
                 if piece:
                     tell(**{piece[0]: piece[1]})
@@ -96,7 +96,7 @@ def main(argv=None):
             traceback.print_exc()
             if isinstance(chat, SwarmChat):
                 chat.talk.clear()
-                chat.seen = None
+                chat.seen = chat.trail = None
             tell(error="Detenido" if isinstance(exc, Interrupted) else str(exc) or type(exc).__name__)
 
 

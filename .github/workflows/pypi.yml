@@ -40,6 +40,12 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
+      - uses: actions/checkout@v7
+        with:
+          path: repo
+      - name: Preparar las pruebas que no necesitan modelos
+        shell: bash
+        run: mkdir pruebas && cp repo/tests/test_kit.py repo/tests/test_tools.py pruebas/ && rm -rf repo
       - uses: actions/download-artifact@v8
         with:
           name: paquete
@@ -49,6 +55,8 @@ jobs:
         run: |
           pip install dist/*.whl
           python -c "import kiboengine; from kiboengine import Engine; from kiboengine.core.native import native; native(); print(kiboengine.__version__)"
+          pip install pytest pypdf openpyxl
+          python -m pytest -q pruebas
 
   publicar:
     needs: probar
