@@ -2,7 +2,7 @@
 
 Ejecuta en tu PC modelos de IA más grandes que tu memoria: conversación, imágenes, vídeo y 3D, sin enviar nada a internet.
 
-**[Página web](https://kiboki1234.github.io/kiboengine/)** · **[Descargar](https://github.com/kiboki1234/kiboengine/releases)** · **[Informe](https://kiboki1234.github.io/kiboengine/informe.html)**
+**[Página web](https://kiboki1234.github.io/kiboengine/)** · **[Descargar](https://github.com/kiboki1234/kiboengine/releases)** · **[Informe](https://kiboki1234.github.io/kiboengine/informe.html)** · **[Librería en PyPI](https://pypi.org/project/kiboengine/)**
 
 ![Ventana de KiboEngine](imagenes/conversar.png)
 
@@ -65,6 +65,24 @@ Hunyuan3D-2mv tiene una licencia propia que no permite usarlo en la Unión Europ
 3. En **Biblioteca**, descarga un modelo. La aplicación dice cuáles van bien en tu PC. Gemma 4 26B es un buen comienzo.
 4. En **Texto**, escribe tu primera pregunta. Con un portátil, conecta el cargador.
 5. Si quieres afinarlo, abre **Este PC**, **Ajustes del motor**, y pulsa **Medir este equipo**.
+
+### En tu propia aplicación
+
+El motor también es una librería de Python, para Windows y Linux. No necesita PyTorch:
+
+```
+pip install kiboengine
+```
+
+```python
+from kiboengine import Engine
+
+with Engine("models/gpt-oss-20b") as engine:
+    for text in engine.chat("Explícame qué es un agujero negro"):
+        print(text, end="", flush=True)
+```
+
+El modelo se descarga aparte. Todo está en [docs/LIBRERIA.md](docs/LIBRERIA.md).
 
 <details>
 <summary>Desde el código</summary>

@@ -1,13 +1,13 @@
 # Usar el motor en tu aplicación
 
-KiboEngine ejecuta en un PC corriente modelos de IA más grandes que su memoria, con sus pesos originales, leyendo del SSD solo lo que necesita cada palabra. Con gpt-oss-20b, en un portátil con 16 GB de RAM y una RTX 3050 Ti, escribe entre 2 y 3 tokens por segundo.
+KiboEngine ejecuta en un PC corriente modelos de IA más grandes que su memoria, con sus pesos originales, leyendo del SSD solo lo que necesita cada palabra. Con gpt-oss-20b, en un portátil con 16 GB de RAM y una RTX 3050 Ti, escribió 6,5 tokens por segundo en modo ultra. En respuestas cortas, con el modelo recién cargado y en modo normal, entre 2,3 y 3,2.
 
 El motor funciona sin la ventana. Hay dos formas: como librería de Python, o como servidor local para cualquier lenguaje. Por ahora la librería solo admite modelos de texto.
 
 ## Instalar
 
 ```
-pip install git+https://github.com/kiboki1234/kiboengine
+pip install kiboengine
 ```
 
 Funciona en Windows de 64 bits y en Linux, con Python 3.10 o posterior y un procesador con AVX2. En Linux también con ARM de 64 bits. No funciona en Mac.

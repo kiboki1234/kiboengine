@@ -21,7 +21,6 @@ jobs:
           python-version: "3.13"
       - name: Crear el paquete
         run: |
-          sed -i 's#pip install git+https://github.com/kiboki1234/kiboengine#pip install kiboengine#' docs/LIBRERIA.md
           pip install build twine
           python -m build
           twine check --strict dist/*
