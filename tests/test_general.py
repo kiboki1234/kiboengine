@@ -128,7 +128,8 @@ def test_the_split_depends_on_this_machine(tmp_path):
     assert setup["where"] == "RAM y disco" and "--no-repack" in args
     assert general.arrange("m", s, pc(6, 24.0, 32.0), chosen={})[1]["where"] == "tarjeta"
     experts = dict(s, experts=64, used=4)
-    assert "--moe-cache-fit" in general.arrange("m", experts, pc(13, 4.0), chosen={})[0]
+    args = general.arrange("m", experts, pc(13, 4.0), chosen={})[0]
+    assert "--moe-cache-fit" in args and args[args.index("--moe-cache-cpu-share") + 1] == "0.95"
     args, _ = general.arrange("m", experts, pc(13, 4.0), chosen=dict(tarjeta=False, hilos=3, contexto=65536))
     assert args[args.index("--device") + 1] == "none" and args[args.index("--threads") + 1] == "3" and args[args.index("--ctx-size") + 1] == "65536"
     assert "--device" not in general.arrange("m", s, pc(13), chosen={})[0]  # sin NVIDIA puede haber una AMD o una Intel

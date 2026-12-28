@@ -157,7 +157,17 @@ Frente a llama.cpp, con el mismo archivo y la misma pregunta:
   <img alt="KiboEngine y llama.cpp con Gemma 4 26B y Loyal 6GB" src="imagenes/informe/rivals-claro.png" width="720">
 </picture>
 
-*Una ejecución de cada uno. Puede haber ajustes mejores de llama.cpp.*
+*Una ejecución de cada uno, el 25 de diciembre de 2026. Puede haber ajustes mejores de llama.cpp: su caché de expertos en la tarjeta no se usó con Gemma.*
+
+Con Qwen3 30B en GGUF Q4_K_M, el 28 de diciembre, una ejecución de cada uno:
+
+| Motor | Empezar a responder una pregunta corta | Escribir | Leer 2.761 tokens | Escribir después |
+|---|---|---|---|---|
+| KiboEngine, motor propio, modo ultra | 5,6 s | 7,6 tokens/s | 42 s | 4,6 tokens/s |
+| llama.cpp con el reparto de KiboEngine | 6,7 s | 5,4 tokens/s | 23 s | 6,0 tokens/s |
+| llama.cpp con sus valores de fábrica | 35,0 s | 6,5 tokens/s | 264 s | 7,5 tokens/s |
+
+El motor propio responde antes las preguntas cortas y llama.cpp, bien repartido, los textos largos.
 
 Con gpt-oss-120b, leer de dos discos a la vez subió la velocidad un 28 % y un 20 % en dos sesiones:
 

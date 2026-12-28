@@ -179,7 +179,9 @@ def arrange(path, s, pc, pace="normal", context=32768, chosen=None):
     else:
         args += ["--fit", "on", "--fit-target", int(value["video_libre"] * 1024)]
         if s["experts"] and not whole:
-            args += ["--moe-cache-fit"]  # los expertos más usados, en la tarjeta; el resto, en RAM o en el disco
+            # Los expertos más usados, en la tarjeta. De los que faltan, casi todos los calcula el procesador: copiarlos a la
+            # tarjeta en cada palabra escribía a 2,2 tokens/s y así, a 5,4 (Qwen3 30B, 28 de diciembre de 2026).
+            args += ["--moe-cache-fit", "--moe-cache-cpu-share", 0.95]
     if not fits:
         # Reordenar los pesos exige una segunda copia en RAM. Sin ella, Windows suelta y vuelve a leer lo que haga falta.
         args += ["--no-repack", "--load-mode", "mmap"]
