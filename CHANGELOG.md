@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.27.0
 
 - El motor se puede usar como librería: `from kiboengine import Engine`. Ver [docs/LIBRERIA.md](docs/LIBRERIA.md).
 - `pip install` instala solo el motor. La aplicación es el extra `app`.

@@ -1,5 +1,7 @@
 # Usar el motor en tu aplicación
 
+KiboEngine ejecuta en un PC corriente modelos de IA más grandes que su memoria, con sus pesos originales, leyendo del SSD solo lo que necesita cada palabra. Con gpt-oss-20b, en un portátil con 16 GB de RAM y una RTX 3050 Ti, escribe entre 2 y 3 tokens por segundo.
+
 El motor funciona sin la ventana. Hay dos formas: como librería de Python, o como servidor local para cualquier lenguaje. Por ahora la librería solo admite modelos de texto.
 
 ## Instalar
@@ -7,6 +9,8 @@ El motor funciona sin la ventana. Hay dos formas: como librería de Python, o co
 ```
 pip install git+https://github.com/kiboki1234/kiboengine
 ```
+
+Funciona en Windows de 64 bits y en Linux, con Python 3.10 o posterior y un procesador con AVX2. En Linux también con ARM de 64 bits. No funciona en Mac.
 
 Instala lo justo para los modelos de expertos (gpt-oss, Gemma 4 26B, OLMoE, Qwen3-MoE) y Loyal 6GB. No necesita PyTorch. Los modelos densos sin cuantizar sí: añade el extra `crear`.
 
@@ -59,7 +63,7 @@ La respuesta se recorre mientras se escribe. `reply.text` espera al final, `repl
 
 **Una pregunta cada vez.** Si haces otra pregunta con una respuesta a medias, la anterior se corta. Si varios hilos usan el mismo motor, ponlos en cola. Un segundo motor en el mismo equipo duplica la memoria.
 
-Hay un ejemplo completo en [ejemplos/conversar.py](../ejemplos/conversar.py).
+Hay un ejemplo completo en [ejemplos/conversar.py](https://github.com/kiboki1234/kiboengine/blob/main/ejemplos/conversar.py).
 
 ## Servidor local
 

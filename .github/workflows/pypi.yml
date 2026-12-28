@@ -1,0 +1,66 @@
+# Con cada cambio crea la librería y la instala en Windows, Linux y ARM.
+# Publicarla en PyPI es aparte y a mano: Actions > Librería > Run workflow.
+# No usa claves: PyPI confía en este archivo (https://docs.pypi.org/trusted-publishers/).
+name: Librería
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  construir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Crear el paquete
+        run: |
+          sed -i 's#pip install git+https://github.com/kiboki1234/kiboengine#pip install kiboengine#' docs/LIBRERIA.md
+          pip install build twine
+          python -m build
+          twine check --strict dist/*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: paquete
+          path: dist/
+
+  probar:
+    needs: construir
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest, ubuntu-24.04-arm]
+        python: ["3.10", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: paquete
+          path: dist/
+      - name: Instalar y cargar el núcleo
+        shell: bash
+        run: |
+          pip install dist/*.whl
+          python -c "import kiboengine; from kiboengine import Engine; from kiboengine.core.native import native; native(); print(kiboengine.__version__)"
+
+  publicar:
+    needs: probar
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: paquete
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
