@@ -1,0 +1,45 @@
+"""Descarga Qwen3 30B en GGUF de 4 bits, si no está, y mide su velocidad con KiboEngine."""
+
+import json
+import shutil
+import subprocess
+import sys
+import time
+from fnmatch import fnmatch
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from kiboengine.app.library import CATALOG  # noqa: E402
+
+card = next(c for c in CATALOG if c["id"] == "Qwen3-30B-A3B-Instruct-2507-GGUF")
+to = ROOT / "models" / card["id"]
+mark = to / ".completo"
+if not mark.exists():
+    from huggingface_hub import HfApi, snapshot_download
+
+    plan, need = [], 0
+    for s in card["sources"]:
+        files = [f for f in HfApi().model_info(s["repo"], files_metadata=True).siblings if any(fnmatch(f.rfilename, p) for p in s["allow"]) and not any(fnmatch(f.rfilename, p) for p in s.get("ignore", ()))]
+        need += sum(f.size or 0 for f in files)
+        plan.append((s["repo"], [f.rfilename for f in files]))
+    if not any(n.endswith(".gguf") for _, names in plan for n in names):
+        raise SystemExit("La página del modelo ya no tiene el archivo esperado")
+    have = sum(p.stat().st_size for p in to.rglob("*") if p.is_file()) if to.exists() else 0
+    free = shutil.disk_usage(ROOT).free
+    print(f"Descarga: {need / 1e9:.1f} GB. Libres en el disco: {free / 1e9:.1f} GB")
+    if free < need - have + 5e9:
+        raise SystemExit(f"Falta espacio: libera {(need - have + 5e9 - free) / 1e9:.0f} GB y vuelve a abrir este archivo. No se ha descargado nada")
+    for repo, names in plan:
+        snapshot_download(repo, local_dir=to, allow_patterns=names)
+    mark.write_text("ok")
+out = ROOT / "artifacts" / "qwen30" / time.strftime("%Y%m%d-%H%M%S")
+out.mkdir(parents=True)
+question = "¿Por qué cambia la duración del día a lo largo del año? Explícalo en español en tres oraciones."
+for name, more in (("normal", ["--pace", "normal"]), ("normal-2", ["--pace", "normal"]), ("ultra", ["--pace", "ultra"])):
+    print(f"\n=== {name} ===", flush=True)
+    subprocess.run([sys.executable, "-B", "-m", "kiboengine.swarm", str(to), "--prompt", question, "--new-tokens", "160", "--metrics", str(out / f"{name}.json"), *more], cwd=ROOT, check=False)
+for p in sorted(out.glob("*.json")):
+    d = json.loads(p.read_text(encoding="utf-8"))
+    print(p.stem, {k: d[k] for k in d if "token" in k and isinstance(d[k], (int, float))})
+print("\nListo. Resultados en", out)

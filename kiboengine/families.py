@@ -11,6 +11,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .core.gguf import packed
+
 
 class Family:
     """Lo común a las familias admitidas: atención con RoPE y RMSNorm, y una mezcla por capa."""
@@ -166,6 +168,29 @@ class Qwen3Moe(SwiGlu):
         return tuple(rms(x.reshape(len(x), -1, self.head), w[n]).reshape(len(x), -1) for x, n in ((q, "q_norm"), (k, "k_norm")))
 
 
+class PackedQwen3Moe(Qwen3Moe):
+    """Qwen3-MoE en GGUF, con los formatos Q4_K, Q5_K o Q6_K. Cada matriz puede llevar el suyo."""
+
+    kind, multiple = 5, 256
+    packs = "ffn_gate_exps", "ffn_up_exps", "ffn_down_exps"
+
+    def streamed(self, name):
+        return name.endswith("_exps.weight")
+
+    def expert_table(self, info, l):
+        n, h, i, table = self.experts, self.hidden, self.inner, []
+        for name, shape in zip(self.packs, ((n, i, h), (n, i, h), (n, h, i)), strict=True):
+            key = f"blk.{l}.{name}.weight"
+            if key not in info or info[key][2] != shape:
+                raise ValueError(f"Falta {key} o tiene otra forma")
+            path, at, _, kind = info[key]
+            if kind not in ("Q4_K", "Q5_K", "Q6_K"):
+                raise ValueError(f"Este GGUF usa pesos {kind} y solo se admiten Q4_K, Q5_K y Q6_K. Busca la versión Q4_K_S o Q4_K_M")
+            size = packed(shape[1:], kind)
+            table.append([(path, at + e * size, size) for e in range(n)])
+        return [list(parts) for parts in zip(*table, strict=True)]
+
+
 class Olmoe(SwiGlu):
     """OLMoE: consultas y claves normalizadas antes de separar las cabezas."""
 
@@ -290,11 +315,18 @@ FAMILIES = {"gemma4": Gemma4, "gpt_oss": GptOss, "qwen3_moe": Qwen3Moe, "olmoe":
 
 
 def read_config(root):
-    return json.loads((Path(root) / "config.json").read_text(encoding="utf-8"))
+    """config.json. Con pesos GGUF en la carpeta añade ``gguf``: algunas familias existen en los dos formatos."""
+    root = Path(root)
+    cfg = json.loads((root / "config.json").read_text(encoding="utf-8"))
+    if any("mmproj" not in p.name.lower() for p in root.glob("*.gguf")):
+        cfg["gguf"] = True
+    return cfg
 
 
 def family(cfg):
     name = cfg.get("model_type")
     if name not in FAMILIES:
         raise ValueError(f"Enjambre no conoce la familia {name}. Admite: {', '.join(FAMILIES)}")
+    if name == "qwen3_moe" and cfg.get("gguf"):
+        return PackedQwen3Moe(cfg)
     return FAMILIES[name](cfg)

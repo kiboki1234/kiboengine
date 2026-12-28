@@ -78,7 +78,7 @@ static const struct Scales {
     Scales() { for (int i = 0; i < 256; i++) half[i] = std::ldexp(0.5f, i - 127); }
 } SCALES;
 
-API int kibo_swarm_version() { return 18; }
+API int kibo_swarm_version() { return 19; }
 
 static inline __m256 sum8(const __m256* s) {
     __m256 a = _mm256_hadd_ps(_mm256_hadd_ps(s[0], s[1]), _mm256_hadd_ps(s[2], s[3]));
@@ -353,6 +353,65 @@ API void kibo_q6(const float* x, ptrdiff_t n, const uint8_t* w, ptrdiff_t rows, 
     q6(x, n, w, cols, rows, 0, rows, y);
 }
 
+// Q4_K y Q5_K: 256 pesos en 144 o 176 bytes. Dos números comunes en FP16, ocho escalas y ocho mínimos de 6 bits, y
+// enteros de 4 o 5 bits sin signo. Cada peso es escala * entero - mínimo, con una pareja por cada 32.
+struct SuperK {
+    alignas(16) uint8_t scale[8], low[8];
+    float d, m;
+};
+static inline SuperK open_k(const uint8_t* p) {
+    SuperK s;
+    s.d = fp16(p), s.m = fp16(p + 2);
+    uint32_t u[3], v[4];
+    std::copy(p + 4, p + 16, (uint8_t*)u);
+    v[0] = u[0] & 0x3f3f3f3f, v[1] = (u[2] & 0x0f0f0f0f) | ((u[0] >> 6 & 0x03030303) << 4);
+    v[2] = u[1] & 0x3f3f3f3f, v[3] = (u[2] >> 4 & 0x0f0f0f0f) | ((u[1] >> 6 & 0x03030303) << 4);
+    std::copy((uint8_t*)v, (uint8_t*)v + 8, s.scale), std::copy((uint8_t*)(v + 2), (uint8_t*)(v + 2) + 8, s.low);
+    return s;
+}
+static inline ptrdiff_t k_bytes(int kind) { return kind == 14 ? 210 : kind == 13 ? 176 : 144; }
+
+// Los 64 enteros del tramo ``i`` (0 a 3), en dos grupos de 32.
+template <int BITS>
+static inline void open_64(const uint8_t* p, int i, __m256i& a, __m256i& b) {
+    const __m256i low = _mm256_set1_epi8(15), one = _mm256_set1_epi8(1);
+    const __m256i q = _mm256_loadu_si256((const __m256i*)(p + (BITS == 5 ? 48 : 16) + 32 * i));
+    a = _mm256_and_si256(q, low), b = _mm256_and_si256(_mm256_srli_epi16(q, 4), low);
+    if (BITS == 5) {
+        const __m256i h = _mm256_loadu_si256((const __m256i*)(p + 16));
+        a = _mm256_or_si256(a, _mm256_slli_epi16(_mm256_and_si256(_mm256_srl_epi16(h, _mm_cvtsi32_si128(2 * i)), one), 4));
+        b = _mm256_or_si256(b, _mm256_slli_epi16(_mm256_and_si256(_mm256_srl_epi16(h, _mm_cvtsi32_si128(2 * i + 1)), one), 4));
+    }
+}
+
+template <int BITS>
+static void k_line(const uint8_t* p, ptrdiff_t cols, float* line) {
+    for (ptrdiff_t c = 0; c < cols; c += 256, p += BITS == 5 ? 176 : 144) {
+        const SuperK s = open_k(p);
+        for (int i = 0; i < 4; i++) {
+            __m256i q[2];
+            open_64<BITS>(p, i, q[0], q[1]);
+            for (int j = 0; j < 2; j++) {
+                const __m256 scale = _mm256_set1_ps(s.d * (float)s.scale[2 * i + j]), low = _mm256_set1_ps(s.m * (float)s.low[2 * i + j]);
+                alignas(32) uint8_t b[32];
+                _mm256_store_si256((__m256i*)b, q[j]);
+                for (int k = 0; k < 4; k++)
+                    _mm256_storeu_ps(line + c + 64 * i + 32 * j + 8 * k, _mm256_sub_ps(_mm256_mul_ps(wide8(_mm_loadl_epi64((const __m128i*)(b + 8 * k))), scale), low));
+            }
+        }
+    }
+}
+static void any_line(int kind, const uint8_t* p, ptrdiff_t cols, float* line) {
+    if (kind == 14) q6_line(p, cols, line);
+    else if (kind == 13) k_line<5>(p, cols, line);
+    else k_line<4>(p, cols, line);
+}
+// Filas [first, last) para varios tokens, en FP32. Vale también con uno.
+static void k_many(int kind, const float* x, ptrdiff_t n, const uint8_t* w, ptrdiff_t cols, ptrdiff_t stride, ptrdiff_t first, ptrdiff_t last, float* y) {
+    const ptrdiff_t size = cols / 256 * k_bytes(kind);
+    many(x, n, cols, stride, first, last, nullptr, y, [&](ptrdiff_t r, float* line) { any_line(kind, w + r * size, cols, line); });
+}
+
 // ----- Un token con pesos GGUF: la entrada pasa a enteros de 16 bits ---------------------------
 // Cada tramo de 32 valores lleva su propia unidad, así que el error es de una parte en 65.534 de su máximo: menor que el
 // de guardar la entrada en BF16. Las sumas de enteros son exactas y la mitad de instrucciones que en FP32.
@@ -360,14 +419,15 @@ struct Short {
     int16_t* v = nullptr;  // valores
     float* unit = nullptr; // por tramo
     __m256i* eight = nullptr;  // 8 por la suma de las parejas de cada tramo: los nibbles se guardan más 8
+    float* sum = nullptr;  // suma de cada tramo, para los formatos con mínimo
     ptrdiff_t room = 0;
-    void release() { _mm_free(v), _mm_free(unit), _mm_free(eight), v = nullptr, unit = nullptr, eight = nullptr, room = 0; }
+    void release() { _mm_free(v), _mm_free(unit), _mm_free(eight), _mm_free(sum), v = nullptr, unit = sum = nullptr, eight = nullptr, room = 0; }
     void fill(const float* x, ptrdiff_t cols) {
         if (cols > room) {
             release();
             room = cols;
             v = (int16_t*)_mm_malloc(cols * 2 + 64, 32), unit = (float*)_mm_malloc(cols / 8 + 64, 32);
-            eight = (__m256i*)_mm_malloc(cols + 64, 32);
+            eight = (__m256i*)_mm_malloc(cols + 64, 32), sum = (float*)_mm_malloc(cols / 8 + 64, 32);
         }
         const __m256 absolute = _mm256_castsi256_ps(_mm256_set1_epi32(0x7fffffff));
         for (ptrdiff_t c = 0, g = 0; c < cols; c += 32, g++) {
@@ -384,7 +444,13 @@ struct Short {
             p = _mm256_permute4x64_epi64(p, 0xD8), q = _mm256_permute4x64_epi64(q, 0xD8);
             _mm256_store_si256((__m256i*)(v + c), p), _mm256_store_si256((__m256i*)(v + c + 16), q);
             const __m256i one = _mm256_set1_epi16(1);
-            eight[g] = _mm256_slli_epi32(_mm256_add_epi32(_mm256_madd_epi16(p, one), _mm256_madd_epi16(q, one)), 3);
+            const __m256i pairs = _mm256_add_epi32(_mm256_madd_epi16(p, one), _mm256_madd_epi16(q, one));
+            eight[g] = _mm256_slli_epi32(pairs, 3);
+            alignas(32) int32_t each[8];
+            _mm256_store_si256((__m256i*)each, pairs);
+            int32_t all = 0;
+            for (int32_t z : each) all += z;
+            sum[g] = (float)all * unit[g];
         }
     }
 };
@@ -450,12 +516,60 @@ static void q6_short(const Short& x, const uint8_t* w, ptrdiff_t cols, ptrdiff_t
     }
 }
 
+template <int BITS>
+static void k_short(const Short& x, const uint8_t* w, ptrdiff_t cols, ptrdiff_t first, ptrdiff_t last, float* y) {
+    const ptrdiff_t block = BITS == 5 ? 176 : 144, size = cols / 256 * block;
+    const __m256i low = _mm256_set1_epi16(15), odd = _mm256_set1_epi16(16);
+    for (ptrdiff_t r = first; r < last; r++) {
+        const uint8_t* p = w + r * size;
+        __m256 a = _mm256_setzero_ps(), b = a, less = a;
+        for (ptrdiff_t g = 0; g < cols / 32; g += 8, p += block) {
+            for (int k = 0; k < 3; k++) _mm_prefetch((const char*)p + 1152 + 64 * k, _MM_HINT_T0);
+            const SuperK s = open_k(p);
+            const __m256 units = _mm256_loadu_ps(x.unit + g);
+            alignas(32) float scale[8];
+            _mm256_store_ps(scale, _mm256_mul_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(_mm256_cvtepu8_epi32(_mm_loadl_epi64((const __m128i*)s.scale))), units), _mm256_set1_ps(s.d)));
+            const __m256 lows = _mm256_cvtepi32_ps(_mm256_cvtepu8_epi32(_mm_loadl_epi64((const __m128i*)s.low)));
+            less = _mm256_fmadd_ps(_mm256_mul_ps(lows, _mm256_set1_ps(s.m)), _mm256_loadu_ps(x.sum + g), less);
+            for (int i = 0; i < 4; i++) {
+                const uint8_t* q = p + (BITS == 5 ? 48 : 16) + 32 * i;
+                const __m256i* u = (const __m256i*)(x.v + (g + 2 * i) * 32);
+                __m256i d = _mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i*)q)), e = _mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i*)(q + 16)));
+                __m256i d0 = _mm256_and_si256(d, low), e0 = _mm256_and_si256(e, low), d1 = _mm256_srli_epi16(d, 4), e1 = _mm256_srli_epi16(e, 4);
+                if (BITS == 5) {
+                    // El quinto bit de cada entero, llevado a su sitio: el 16.
+                    __m256i h = _mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i*)(p + 16))), f = _mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i*)(p + 32)));
+                    const __m128i up = _mm_cvtsi32_si128(4), down = _mm_cvtsi32_si128(2 * i), next = _mm_cvtsi32_si128(2 * i + 1);
+                    h = _mm256_sll_epi16(h, up), f = _mm256_sll_epi16(f, up);
+                    d0 = _mm256_or_si256(d0, _mm256_and_si256(_mm256_srl_epi16(h, down), odd)), e0 = _mm256_or_si256(e0, _mm256_and_si256(_mm256_srl_epi16(f, down), odd));
+                    d1 = _mm256_or_si256(d1, _mm256_and_si256(_mm256_srl_epi16(h, next), odd)), e1 = _mm256_or_si256(e1, _mm256_and_si256(_mm256_srl_epi16(f, next), odd));
+                }
+                const __m256i m = _mm256_add_epi32(_mm256_madd_epi16(d0, _mm256_load_si256(u)), _mm256_madd_epi16(e0, _mm256_load_si256(u + 1)));
+                const __m256i n = _mm256_add_epi32(_mm256_madd_epi16(d1, _mm256_load_si256(u + 2)), _mm256_madd_epi16(e1, _mm256_load_si256(u + 3)));
+                a = _mm256_fmadd_ps(_mm256_cvtepi32_ps(m), _mm256_broadcast_ss(scale + 2 * i), a);
+                b = _mm256_fmadd_ps(_mm256_cvtepi32_ps(n), _mm256_broadcast_ss(scale + 2 * i + 1), b);
+            }
+        }
+        y[r] = hsum(_mm256_sub_ps(_mm256_add_ps(a, b), less));
+    }
+}
+
+static void any_short(int kind, const Short& x, const uint8_t* w, ptrdiff_t cols, ptrdiff_t first, ptrdiff_t last, float* y) {
+    if (kind == 14) q6_short(x, w, cols, first, last, y);
+    else if (kind == 13) k_short<5>(x, w, cols, first, last, y);
+    else if (kind == 12) k_short<4>(x, w, cols, first, last, y);
+    else q4_short(x, w, cols, first, last, y);
+}
+
 API void kibo_short(const float* x, const uint8_t* w, ptrdiff_t rows, ptrdiff_t cols, int kind, float* y) {
     Short s;
     s.fill(x, cols);
-    if (kind == 14) q6_short(s, w, cols, 0, rows, y);
-    else q4_short(s, w, cols, 0, rows, y);
+    any_short(kind, s, w, cols, 0, rows, y);
     s.release();
+}
+
+API void kibo_lines(const uint8_t* w, ptrdiff_t rows, ptrdiff_t cols, int kind, float* out) {
+    for (ptrdiff_t r = 0; r < rows; r++) any_line(kind, w + r * (cols / 256 * k_bytes(kind)), cols, out + r * cols);
 }
 
 API void kibo_q6_rows(const uint8_t* w, ptrdiff_t rows, ptrdiff_t cols, float* out) {
@@ -579,6 +693,7 @@ struct Job {
     const float *up_bias, *down_bias, *x;
     float* out;
     int64_t n, inner, hidden, id;
+    // 5: GGUF con SiLU, en up_blocks, up_scales y down_blocks; el formato de cada una va en los tres bytes siguientes. 6: con la entrada en enteros.
     int64_t kind;  // 0: MXFP4 de gpt-oss. 1: BF16 SwiGLU, con compuerta, valor y salida en las tres primeras matrices
                    // 2: Q4_0 de GGUF, con compuerta y valor juntos en la primera matriz y la salida en la segunda
                    // 3: lo mismo, con la entrada en enteros de 16 bits si es un solo token
@@ -925,6 +1040,7 @@ static bool shared_piece(Engine* e, Guard& g) {
             g.unlock();
             if (d->brief) brief_rows(d->small, d->brief, d->cols, a, b, d->sums);
             else if (d->kind == 2) q4(d->x, d->n, (const uint8_t*)d->w, d->cols, d->rows, a, b, d->y);
+            else if (d->kind == 12 || d->kind == 13) k_many(d->kind, d->x, d->n, (const uint8_t*)d->w, d->cols, d->rows, a, b, d->y);
             else if (d->kind == 14) q6(d->x, d->n, (const uint8_t*)d->w, d->cols, d->rows, a, b, d->y);
             else kibo_bf16(d->x, d->n, d->w, d->rows, d->cols, a, b, d->y);
             g.lock();
@@ -1021,7 +1137,18 @@ static void worker(Engine* e, bool helper) {
         int phase = w->phase;
         g.unlock();
         int64_t t = now();
-        if (!failed && j.kind == 1) {
+        const int form = (int)(j.kind & 255);
+        if (!failed && form >= 5) {
+            const int gate = j.kind >> 8 & 255, up = j.kind >> 16 & 255, down = j.kind >> 24 & 255;
+            const bool brief = form == 6 && j.n == 1;
+            auto part = [&](int kind, const float* x, const uint8_t* m, ptrdiff_t cols, ptrdiff_t from, ptrdiff_t to, float* y) {
+                if (brief) any_short(kind, w->brief, m, cols, from, to, y);
+                else k_many(kind, x, j.n, m, cols, w->rows, from, to, y);
+            };
+            if (phase == 1) part(down, w->mid.data(), j.down_blocks, j.inner, a, b, j.out);
+            if (phase == 0 && a < j.inner) part(gate, j.x, j.up_blocks, j.hidden, a, b < j.inner ? b : j.inner, w->wide.data());
+            if (phase == 0 && b > j.inner) part(up, j.x, j.up_scales, j.hidden, a > j.inner ? a - j.inner : 0, b - j.inner, w->wide.data() + j.inner);
+        } else if (!failed && j.kind == 1) {
             if (phase == 1)
                 bf16_many(w->mid.data(), j.n, (const uint16_t*)j.down_blocks, j.inner, w->rows, a, b, j.out);
             if (phase == 0 && a < j.inner)
@@ -1049,11 +1176,11 @@ static void worker(Engine* e, bool helper) {
             g.unlock();
             for (ptrdiff_t i = 0; i < j.n; i++) {
                 const float* wide = w->wide.data() + i * 2 * j.inner;
-                if (j.kind == 1) kibo_silu(wide, wide + j.inner, j.inner, w->mid.data() + i * j.inner);
+                if (j.kind == 1 || form >= 5) kibo_silu(wide, wide + j.inner, j.inner, w->mid.data() + i * j.inner);
                 else if (j.kind >= 2) kibo_gelu(wide, wide + j.inner, j.inner, w->mid.data() + i * j.inner);
                 else kibo_gate(wide, j.inner, w->mid.data() + i * j.inner);
             }
-            if (j.kind == 3 && j.n == 1) w->brief.fill(w->mid.data(), j.inner);
+            if ((j.kind == 3 || form == 6) && j.n == 1) w->brief.fill(w->mid.data(), j.inner);
             g.lock();
             w->phase = 1;
             w->next = 0;
@@ -1217,7 +1344,7 @@ API void kibo_start(Engine* e, const Job* job) {
     w->wide.resize(job->n * job->inner * 2);
     w->mid.resize(job->n * job->inner);
     w->rows = w->left = 2 * job->inner;
-    if (job->kind == 3 && job->n == 1) w->brief.fill(job->x, job->hidden);
+    if ((job->kind == 3 || (job->kind & 255) == 6) && job->n == 1) w->brief.fill(job->x, job->hidden);
     Guard g(e->mu);
     e->works.push_back(w);
     e->pulse++;
@@ -1247,14 +1374,13 @@ struct Pieces {
     };
     std::vector<One> all;
     void add(const Short* x, const uint8_t* w, ptrdiff_t cols, ptrdiff_t rows, float* y, int kind) {
-        ptrdiff_t bytes = kind == 14 ? cols / 256 * 210 : cols / 32 * 18, step = 131072 / bytes < 8 ? 8 : 131072 / bytes;
+        ptrdiff_t bytes = kind >= 12 ? cols / 256 * k_bytes(kind) : cols / 32 * 18, step = 131072 / bytes < 8 ? 8 : 131072 / bytes;
         if (step < rows / 2000) step = rows / 2000;
         for (ptrdiff_t a = 0; a < rows; a += step) all.push_back(One{x, w, cols, a, a + step < rows ? a + step : rows, y, kind});
     }
     static void piece(void* arg, ptrdiff_t i) {
         const One& o = ((Pieces*)arg)->all[i];
-        if (o.kind == 14) q6_short(*o.x, o.w, o.cols, o.a, o.b, o.y);
-        else q4_short(*o.x, o.w, o.cols, o.a, o.b, o.y);
+        any_short(o.kind, *o.x, o.w, o.cols, o.a, o.b, o.y);
     }
     void run(Engine* e) {
         together(e, (ptrdiff_t)all.size(), piece, this);

@@ -140,15 +140,16 @@ class Slot:
         self.guess = False
 
     def load(self, files, places, priority):
-        """Pide el experto en trozos: el disco atiende varios a la vez hasta el final."""
+        """``places``: (archivo, posición) o (archivo, posición, bytes). Pide el experto en trozos: el disco atiende varios a la vez hasta el final."""
         n = len(places)
-        for j, (_, offset) in enumerate(places):
+        sizes = [p[2] if len(p) > 2 else self.sizes[j] for j, p in enumerate(places)]  # pueden ocupar menos que la ranura
+        for j, (_, offset, *_) in enumerate(places):
             start = self.starts[j] + offset % SECTOR
-            self.parts[j] = self.data[start : start + self.sizes[j]]
-        file = np.array([files[f] for f, _ in places], np.int32)
-        offset = np.array([a for _, a in places], np.int64)
-        size = np.array(self.sizes[:n], np.int64)
-        self.address = [self.base + self.starts[j] + a % SECTOR for j, (_, a) in enumerate(places)]
+            self.parts[j] = self.data[start : start + sizes[j]]
+        file = np.array([files[p[0]] for p in places], np.int32)
+        offset = np.array([p[1] for p in places], np.int64)
+        size = np.array(sizes, np.int64)
+        self.address = [self.base + self.starts[j] + p[1] % SECTOR for j, p in enumerate(places)]
         lib, handle = self.engine
         self.ticket = lib.kibo_load(handle, n, file.ctypes.data, offset.ctypes.data, size.ctypes.data, self.places.ctypes.data, CHUNK, priority)
         self.state = self.LOADING
@@ -178,7 +179,7 @@ class Slot:
 class Packed:
     """Matriz empaquetada tal como está en el archivo."""
 
-    CODES = {"Q4_0": 2, "Q2_K": 10, "Q3_K": 11, "Q6_K": 14, "TQ1_0": 34}
+    CODES = {"Q4_0": 2, "Q2_K": 10, "Q3_K": 11, "Q4_K": 12, "Q5_K": 13, "Q6_K": 14, "TQ1_0": 34}
 
     def __init__(self, data, shape, kind):
         if kind not in self.CODES:

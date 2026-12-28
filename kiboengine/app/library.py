@@ -52,6 +52,15 @@ SHELF = [
     dense("Qwen2.5 Coder 7B", "Qwen/Qwen2.5-Coder-7B-Instruct", 15.2, "Escribe y corrige código.", "programar"),
     dense("Qwen2.5 Coder 1.5B", "Qwen/Qwen2.5-Coder-1.5B-Instruct", 3.1, "Ligero, para completar código.", "programar"),
 ]
+
+
+def packed(name, weights, origin, gb, note, **plan):
+    """Expertos en GGUF de 4 bits: leen del disco la cuarta parte que en BF16. El texto y la plantilla, de la página de su autor."""
+    card = text(name, weights, gb, note, per_token_gb=1.05, shared_gb=0.9, **plan)
+    file = weights.split("/")[1].removesuffix("-GGUF") + "-Q4_K_M.gguf"
+    return {**card, "sources": [dict(repo=weights, allow=[file]), dict(repo=origin, allow=["*.json", "*.jinja", "*.txt", "LICENSE*", "README.md"], ignore=["*.index.json"])]}
+
+
 DRAWING = "Qwen-Image-2512-Lightning-4steps-V1.0-bf16.safetensors"
 GEMMA = "google/gemma-4-26B-A4B-it-qat-q4_0"
 CATALOG = [
@@ -76,6 +85,8 @@ CATALOG = [
         **text("Unlimited-OCR", "baidu/Unlimited-OCR", 6.7, "Lee fotos, capturas y PDF escaneados, con sus tablas. Lo usan los agentes cuando está instalado."),
         **dict(kind="lector", mode="lector", license="MIT"),
     },
+    packed("Qwen3 30B, 4 bits", "unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF", "Qwen/Qwen3-30B-A3B-Instruct-2507", 18.6, "De expertos, comprimido a 4 bits. Conversa y redacta bien en español."),
+    packed("Qwen3 Coder 30B, 4 bits", "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF", "Qwen/Qwen3-Coder-30B-A3B-Instruct", 18.6, "De expertos, comprimido a 4 bits. Para programar.", use="programar"),
     text("OLMoE 7B", "allenai/OLMoE-1B-7B-0924-Instruct", 13.8, "Ligero. Respuestas sencillas y mejor en inglés.", per_token_gb=1.61, shared_gb=0.7),
     dict(
         id="Qwen-Image-2512",

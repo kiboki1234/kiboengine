@@ -187,7 +187,8 @@ class Swarm(Reader):
         self.progress = None  # se llama con (capas hechas, capas totales) al leer una entrada
         self.layers = [self.load_layer(l) for l in range(self.n)]
         self.load_tail()
-        sizes = [size for _, _, size in self.layers[0]["experts"][0]]
+        # En un GGUF, cada capa puede llevar su formato: la ranura es para el mayor.
+        sizes = [max(s) for s in zip(*([size for _, _, size in w["experts"][0]] for w in self.layers), strict=True)]
         self.expert_bytes = sum(sizes)
         self.threads = threads
         self.gpu, self.gpu_items, self.gpu_error = None, {}, None
@@ -605,7 +606,11 @@ class Swarm(Reader):
 
     def fetch(self, l, e, slot, priority):
         self.reads[l, e] += 1
-        slot.load(self.numbers, [place[:2] for place in self.layers[l]["experts"][e]], priority)
+        slot.load(self.numbers, self.layers[l]["experts"][e], priority)
+
+    def job_format(self, l, single):
+        """El formato de los expertos de la capa ``l`` para el núcleo."""
+        return self.job_kind if single else self.family.kind
 
     def settle_moves(self):
         """Registra las copias a la GPU terminadas y libera su ranura en RAM."""
@@ -939,7 +944,7 @@ class Swarm(Reader):
         cache, layer, (lib, engine) = self.cache, self.layers[l], self.engine
         jobs, done = {}, np.empty(self.experts, np.int64)
         # Al leer, todos los expertos en FP32: así el resultado no depende de cómo se parta la entrada.
-        kind = self.job_kind if len(ids) == 1 else self.family.kind
+        kind = self.job_format(l, len(ids) == 1)
 
         def start(e, slot):
             rows[e] = token, _ = np.nonzero(ids == e)
@@ -1184,6 +1189,10 @@ def open_model(root, **options):
         from .ocr import Ocr
 
         return Ocr(root, **options)
+    if kind == 5:
+        from .quant import Quant
+
+        return Quant(root, **options)
     if kind == 2:
         from .gemma import Gemma
 
@@ -1299,7 +1308,7 @@ def automatic_threads(gpu_mib=None, root=None):
     """Mitad de los núcleos si una tarjeta NVIDIA ayuda y todos si no. La prioridad baja deja paso a lo demás."""
     import psutil
 
-    if root is not None and family(read_config(root)).kind in (2, 4):
+    if root is not None and family(read_config(root)).kind in (2, 4, 5):
         gpu_mib = 0  # la tarjeta lleva la parte fija, o sus propias capas, y el resto sigue necesitando todos los núcleos
 
     cores = psutil.cpu_count(logical=False) or 4

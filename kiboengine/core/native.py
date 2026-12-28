@@ -78,7 +78,7 @@ def native():
     if not path.exists():
         raise RuntimeError(f"Falta {name}. Ejecuta python scripts/build_swarm.py")
     lib = ctypes.CDLL(str(path))
-    if lib.kibo_swarm_version() != 18:
+    if lib.kibo_swarm_version() != 19:
         raise RuntimeError("Núcleo nativo de otra versión")
     P, N, I, L = ctypes.c_void_p, ctypes.c_ssize_t, ctypes.c_int, ctypes.c_int64
     for name, result, *args in (
@@ -88,6 +88,7 @@ def native():
         ("q4", None, P, N, P, N, N, P),
         ("q6", None, P, N, P, N, N, P),
         ("q6_rows", None, P, N, N, P),
+        ("lines", None, P, N, N, I, P),
         ("short", None, P, P, N, N, I, P),
         ("layer_begin", None, P, P),
         ("vigil_open", P, P, P, P, P, P, L, I),
