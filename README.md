@@ -169,6 +169,16 @@ Con Qwen3 30B en GGUF Q4_K_M, el 28 de diciembre, una ejecución de cada uno:
 
 El motor propio responde antes las preguntas cortas y llama.cpp, bien repartido, los textos largos.
 
+Con familias que solo ejecuta llama.cpp, una ejecución de cada una en el mismo equipo de 16 GB. El total es leer unos 2.700 tokens y escribir unos 100:
+
+| Modelo | Con el reparto de KiboEngine | Con los valores de fábrica |
+|---|---|---|
+| GLM-4.7-Flash, 18 GB | Escribe a 5,7 tokens/s. Total, 38 s | 5,5 tokens/s. Total, 342 s |
+| Qwen 3.6 35B, 21 GB | 7,9 tokens/s. Total, 36 s | 5,6 tokens/s. Total, 385 s |
+| Qwen3-Next 80B, 48 GB, modo ultra | 3,0 tokens/s. Total, 117 s | 2,1 tokens/s. Total, 965 s |
+
+Las dos primeras se midieron antes de limitar la RAM. Con el límite del modo normal, Qwen 3.6 lee en 28 s y escribe a unos 7 tokens/s.
+
 Con gpt-oss-120b, leer de dos discos a la vez subió la velocidad un 28 % y un 20 % en dos sesiones:
 
 <picture>

@@ -156,6 +156,11 @@ def plan(path):
 # --- El reparto
 
 
+# Parte de la RAM del equipo que puede ocupar un modelo que no cabe. Con 16 GB y Qwen 3.6 35B, bajar de 10 a 8 GB costó un
+# 5 % de velocidad; a 6, un 15 %, y a 4, un 30 % (28 de diciembre de 2026).
+SHARE = dict(tranquilo=0.3, normal=0.5, ultra=1)
+
+
 def context_for(s, wished, ram, fixed=False):
     """Tokens de conversación: los pedidos, si el modelo llega y no pasan de un sexto de la RAM del equipo."""
     out = min(wished, s["trained"] or wished)
@@ -191,7 +196,7 @@ def arrange(path, s, pc, pace="normal", context=32768, chosen=None):
         # Reordenar los pesos exige una segunda copia en RAM. Sin ella, Windows suelta y vuelve a leer lo que haga falta.
         args += ["--no-repack", "--load-mode", "mmap"]
     where = "tarjeta" if whole else "RAM y tarjeta" if video and fits else "RAM" if fits else "RAM y disco"
-    return [str(a) for a in args], dict(context=context, where=where, fits=fits, most=None if fits else int(max(2 * GIB, room)))
+    return [str(a) for a in args], dict(context=context, where=where, fits=fits, most=None if fits else int(max(2 * GIB, min(room, SHARE[pace] * pc["ram"] * GIB))))
 
 
 # --- El programa

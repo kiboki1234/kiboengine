@@ -3,6 +3,8 @@
 ## 0.30.0
 
 - **Modo general: modelos de texto en GGUF de casi cualquier familia y compresión.** Si KiboEngine no tiene ficha para un archivo, lo ejecuta llama.cpp y KiboEngine decide el reparto entre tarjeta, RAM y disco. Usa tarjetas NVIDIA, AMD e Intel. Las AMD e Intel no se han probado.
+- Probado con GLM-4.7-Flash, Qwen 3.6 35B y Qwen3-Next 80B, que ocupa el triple que la RAM del equipo. Con textos largos termina entre 8 y 10 veces antes que llama.cpp con sus valores de fábrica.
+- Un modelo que no cabe en la RAM ya no la llena: en modo normal ocupa como mucho la mitad.
 - En la Biblioteca se puede pegar el enlace de un GGUF de Hugging Face, que elige la compresión para ese PC, o la ruta de un archivo que ya tengas, sin copiarlo.
 - El instalador incluye llama.cpp. En la librería, `python -m kiboengine general --instalar` lo descarga de su página oficial en Windows.
 - Modelos de expertos en GGUF con los formatos Q4_K, Q5_K y Q6_K, empezando por Qwen3 30B y Qwen3 Coder 30B. Cada palabra lee la cuarta parte que con los pesos originales.

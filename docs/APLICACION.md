@@ -72,7 +72,7 @@ Si KiboEngine tiene ficha para ese modelo y su formato, usa su propio motor. Si 
 - **La versión.** De las que ofrece la página elige Q4_K_M, una mejor si sobra memoria o una menor si no cabe. Puedes cambiarla.
 - **La conversación.** La más larga que no pase de un sexto de la RAM.
 - **La tarjeta.** Tantas capas como quepan. En los modelos de expertos, los expertos más usados. Sirven tarjetas NVIDIA, AMD e Intel, aunque las AMD e Intel no se han probado.
-- **La RAM.** Si el modelo no cabe, evita la segunda copia que hace llama.cpp y deja que el sistema lea del disco lo que falte.
+- **La RAM.** Si el modelo no cabe, evita la segunda copia que hace llama.cpp y deja que el sistema lea del disco lo que falte. En modo normal ocupa como mucho la mitad de la RAM del equipo, y en modo tranquilo, el 30 %.
 
 Un modelo sin expertos que no cabe entre la RAM y la tarjeta funciona, pero muy lento: usa todos sus pesos en cada palabra. En este modo las conversaciones largas no se resumen y no se pueden adjuntar imágenes. Una familia muy nueva puede necesitar una versión posterior de llama.cpp.
 

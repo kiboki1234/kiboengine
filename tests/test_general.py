@@ -128,6 +128,7 @@ def test_the_split_depends_on_this_machine(tmp_path):
     assert setup["context"] == 16384  # con 32.768 la conversación pasaría de un sexto de la RAM
     args, setup = general.arrange("m", s, pc(6), chosen={})
     assert setup["where"] == "RAM y disco" and "--no-repack" in args and 2 * 2**30 <= setup["most"] < 6 * 2**30
+    assert [general.arrange("m", dict(s, total=40e9), pc(13), pace, chosen={})[1]["most"] / 2**30 for pace in ("tranquilo", "normal")] == [4.8, 8]
     assert general.arrange("m", s, pc(6, 24.0, 32.0), chosen={})[1]["where"] == "tarjeta"
     experts = dict(s, experts=64, used=4)
     args = general.arrange("m", experts, pc(13, 4.0), chosen={})[0]
