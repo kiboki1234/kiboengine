@@ -191,7 +191,7 @@ def arrange(path, s, pc, pace="normal", context=32768, chosen=None):
         # Reordenar los pesos exige una segunda copia en RAM. Sin ella, Windows suelta y vuelve a leer lo que haga falta.
         args += ["--no-repack", "--load-mode", "mmap"]
     where = "tarjeta" if whole else "RAM y tarjeta" if video and fits else "RAM" if fits else "RAM y disco"
-    return [str(a) for a in args], dict(context=context, where=where, fits=fits)
+    return [str(a) for a in args], dict(context=context, where=where, fits=fits, most=None if fits else int(max(2 * GIB, room)))
 
 
 # --- El programa
@@ -263,6 +263,19 @@ def leash(process):
     return job
 
 
+def ceiling(process, most):
+    """Tope de RAM ocupada en Windows. Un modelo que no cabe se lee del disco como un archivo más y, sin tope, llena toda la
+    memoria. Lo que pasa del tope queda en la memoria que Windows puede dar a otros programas en cualquier momento."""
+    if os.name != "nt" or not most:
+        return
+    import ctypes as ct
+    from ctypes import wintypes as w
+
+    k = ct.WinDLL("kernel32", use_last_error=True)
+    k.SetProcessWorkingSetSizeEx.argtypes = [w.HANDLE, ct.c_size_t, ct.c_size_t, w.DWORD]
+    k.SetProcessWorkingSetSizeEx(int(process._handle), 64 * MIB, int(most), 0x2 | 0x4)  # el máximo es firme; el mínimo, no
+
+
 REASONS = (
     (r"unknown model architecture: '([^']+)'", "La versión de llama.cpp que usa KiboEngine todavía no conoce la familia «{0}»"),
     (r"failed to allocate|unable to allocate|bad_alloc|ErrorOutOf(Device|Host)Memory|out of memory", "No hay memoria suficiente. Cierra otros programas o baja «Memoria de cada chat» en Este PC"),
@@ -299,6 +312,7 @@ class GeneralChat:
             text=True, encoding="utf-8", errors="replace", cwd=program.parent, env={**os.environ, **WAYS[self.way], "LLAMA_API_KEY": self.key}, **hidden(),
         )  # fmt: skip
         self.job = leash(self.process)
+        ceiling(self.process, self.setup.get("most"))
         atexit.register(self.close)
         if calm:
             psutil.Process(self.process.pid).nice(psutil.BELOW_NORMAL_PRIORITY_CLASS if os.name == "nt" else 10)

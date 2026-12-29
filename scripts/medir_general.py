@@ -41,7 +41,7 @@ out = a.fuera / time.strftime("%Y%m%d-%H%M%S")
 out.mkdir(parents=True)
 question = "¿Por qué cambia la duración del día a lo largo del año? Explícalo en español en tres oraciones."
 long = (ROOT / "README.md").read_text(encoding="utf-8")[:8000] + "\n\nResume este texto en tres oraciones."
-ours, rows = general.arrange, []
+ours, cap, rows = general.arrange, general.ceiling, []
 if any(n.startswith("propio") for n in a.solo) and inspect(a.model)["mode"] == "general":
     a.solo = [n for n in a.solo if not n.startswith("propio")]
 log = (out / "registro.txt").open("w", encoding="utf-8")
@@ -50,6 +50,7 @@ sys.stderr = log
 for name in a.solo:
     pace = "ultra" if name.endswith("ultra") or name in OTHERS else "normal"
     general.arrange = ours
+    general.ceiling = (lambda *a: None) if name == "sin-tope" else cap
     if name == "fabrica":
         general.arrange = lambda path, s, pc, pace, context: (["--model", str(path), "--ctx-size", str(context)], dict(context=context, where="", fits=True))
     if name in OTHERS:
@@ -75,8 +76,8 @@ for name in a.solo:
                 row[kind] = dict(reply.stats, read=e.info["used"], text=said)
                 print(f"{kind}: {reply.stats['speed']} tokens/s, primera palabra en {reply.stats['first_s']} s", flush=True)
             now = read_gpu()
-            row.update(where=e.info["where"], used_gib=round((ram - low[0]) / 2**30, 2), video_gb=round(now["used"] - card["used"], 1) if now and card else None)
-            print(f"RAM {row['used_gib']} GiB, tarjeta {row['video_gb']} GB. {row['where']}", flush=True)
+            row.update(where=e.info["where"], used_gib=round((ram - low[0]) / 2**30, 2), left_gib=round(low[0] / 2**30, 2), video_gb=round(now["used"] - card["used"], 1) if now and card else None)
+            print(f"RAM {row['used_gib']} GiB, quedaron libres {row['left_gib']} GiB, tarjeta {row['video_gb']} GB. {row['where']}", flush=True)
     except Exception as exc:  # noqa: BLE001 - se sigue con las demás
         row["error"] = str(exc)
         print("ERROR:", exc, flush=True)
