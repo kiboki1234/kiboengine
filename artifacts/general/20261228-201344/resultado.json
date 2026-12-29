@@ -1,0 +1,102 @@
+[
+ {
+  "name": "general",
+  "free_gib": 10.58,
+  "load_s": 27.6,
+  "corta": {
+   "tokens": 94,
+   "first_s": 7.27,
+   "speed": 4.58,
+   "limited": false,
+   "read": 131,
+   "text": "La duración del día varía debido a la inclinación del eje de la Tierra, que hace que diferentes hemisferios reciban más o menos luz solar según su posición orbital. Durante el verano, un hemisferio se inclina hacia el Sol, lo que resulta en días más largos y noches más cortas. Por el contrario, en invierno, la inclinación aleja ese hemisferio del Sol, produciendo días más cortos."
+  },
+  "larga": {
+   "tokens": 120,
+   "first_s": 27.69,
+   "speed": 7.13,
+   "limited": true,
+   "read": 2855,
+   "text": "KiboEngine es un motor de IA local que permite ejecutar modelos grandes directamente en el SSD sin enviar datos a internet, utilizando una arquitectura de expertos para cargar solo los pesos necesarios y optimizar el uso de memoria. La aplicación ofrece resultados competitivos en velocidad y consumo de recursos, destacando por su capacidad para manejar conversaciones largas mediante resúmenes automáticos y por funcionar sin necesidad de Python, CUDA ni permisos de administrador. Está diseñada principalmente para Windows, requiriendo hardware específico como tarjetas NVIDIA para funciones avanzadas de imagen y vídeo, y se distribuye como un instalador ejec"
+  },
+  "where": "Modo normal, motor general. CPU. No cabe en la RAM: lee del disco",
+  "used_gib": 9.0,
+  "left_gib": 1.58,
+  "video_gb": 2.9
+ },
+ {
+  "name": "sin-tope",
+  "free_gib": 10.85,
+  "load_s": 25.4,
+  "corta": {
+   "tokens": 94,
+   "first_s": 6.8,
+   "speed": 5.49,
+   "limited": false,
+   "read": 131,
+   "text": "La duración del día varía debido a la inclinación del eje de la Tierra, que hace que diferentes hemisferios reciban más o menos luz solar según su posición orbital. Durante el verano, un hemisferio se inclina hacia el Sol, lo que resulta en días más largos y noches más cortas. Por el contrario, en invierno, la inclinación aleja ese hemisferio del Sol, produciendo días más cortos."
+  },
+  "larga": {
+   "tokens": 120,
+   "first_s": 27.26,
+   "speed": 7.5,
+   "limited": true,
+   "read": 2855,
+   "text": "KiboEngine es un motor de IA local que permite ejecutar modelos grandes directamente en el SSD sin enviar datos a internet, utilizando una arquitectura de expertos para cargar solo los pesos necesarios y optimizar el uso de memoria. La aplicación ofrece resultados competitivos en velocidad y consumo de recursos, destacando por su capacidad para manejar conversaciones largas mediante resúmenes automáticos y por funcionar sin necesidad de Python, CUDA ni permisos de administrador. Está diseñada principalmente para Windows, requiriendo hardware específico como tarjetas NVIDIA para funciones avanzadas de imagen y vídeo, y se distribuye como un instalador ejec"
+  },
+  "where": "Modo normal, motor general. CPU. No cabe en la RAM: lee del disco",
+  "used_gib": 10.46,
+  "left_gib": 0.39,
+  "video_gb": 2.8
+ },
+ {
+  "name": "general",
+  "free_gib": 11.77,
+  "load_s": 22.1,
+  "corta": {
+   "tokens": 94,
+   "first_s": 6.54,
+   "speed": 6.61,
+   "limited": false,
+   "read": 131,
+   "text": "La duración del día varía debido a la inclinación del eje de la Tierra, que hace que diferentes hemisferios reciban más o menos luz solar según su posición orbital. Durante el verano, un hemisferio se inclina hacia el Sol, lo que resulta en días más largos y noches más cortas. Por el contrario, en invierno, la inclinación aleja ese hemisferio del Sol, produciendo días más cortos."
+  },
+  "larga": {
+   "tokens": 120,
+   "first_s": 27.55,
+   "speed": 7.78,
+   "limited": true,
+   "read": 2855,
+   "text": "KiboEngine es un motor de IA local que permite ejecutar modelos grandes directamente en el SSD sin enviar datos a internet, utilizando una arquitectura de expertos para cargar solo los pesos necesarios y optimizar el uso de memoria. La aplicación ofrece resultados competitivos en velocidad y consumo de recursos, destacando por su capacidad para manejar conversaciones largas mediante resúmenes automáticos y por funcionar sin necesidad de Python, CUDA ni permisos de administrador. Está diseñada principalmente para Windows, requiriendo hardware específico como tarjetas NVIDIA para funciones avanzadas de imagen y vídeo, y se distribuye como un instalador ejec"
+  },
+  "where": "Modo normal, motor general. CPU. No cabe en la RAM: lee del disco",
+  "used_gib": 10.59,
+  "left_gib": 1.18,
+  "video_gb": 2.8
+ },
+ {
+  "name": "sin-tope",
+  "free_gib": 11.52,
+  "load_s": 24.4,
+  "corta": {
+   "tokens": 94,
+   "first_s": 6.52,
+   "speed": 6.33,
+   "limited": false,
+   "read": 131,
+   "text": "La duración del día varía debido a la inclinación del eje de la Tierra, que hace que diferentes hemisferios reciban más o menos luz solar según su posición orbital. Durante el verano, un hemisferio se inclina hacia el Sol, lo que resulta en días más largos y noches más cortas. Por el contrario, en invierno, la inclinación aleja ese hemisferio del Sol, produciendo días más cortos."
+  },
+  "larga": {
+   "tokens": 120,
+   "first_s": 26.79,
+   "speed": 7.97,
+   "limited": true,
+   "read": 2855,
+   "text": "KiboEngine es un motor de IA local que permite ejecutar modelos grandes directamente en el SSD sin enviar datos a internet, utilizando una arquitectura de expertos para cargar solo los pesos necesarios y optimizar el uso de memoria. La aplicación ofrece resultados competitivos en velocidad y consumo de recursos, destacando por su capacidad para manejar conversaciones largas mediante resúmenes automáticos y por funcionar sin necesidad de Python, CUDA ni permisos de administrador. Está diseñada principalmente para Windows, requiriendo hardware específico como tarjetas NVIDIA para funciones avanzadas de imagen y vídeo, y se distribuye como un instalador ejec"
+  },
+  "where": "Modo normal, motor general. CPU. No cabe en la RAM: lee del disco",
+  "used_gib": 11.25,
+  "left_gib": 0.27,
+  "video_gb": 2.8
+ }
+]

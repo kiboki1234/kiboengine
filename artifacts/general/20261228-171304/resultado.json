@@ -1,0 +1,146 @@
+[
+ {
+  "name": "lote-grande",
+  "free_gib": 9.28,
+  "load_s": 24.2,
+  "corta": {
+   "tokens": 118,
+   "first_s": 30.12,
+   "speed": 5.32,
+   "limited": false,
+   "read": 153,
+   "text": "La duración del día cambia a lo largo del año debido a la inclinación del eje terrestre respecto al plano de su órbita alrededor del Sol. Esta inclinación hace que diferentes partes de la Tierra reciban cantidades variables de luz solar a lo largo del año, lo que provoca las estaciones. Cuando un hemisferio está inclinado hacia el Sol, recibe más luz y el día es más largo, mientras que cuando está inclinado lejos del Sol, el día es más corto."
+  },
+  "larga": {
+   "tokens": 120,
+   "first_s": 90.33,
+   "speed": 5.64,
+   "limited": true,
+   "read": 2881,
+   "text": "KiboEngine es un motor local que permite ejecutar modelos de IA grandes, como gpt-oss-120b o Gemma 4 26B, en dispositivos con poca RAM (hasta 16 GB) al cargar solo los pesos necesarios del SSD en cada paso, logrando velocidades de hasta 12 tokens por segundo. Funciona sin enviar datos a internet, soporta conversación, generación de imágenes y vídeo, y 3D, con requisitos mínimos de hardware y sin necesidad de Python ni permisos"
+  },
+  "where": "Modo ultra, motor general. CPU",
+  "used_gib": 9.25,
+  "video_gb": 2.7
+ },
+ {
+  "name": "expertos-cpu",
+  "free_gib": 11.7,
+  "load_s": 14.7,
+  "corta": {
+   "tokens": 127,
+   "first_s": 26.5,
+   "speed": 6.78,
+   "limited": false,
+   "read": 162,
+   "text": "La duración del día cambia a lo largo del año debido a la inclinación del eje terrestre de aproximadamente 23,5 grados respecto a su órbita alrededor del Sol. Esta inclinación hace que diferentes partes de la Tierra reciban cantidades variables de luz solar a lo largo del año, lo que provoca las estaciones. Cuando un hemisferio está inclinado hacia el Sol, recibe más luz y los días son más largos, mientras que cuando está inclinado lejos del Sol, los días son más cortos."
+  },
+  "larga": {
+   "tokens": 120,
+   "first_s": 104.83,
+   "speed": 5.39,
+   "limited": true,
+   "read": 2881,
+   "text": "KiboEngine es un motor local que permite ejecutar modelos de IA grandes, como gpt-oss-120b o Gemma 4 26B, en dispositivos con poca RAM (hasta 16 GB) al cargar solo los pesos necesarios del SSD en cada paso, logrando velocidades de hasta 12 tokens por segundo. Funciona sin enviar datos a internet, soporta conversación, generación de imágenes y vídeo, y 3D, con requisitos mínimos de hardware como un SSD NVMe y una GPU NVIDIA"
+  },
+  "where": "Modo ultra, motor general. CPU",
+  "used_gib": 11.53,
+  "video_gb": 2.2
+ },
+ {
+  "name": "expertos-cpu-mitad",
+  "free_gib": 11.65,
+  "load_s": 12.5,
+  "corta": {
+   "tokens": 127,
+   "first_s": 24.72,
+   "speed": 5.34,
+   "limited": false,
+   "read": 162,
+   "text": "La duración del día cambia a lo largo del año debido a la inclinación del eje terrestre de aproximadamente 23,5 grados respecto a su órbita alrededor del Sol. Esta inclinación hace que diferentes partes de la Tierra reciban cantidades variables de luz solar a lo largo del año, lo que provoca las estaciones. Cuando un hemisferio está inclinado hacia el Sol, recibe más luz y los días son más largos, mientras que cuando está inclinado lejos del Sol, los días son más cortos."
+  },
+  "larga": {
+   "tokens": 120,
+   "first_s": 106.69,
+   "speed": 4.23,
+   "limited": true,
+   "read": 2881,
+   "text": "KiboEngine es un motor local que permite ejecutar modelos de IA grandes, como gpt-oss-120b o Gemma 4 26B, en dispositivos con poca RAM (hasta 16 GB) al cargar solo los pesos necesarios del SSD en cada paso, logrando velocidades de hasta 12 tokens por segundo. Funciona sin enviar datos a internet, soporta conversación, generación de imágenes y vídeo, y 3D, con requisitos mínimos de hardware como un SSD NVMe y una GPU NVIDIA"
+  },
+  "where": "Modo ultra, motor general. CPU",
+  "used_gib": 11.43,
+  "video_gb": 2.2
+ },
+ {
+  "name": "cache-cpu-95",
+  "free_gib": 11.68,
+  "load_s": 18.7,
+  "corta": {
+   "tokens": 127,
+   "first_s": 6.71,
+   "speed": 5.41,
+   "limited": false,
+   "read": 162,
+   "text": "La duración del día cambia a lo largo del año debido a la inclinación del eje terrestre de aproximadamente 23,5 grados respecto a su órbita alrededor del Sol. Esta inclinación hace que diferentes partes de la Tierra reciban cantidades variables de luz solar a lo largo del año, lo que provoca las estaciones. Cuando un hemisferio está inclinado hacia el Sol, recibe más luz y los días son más largos, mientras que cuando está inclinado lejos del Sol, los días son más cortos."
+  },
+  "larga": {
+   "tokens": 120,
+   "first_s": 23.17,
+   "speed": 5.95,
+   "limited": true,
+   "read": 2881,
+   "text": "KiboEngine es un motor local que permite ejecutar modelos de IA grandes, como gpt-oss-120b o Gemma 4 26B, en dispositivos con poca RAM (hasta 16 GB) al cargar solo los pesos necesarios del SSD en cada paso, logrando velocidades de hasta 12 tokens por segundo. Funciona sin enviar datos a internet, soporta conversación, generación de imágenes y vídeo, y 3D, con requisitos mínimos de hardware y sin necesidad de Python ni permisos"
+  },
+  "where": "Modo ultra, motor general. CPU",
+  "used_gib": 11.41,
+  "video_gb": 2.3
+ },
+ {
+  "name": "cache-cpu-50",
+  "free_gib": 11.83,
+  "load_s": 16.7,
+  "corta": {
+   "tokens": 127,
+   "first_s": 6.71,
+   "speed": 2.2,
+   "limited": false,
+   "read": 162,
+   "text": "La duración del día cambia a lo largo del año debido a la inclinación del eje terrestre de aproximadamente 23,5 grados respecto a su órbita alrededor del Sol. Esta inclinación hace que diferentes partes de la Tierra reciban cantidades variables de luz solar a lo largo del año, lo que provoca las estaciones. Cuando un hemisferio está inclinado hacia el Sol, recibe más luz y los días son más largos, mientras que cuando está inclinado lejos del Sol, los días son más cortos."
+  },
+  "larga": {
+   "tokens": 120,
+   "first_s": 23.91,
+   "speed": 2.16,
+   "limited": true,
+   "read": 2881,
+   "text": "KiboEngine es un motor local que permite ejecutar modelos de IA grandes, como gpt-oss-120b o Gemma 4 26B, en dispositivos con poca RAM (hasta 16 GB) al cargar solo los pesos necesarios del SSD en cada paso, logrando velocidades de hasta 12 tokens por segundo. Funciona sin enviar datos a internet, soporta conversación, generación de imágenes y vídeo, y 3D, con requisitos mínimos de hardware como un SSD NVMe y una GPU NVIDIA"
+  },
+  "where": "Modo ultra, motor general. CPU",
+  "used_gib": 11.58,
+  "video_gb": 2.5
+ },
+ {
+  "name": "propio-ultra",
+  "free_gib": 11.58,
+  "load_s": 9.8,
+  "corta": {
+   "tokens": 127,
+   "first_s": 5.63,
+   "speed": 7.62,
+   "limited": false,
+   "read": 161,
+   "text": "La duración del día cambia a lo largo del año debido a la inclinación del eje terrestre de aproximadamente 23,5 grados respecto a su órbita alrededor del Sol. Esta inclinación hace que diferentes partes de la Tierra reciban cantidades variables de luz solar a lo largo del año, lo que provoca las estaciones. Cuando un hemisferio está inclinado hacia el Sol, recibe más luz y los días son más largos, mientras que cuando está inclinado lejos del Sol, los días son más cortos."
+  },
+  "larga": {
+   "tokens": 120,
+   "first_s": 42.21,
+   "speed": 4.61,
+   "limited": true,
+   "read": 2881,
+   "text": "KiboEngine es un motor local que permite ejecutar modelos de IA grandes, como gpt-oss-120b o Gemma 4 26B, en dispositivos con poca RAM (hasta 16 GB) al cargar solo los pesos necesarios del SSD en cada paso, logrando velocidades de hasta 12 tokens por segundo. Funciona sin enviar datos a internet, soporta conversación, generación de imágenes, vídeo y 3D, y optimiza el uso de memoria mediante técnicas como el pre-cálculo de"
+  },
+  "where": "Modo ultra. GPU y CPU",
+  "used_gib": 10.71,
+  "video_gb": 3.1
+ }
+]

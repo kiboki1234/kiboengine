@@ -1,16 +1,17 @@
 # Cambios
 
-## Sin publicar
+## 0.31.0
 
 - **Voz a texto con Whisper en el núcleo propio**, sin PyTorch: `python -m kiboengine voz MODELO audio.wav`. Mira solo el audio que hay, seguido del resultado de escuchar silencio, en vez de 30 segundos fijos; corta los audios largos en los silencios y escribe varios trozos a la vez.
 - Sección Audio: dictar con el micrófono o soltar un audio o un vídeo, con tiempos, copia, texto y subtítulos. También hay un botón para dictar en Texto y en Agentes.
 - La Biblioteca ofrece Whisper básico, pequeño y grande v3 turbo. El pequeño es el recomendado en español: en las pruebas solo falló una tilde.
-- Con whisper-base en un Ryzen 7 5800U (máquina virtual, 4 hilos), entre 2,6 y 4,8 veces más rápido que faster-whisper en 8 bits.
+- Con whisper-base en un Ryzen 7 5800U (máquina virtual, 4 hilos), entre 2,4 y 4,1 veces más rápido que faster-whisper en 8 bits.
 - La función GELU ya no deja números casi cero, que hacían el producto siguiente hasta 30 veces más lento.
 - Biblioteca más clara, en tres pestañas: Mis modelos, Añadir modelos y Carpetas. Cada modelo tiene un botón «Usar» que lo abre ya elegido, y borrar pasa a un menú.
 - La Biblioteca busca los modelos de texto que ya tengas en este PC, también los de LM Studio, Ollama, Jan, GPT4All y la caché de Hugging Face. Se añaden sin copiarlos, y nombra los que vio y todavía no puede usar.
 - Corregido: un modelo de voz o de imagen con formato de Hugging Face se tomaba por un modelo de texto.
 - La carpeta de las descargas se puede cambiar después de instalar. Los modelos de la carpeta anterior no se mueven y se siguen viendo.
+- El informe añade los modelos que ejecuta llama.cpp y la voz, y el diagrama de arquitectura muestra los tres motores.
 - Si llama.cpp se compiló para otro procesador, el error lo dice.
 - llama.cpp se abre siempre en su modo sin conexión.
 

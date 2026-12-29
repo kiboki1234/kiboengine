@@ -1,6 +1,6 @@
 # KiboEngine
 
-Ejecuta en tu PC modelos de IA más grandes que tu memoria: conversación, imágenes, vídeo y 3D, sin enviar nada a internet.
+Ejecuta en tu PC modelos de IA más grandes que tu memoria: conversación, voz a texto, imágenes, vídeo y 3D, sin enviar nada a internet.
 
 **[Página web](https://kiboki1234.github.io/kiboengine/)** · **[Descargar](https://github.com/kiboki1234/kiboengine/releases)** · **[Informe](https://kiboki1234.github.io/kiboengine/informe.html)** · **[Librería en PyPI](https://pypi.org/project/kiboengine/)**
 
@@ -18,8 +18,9 @@ El motor deja los pesos en el SSD y lee en cada palabra solo los que esa palabra
 | gpt-oss-20b, modo ultra | 6,5 tokens/s con 6,9 GiB de RAM |
 | Qwen3 30B en GGUF de 4 bits, 18,6 GB | Entre 4 y 6,6 tokens/s con 1,7 a 6 GiB de RAM, según la que haya libre. En modo ultra, entre 5,7 y 7,6 |
 | Qwen3-Next 80B en GGUF de 4 bits, 48 GB, con llama.cpp repartido por KiboEngine | Unos 3 tokens/s en modo ultra |
-| Qwen 3.6 35B, 21 GB, y GLM-4.7-Flash, 18 GB, también con llama.cpp | Entre 5 y 8 tokens/s |
+| Qwen 3.6 35B, 22 GB, y GLM-4.7-Flash, 18 GB, también con llama.cpp | Entre 5 y 8 tokens/s |
 | OLMoE 1B-7B | 5,9 tokens/s con 6,3 GiB de RAM |
+| Pasar a texto 70 segundos de voz con Whisper, sin tarjeta | 2,8 s con el básico y 9,8 s con el pequeño, que acierta más |
 | Leer una página fotografiada o escaneada con Unlimited-OCR | Entre 47 y 52 s una factura con una tabla |
 | Leer un texto de 4.000 tokens | 50 s con Gemma, 28 con gpt-oss-20b, 54 con gpt-oss-120b. Entre 7 y 22 s si ya se había leído |
 | Vídeo de 5 s a 832×480 con Wan 2.2 A14B | 19 minutos con 2,8 GiB de RAM |
@@ -35,7 +36,7 @@ KiboEngine no lo calcula todo con código propio. Usa tres caminos:
 
 | Modelos | Quién calcula | Qué pone KiboEngine |
 |---|---|---|
-| Gemma 4, gpt-oss, Qwen3 con expertos, OLMoE, Loyal y Unlimited-OCR | Su motor propio | Todo |
+| Gemma 4, gpt-oss, Qwen3 con expertos, OLMoE, Loyal, Unlimited-OCR y Whisper | Su motor propio | Todo |
 | Las demás familias de texto en GGUF | [llama.cpp](https://github.com/ggml-org/llama.cpp), de licencia MIT | El reparto entre tarjeta, RAM y disco, los límites de memoria y la aplicación |
 | Modelos sin expertos y sin comprimir, imágenes, vídeo y 3D | PyTorch | La carga por bloques, para que quepan en poca memoria |
 
@@ -47,7 +48,7 @@ KiboEngine no lo calcula todo con código propio. Usa tres caminos:
 
 ## Qué necesitas para usarlo
 
-Para la versión 0.30.0, en un PC con Windows:
+Para la versión 0.31.0, en un PC con Windows:
 
 | | Mínimo | Recomendado |
 |---|---|---|
@@ -84,7 +85,7 @@ Hunyuan3D-2mv tiene una licencia propia que no permite usarlo en la Unión Europ
 
 ## Instalar y empezar
 
-1. Descarga el instalador más reciente desde [Releases](https://github.com/kiboki1234/kiboengine/releases) y ábrelo. Si el último es el 0.29.2, todavía no incluye lo nuevo de la 0.30. El programa no está firmado, así que Windows puede mostrar un aviso.
+1. Descarga el instalador más reciente desde [Releases](https://github.com/kiboki1234/kiboengine/releases) y ábrelo. Si el último es anterior al 0.31.0, todavía no incluye la voz ni la búsqueda de modelos. El programa no está firmado, así que Windows puede mostrar un aviso.
 2. Elige en qué carpeta guardar los modelos. Mejor en el SSD más rápido.
 3. En **Biblioteca**, descarga un modelo. La aplicación dice cuáles van bien en tu PC. Gemma 4 26B es un buen comienzo.
 4. En **Texto**, escribe tu primera pregunta. Con un portátil, conecta el cargador.
@@ -137,7 +138,7 @@ Con eso ya se puede conversar con los modelos de expertos. Abre `KiboEngine.cmd`
 
 ## Investigación
 
-Resumen del informe del 27 de diciembre de 2026. El completo, con el método, todas las tablas, 49 referencias y los datos de cada gráfico, está en el apartado **Investigación** de la aplicación. No tiene revisión por pares.
+Resumen del informe del 29 de diciembre de 2026. El completo, con el método, todas las tablas, 57 referencias y los datos de cada gráfico, está en el apartado **Investigación** de la aplicación. No tiene revisión por pares.
 
 ### Las cuatro preguntas
 
@@ -152,11 +153,11 @@ Un token es una palabra corta o parte de una larga.
 
 ### Cómo funciona
 
-Un modelo de expertos tiene muchos bloques de pesos y usa unos pocos en cada token. El motor deja los pesos en el SSD, lee los que hacen falta, adelanta los probables y guarda en RAM y en la tarjeta los más usados.
+Un modelo de expertos tiene muchos bloques de pesos y usa unos pocos en cada token. El motor deja los pesos en el SSD, lee los que hacen falta, adelanta los probables y guarda en RAM y en la tarjeta los más usados. Las familias en GGUF que el núcleo propio no conoce las ejecuta llama.cpp, con el reparto que decide KiboEngine.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="imagenes/informe/arch-oscuro.png">
-  <img alt="Arquitectura de KiboEngine: de la pregunta al token, con lo que calcula el procesador, la tarjeta y lo que lee el disco" src="imagenes/informe/arch-claro.png" width="720">
+  <img alt="Arquitectura de KiboEngine: la pregunta, el reparto, los tres motores (núcleo propio, llama.cpp y PyTorch) y el recorrido de cada token en el núcleo propio" src="imagenes/informe/arch-claro.png" width="720">
 </picture>
 
 ### Velocidad al escribir
@@ -187,12 +188,17 @@ Con Qwen3 30B en GGUF Q4_K_M, el 28 de diciembre, una ejecución de cada uno:
 
 El motor propio responde antes las preguntas cortas y llama.cpp, bien repartido, los textos largos.
 
-Con familias que solo ejecuta llama.cpp, una ejecución de cada una en el mismo equipo de 16 GB. El total es leer unos 2.700 tokens y escribir unos 100:
+Con familias que solo ejecuta llama.cpp, una ejecución de cada una en el mismo equipo de 16 GB. El total es leer unos 2.800 tokens y escribir unos 100:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="imagenes/informe/gguf-oscuro.png">
+  <img alt="Segundos en leer y contestar con llama.cpp, sin indicaciones y con el reparto de KiboEngine: GLM-4.7-Flash de 342 a 38, Qwen 3.6 35B de 385 a 36, Qwen3-Next 80B de 965 a 117" src="imagenes/informe/gguf-claro.png" width="720">
+</picture>
 
 | Modelo | Con el reparto de KiboEngine | Con los valores de fábrica |
 |---|---|---|
 | GLM-4.7-Flash, 18 GB | Escribe a 5,7 tokens/s. Total, 38 s | 5,5 tokens/s. Total, 342 s |
-| Qwen 3.6 35B, 21 GB | 7,9 tokens/s. Total, 36 s | 5,6 tokens/s. Total, 385 s |
+| Qwen 3.6 35B, 22 GB | 7,9 tokens/s. Total, 36 s | 5,6 tokens/s. Total, 385 s |
 | Qwen3-Next 80B, 48 GB, modo ultra | 3,0 tokens/s. Total, 117 s | 2,1 tokens/s. Total, 965 s |
 
 Las dos primeras se midieron antes de limitar la RAM. Con el límite del modo normal, Qwen 3.6 lee en 28 s y escribe a unos 7 tokens/s.
@@ -214,6 +220,17 @@ Al leer un texto, un experto traído del disco sirve para muchos tokens. Por eso
 </picture>
 
 *Una ejecución por barra. OLMoE no se pudo medir con la versión 0.22.*
+
+### Voz a texto
+
+Whisper escucha siempre 30 segundos, aunque se hable cuatro. El núcleo calcula solo el audio que hay y añade detrás el resultado, ya guardado, de escuchar silencio.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="imagenes/informe/voice-oscuro.png">
+  <img alt="Segundos en pasar voz a texto con Whisper base, faster-whisper y KiboEngine: frase, 1,17 y 0,28; dictado, 1,57 y 0,66; charla de 69,5 segundos, 7,23 y 2,82" src="imagenes/informe/voice-claro.png" width="720">
+</picture>
+
+*Mediana de tres pasadas el 29 de diciembre, con cuatro hilos en una máquina virtual. Voz sintética, sin grabaciones reales.*
 
 ### Conversaciones largas
 
@@ -277,6 +294,7 @@ Cada chat dispone de hasta 32.768 tokens. Al llegar al 75 %, el modelo resume lo
 - No se han pasado pruebas estándar de calidad ni se ha comparado con Colibri, el programa más parecido.
 - La memoria de conversaciones se probó con un solo chat, y Qwen-Image no se ha medido con el modelo real.
 - El lector de documentos se probó con cinco páginas de ejemplo, no con fotos reales ni letra a mano. En letra pequeña falló 3 palabras de 124, una de ellas escrita en chino; con el modo de detalle, ninguna.
+- La voz a texto se probó con tres audios de voz sintética en español, sin ruido ni varias personas.
 - KiboMicro no se ha probado en una placa.
 
 Los gráficos se crean con `python scripts/export_figures.py`, a partir de los mismos datos que el informe.

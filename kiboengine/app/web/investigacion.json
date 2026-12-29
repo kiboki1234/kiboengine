@@ -1464,5 +1464,274 @@
     ]
    }
   ]
- }
+ },
+ "general": {
+  "rows": [
+   {
+    "label": "GLM-4.7-Flash",
+    "size": 18.3,
+    "ours": {
+     "first": 11.99,
+     "speed": 4.77,
+     "read": 21.04,
+     "tokens": 2697,
+     "after": 5.69,
+     "written": 98,
+     "total": 38.1,
+     "ram": 11.51,
+     "video": 2.8
+    },
+    "plain": {
+     "first": 7.59,
+     "speed": 4.89,
+     "read": 324.46,
+     "tokens": 2694,
+     "after": 5.53,
+     "written": 95,
+     "total": 341.5,
+     "ram": 11.37,
+     "video": 2.6
+    }
+   },
+   {
+    "label": "Qwen 3.6 35B",
+    "size": 22.3,
+    "ours": {
+     "first": 6.2,
+     "speed": 6.01,
+     "read": 20.64,
+     "tokens": 2855,
+     "after": 7.88,
+     "written": 120,
+     "total": 35.7,
+     "ram": 10.69,
+     "video": 2.8
+    },
+    "plain": {
+     "first": 45.02,
+     "speed": 4.61,
+     "read": 363.52,
+     "tokens": 2855,
+     "after": 5.58,
+     "written": 120,
+     "total": 384.8,
+     "ram": 10.79,
+     "video": 2.6
+    }
+   },
+   {
+    "label": "Qwen3-Next 80B",
+    "size": 48.4,
+    "ours": {
+     "first": 32.54,
+     "speed": 3.73,
+     "read": 78.18,
+     "tokens": 2881,
+     "after": 3.04,
+     "written": 120,
+     "total": 117.3,
+     "ram": 8.24,
+     "video": 3.1
+    },
+    "plain": {
+     "first": 13.53,
+     "speed": 2.34,
+     "read": 908.62,
+     "tokens": 2881,
+     "after": 2.12,
+     "written": 120,
+     "total": 964.8,
+     "ram": 11.06,
+     "video": 2.7
+    }
+   }
+  ],
+  "qwen": {
+   "own": {
+    "first": 5.63,
+    "speed": 7.62,
+    "read": 42.21,
+    "tokens": 2881,
+    "after": 4.61,
+    "written": 120,
+    "total": 68.0,
+    "ram": 10.71,
+    "video": 3.1
+   },
+   "ours": {
+    "first": 6.71,
+    "speed": 5.41,
+    "read": 23.17,
+    "tokens": 2881,
+    "after": 5.95,
+    "written": 120,
+    "total": 43.2,
+    "ram": 11.41,
+    "video": 2.3
+   },
+   "plain": {
+    "first": 34.98,
+    "speed": 6.45,
+    "read": 263.64,
+    "tokens": 2881,
+    "after": 7.47,
+    "written": 120,
+    "total": 279.6,
+    "ram": 9.39,
+    "video": 2.6
+   }
+  },
+  "caps": [
+   {
+    "gib": 8,
+    "first": 7.13,
+    "speed": 5.77,
+    "read": 27.74,
+    "tokens": 2855,
+    "after": 7.04,
+    "written": 120,
+    "total": 44.6,
+    "ram": 8.13,
+    "video": 2.8
+   },
+   {
+    "gib": 6,
+    "first": 7.18,
+    "speed": 5.19,
+    "read": 28.26,
+    "tokens": 2855,
+    "after": 6.32,
+    "written": 120,
+    "total": 47.1,
+    "ram": 6.37,
+    "video": 2.8
+   },
+   {
+    "gib": 4,
+    "first": 6.98,
+    "speed": 4.33,
+    "read": 29.06,
+    "tokens": 2855,
+    "after": 5.14,
+    "written": 120,
+    "total": 52.2,
+    "ram": 4.55,
+    "video": 2.9
+   }
+  ]
+ },
+ "voice": [
+  {
+   "program": "KiboEngine",
+   "model": "whisper-base",
+   "audio": [
+    {
+     "name": "corto",
+     "long": 3.7,
+     "seconds": 0.28,
+     "wrong": 2,
+     "words": 9
+    },
+    {
+     "name": "medio",
+     "long": 10.7,
+     "seconds": 0.66,
+     "wrong": 0,
+     "words": 28
+    },
+    {
+     "name": "largo",
+     "long": 69.5,
+     "seconds": 2.82,
+     "wrong": 3,
+     "words": 182
+    }
+   ],
+   "ram": 248
+  },
+  {
+   "program": "faster-whisper",
+   "model": "whisper-base",
+   "audio": [
+    {
+     "name": "corto",
+     "long": 3.7,
+     "seconds": 1.17,
+     "wrong": 2,
+     "words": 9
+    },
+    {
+     "name": "medio",
+     "long": 10.7,
+     "seconds": 1.57,
+     "wrong": 0,
+     "words": 28
+    },
+    {
+     "name": "largo",
+     "long": 69.5,
+     "seconds": 7.23,
+     "wrong": 5,
+     "words": 182
+    }
+   ],
+   "ram": null
+  },
+  {
+   "program": "KiboEngine",
+   "model": "whisper-small",
+   "audio": [
+    {
+     "name": "corto",
+     "long": 3.7,
+     "seconds": 0.91,
+     "wrong": 0,
+     "words": 9
+    },
+    {
+     "name": "medio",
+     "long": 10.7,
+     "seconds": 1.97,
+     "wrong": 0,
+     "words": 28
+    },
+    {
+     "name": "largo",
+     "long": 69.5,
+     "seconds": 9.79,
+     "wrong": 3,
+     "words": 182
+    }
+   ],
+   "ram": 483
+  },
+  {
+   "program": "KiboEngine",
+   "model": "whisper-large-v3-turbo",
+   "audio": [
+    {
+     "name": "corto",
+     "long": 3.7,
+     "seconds": 4.7,
+     "wrong": 2,
+     "words": 9
+    },
+    {
+     "name": "medio",
+     "long": 10.7,
+     "seconds": 6.17,
+     "wrong": 0,
+     "words": 28
+    },
+    {
+     "name": "largo",
+     "long": 69.5,
+     "seconds": 36.34,
+     "wrong": 3,
+     "words": 182
+    }
+   ],
+   "ram": 1170
+  }
+ ]
 }

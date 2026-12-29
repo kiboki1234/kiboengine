@@ -1,0 +1,272 @@
+[
+ {
+  "modelo": "whisper-base",
+  "hilos": 4,
+  "audio": "corto",
+  "segundos": 3.7,
+  "tarda": [
+   0.459,
+   0.274,
+   0.271
+  ],
+  "errores": 2,
+  "palabras": 9,
+  "ram_mb": 236,
+  "texto": "Precuerdame llamar a la clínica manjana a las nueve."
+ },
+ {
+  "modelo": "whisper-base",
+  "hilos": 4,
+  "audio": "largo",
+  "segundos": 69.5,
+  "tarda": [
+   2.856,
+   2.849,
+   2.817
+  ],
+  "errores": 3,
+  "palabras": 182,
+  "ram_mb": 246,
+  "texto": "Buenos días a todos. Hoy vamos a hablar de cómo funciona un motor de inteligencia artificial en un ordenador modesto. El problema principal es la memoria, un modelo grande ocupa 60 gigas y la mayoría de los equipos solo tiene 16. Por eso leemos del disco únicamente las partes que hacen falta para cada palabra y dejamos el resto donde está. La tarjeta gráfica guarda lo que más se repite mientras el procesador se ocupa de las cuentas pequeñas. Cuando el texto es muy largo, conviene leerlo por bloques porque así se aprovecha cada viaje al disco. También hicimos pruebas con documentos escaneados y el programa reconoció las tablas sin perder ninguna columna. La semana pasada medimos la velocidad en cuatro computadoras distintas, dos portátiles y dos de escritorio. En todas ellas el resultado fue mejor de lo que esperábamos, aunque la más antigua tardó bastante en empezar. El siguiente paso es añadir la voz para que cualquier persona pueda dictar sin conectarse a Internet. Si tienen alguna pregunta, escribanla en el chat y la respondemos al final. Muchas gracias por venir."
+ },
+ {
+  "modelo": "whisper-base",
+  "hilos": 4,
+  "audio": "medio",
+  "segundos": 10.7,
+  "tarda": [
+   0.643,
+   0.619,
+   0.63
+  ],
+  "errores": 0,
+  "palabras": 28,
+  "ram_mb": 242,
+  "texto": "Hola, soy Andrés. Necesito un resumen del informe de ventas de noviembre, con los tres clientes que más compraron y las facturas que todavía están pendientes de pago."
+ },
+ {
+  "modelo": "whisper-base",
+  "hilos": 7,
+  "audio": "corto",
+  "segundos": 3.7,
+  "tarda": [
+   0.396,
+   0.244,
+   0.227
+  ],
+  "errores": 2,
+  "palabras": 9,
+  "ram_mb": 242,
+  "texto": "Precuerdame llamar a la clínica manjana a las nueve."
+ },
+ {
+  "modelo": "whisper-base",
+  "hilos": 7,
+  "audio": "largo",
+  "segundos": 69.5,
+  "tarda": [
+   2.29,
+   2.298,
+   2.217
+  ],
+  "errores": 3,
+  "palabras": 182,
+  "ram_mb": 248,
+  "texto": "Buenos días a todos. Hoy vamos a hablar de cómo funciona un motor de inteligencia artificial en un ordenador modesto. El problema principal es la memoria, un modelo grande ocupa 60 gigas y la mayoría de los equipos solo tiene 16. Por eso leemos del disco únicamente las partes que hacen falta para cada palabra y dejamos el resto donde está. La tarjeta gráfica guarda lo que más se repite mientras el procesador se ocupa de las cuentas pequeñas. Cuando el texto es muy largo, conviene leerlo por bloques porque así se aprovecha cada viaje al disco. También hicimos pruebas con documentos escaneados y el programa reconoció las tablas sin perder ninguna columna. La semana pasada medimos la velocidad en cuatro computadoras distintas, dos portátiles y dos de escritorio. En todas ellas el resultado fue mejor de lo que esperábamos, aunque la más antigua tardó bastante en empezar. El siguiente paso es añadir la voz para que cualquier persona pueda dictar sin conectarse a Internet. Si tienen alguna pregunta, escribanla en el chat y la respondemos al final. Muchas gracias por venir."
+ },
+ {
+  "modelo": "whisper-base",
+  "hilos": 7,
+  "audio": "medio",
+  "segundos": 10.7,
+  "tarda": [
+   0.545,
+   0.536,
+   0.548
+  ],
+  "errores": 0,
+  "palabras": 28,
+  "ram_mb": 245,
+  "texto": "Hola, soy Andrés. Necesito un resumen del informe de ventas de noviembre, con los tres clientes que más compraron y las facturas que todavía están pendientes de pago."
+ },
+ {
+  "modelo": "whisper-small",
+  "hilos": 4,
+  "audio": "corto",
+  "segundos": 3.7,
+  "tarda": [
+   0.878,
+   0.711,
+   0.707
+  ],
+  "errores": 1,
+  "palabras": 9,
+  "ram_mb": 473,
+  "texto": "Recuérdame llamar a la clínica mañana a las 9."
+ },
+ {
+  "modelo": "whisper-small",
+  "hilos": 4,
+  "audio": "largo",
+  "segundos": 69.5,
+  "tarda": [
+   8.614,
+   8.517,
+   8.539
+  ],
+  "errores": 3,
+  "palabras": 182,
+  "ram_mb": 474,
+  "texto": "Buenos días a todos. Hoy vamos a hablar de cómo funciona un motor de inteligencia artificial en un ordenador modesto. El problema principal es la memoria. Un modelo grande ocupa 60 gigas y la mayoría de los equipos solo tiene 16. Por eso leemos del disco únicamente las partes que hacen falta para cada palabra y dejamos el resto donde está. La tarjeta gráfica guarda lo que más se repite mientras el procesador se ocupa de las cuentas pequeñas. Cuando el texto es muy largo, conviene leerlo por bloques porque así se aprovecha cada viaje al disco. También hicimos pruebas con documentos escaneados y el programa reconoció las tablas sin perder ninguna columna. La semana pasada medimos la velocidad en cuatro computadoras distintas, dos portátiles y dos de escritorio. En todas ellas el resultado fue mejor de lo que esperábamos, aunque la más antigua tardó bastante en empezar. El siguiente paso es añadir la voz para que cualquier persona pueda dictar sin conectarse a Internet. Si tienen alguna pregunta, escribanla en el chat y la respondemos al final. Muchas gracias por venir."
+ },
+ {
+  "modelo": "whisper-small",
+  "hilos": 4,
+  "audio": "medio",
+  "segundos": 10.7,
+  "tarda": [
+   1.77,
+   1.743,
+   1.761
+  ],
+  "errores": 0,
+  "palabras": 28,
+  "ram_mb": 479,
+  "texto": "Hola, soy Andrés. Necesito un resumen del informe de ventas de noviembre, con los tres clientes que más compraron y las facturas que todavía están pendientes de pago."
+ },
+ {
+  "modelo": "whisper-small",
+  "hilos": 7,
+  "audio": "corto",
+  "segundos": 3.7,
+  "tarda": [
+   0.931,
+   0.647,
+   0.569
+  ],
+  "errores": 1,
+  "palabras": 9,
+  "ram_mb": 476,
+  "texto": "Recuérdame llamar a la clínica mañana a las 9."
+ },
+ {
+  "modelo": "whisper-small",
+  "hilos": 7,
+  "audio": "largo",
+  "segundos": 69.5,
+  "tarda": [
+   6.81,
+   6.857,
+   6.649
+  ],
+  "errores": 3,
+  "palabras": 182,
+  "ram_mb": 477,
+  "texto": "Buenos días a todos. Hoy vamos a hablar de cómo funciona un motor de inteligencia artificial en un ordenador modesto. El problema principal es la memoria. Un modelo grande ocupa 60 gigas y la mayoría de los equipos solo tiene 16. Por eso leemos del disco únicamente las partes que hacen falta para cada palabra y dejamos el resto donde está. La tarjeta gráfica guarda lo que más se repite mientras el procesador se ocupa de las cuentas pequeñas. Cuando el texto es muy largo, conviene leerlo por bloques porque así se aprovecha cada viaje al disco. También hicimos pruebas con documentos escaneados y el programa reconoció las tablas sin perder ninguna columna. La semana pasada medimos la velocidad en cuatro computadoras distintas, dos portátiles y dos de escritorio. En todas ellas el resultado fue mejor de lo que esperábamos, aunque la más antigua tardó bastante en empezar. El siguiente paso es añadir la voz para que cualquier persona pueda dictar sin conectarse a Internet. Si tienen alguna pregunta, escribanla en el chat y la respondemos al final. Muchas gracias por venir."
+ },
+ {
+  "modelo": "whisper-small",
+  "hilos": 7,
+  "audio": "medio",
+  "segundos": 10.7,
+  "tarda": [
+   1.455,
+   1.508,
+   1.478
+  ],
+  "errores": 0,
+  "palabras": 28,
+  "ram_mb": 483,
+  "texto": "Hola, soy Andrés. Necesito un resumen del informe de ventas de noviembre, con los tres clientes que más compraron y las facturas que todavía están pendientes de pago."
+ },
+ {
+  "modelo": "whisper-large-v3-turbo",
+  "hilos": 4,
+  "audio": "corto",
+  "segundos": 3.7,
+  "tarda": [
+   2.776,
+   2.585,
+   2.585
+  ],
+  "errores": 3,
+  "palabras": 9,
+  "ram_mb": 1148,
+  "texto": "Recuerdame llamar a la clínica mañana a las 9.00."
+ },
+ {
+  "modelo": "whisper-large-v3-turbo",
+  "hilos": 4,
+  "audio": "largo",
+  "segundos": 69.5,
+  "tarda": [
+   67.728,
+   67.783,
+   67.827
+  ],
+  "errores": 22,
+  "palabras": 182,
+  "ram_mb": 1168,
+  "texto": "Buenos días a todos. Hoy vamos a hablar de cómo funciona un motor de inteligencia artificial en un ordenador modesto. El problema principal es la memoria. Un modelo grande ocupa 60 GB y la mayoría de los equipos solo tiene 16. El modelo grande ocupa 60 GB y la mayoría de los equipos solo tiene 16. Por eso leemos del disco únicamente las partes que hacen falta para cada palabra y dejamos el resto donde está. La tarjeta gráfica guarda lo que más se repite mientras el procesador se ocupa de las cuentas pequeñas. Cuando el texto es muy largo, conviene leerlo por bloques porque así se aprovecha cada viaje al disco. También hicimos pruebas con documentos escaneados y el programa reconoció las tablas sin perder ninguna columna. La semana pasada medimos la velocidad en cuatro computadoras distintas, dos portátiles y dos de escritorio. En todas ellas el resultado fue mejor de lo que esperábamos, aunque la más antigua tardó bastante en empezar. El siguiente paso es añadir la voz para que cualquier persona pueda dictar sin conectarse a Internet. Si tienen alguna pregunta, escríbanla en el chat y la respondemos al final. Muchas gracias por venir. Muchas gracias por venir."
+ },
+ {
+  "modelo": "whisper-large-v3-turbo",
+  "hilos": 4,
+  "audio": "medio",
+  "segundos": 10.7,
+  "tarda": [
+   6.02,
+   6.032,
+   6.025
+  ],
+  "errores": 0,
+  "palabras": 28,
+  "ram_mb": 1163,
+  "texto": "Hola, soy Andrés. Necesito un resumen del informe de ventas de noviembre, con los tres clientes que más compraron y las facturas que todavía están pendientes de pago."
+ },
+ {
+  "modelo": "whisper-large-v3-turbo",
+  "hilos": 7,
+  "audio": "corto",
+  "segundos": 3.7,
+  "tarda": [
+   2.211,
+   1.976,
+   1.905
+  ],
+  "errores": 3,
+  "palabras": 9,
+  "ram_mb": 1162,
+  "texto": "Recuerdame llamar a la clínica mañana a las 9.00."
+ },
+ {
+  "modelo": "whisper-large-v3-turbo",
+  "hilos": 7,
+  "audio": "largo",
+  "segundos": 69.5,
+  "tarda": [
+   47.025,
+   46.374,
+   46.415
+  ],
+  "errores": 22,
+  "palabras": 182,
+  "ram_mb": 1170,
+  "texto": "Buenos días a todos. Hoy vamos a hablar de cómo funciona un motor de inteligencia artificial en un ordenador modesto. El problema principal es la memoria. Un modelo grande ocupa 60 GB y la mayoría de los equipos solo tiene 16. El modelo grande ocupa 60 GB y la mayoría de los equipos solo tiene 16. Por eso leemos del disco únicamente las partes que hacen falta para cada palabra y dejamos el resto donde está. La tarjeta gráfica guarda lo que más se repite mientras el procesador se ocupa de las cuentas pequeñas. Cuando el texto es muy largo, conviene leerlo por bloques porque así se aprovecha cada viaje al disco. También hicimos pruebas con documentos escaneados y el programa reconoció las tablas sin perder ninguna columna. La semana pasada medimos la velocidad en cuatro computadoras distintas, dos portátiles y dos de escritorio. En todas ellas el resultado fue mejor de lo que esperábamos, aunque la más antigua tardó bastante en empezar. El siguiente paso es añadir la voz para que cualquier persona pueda dictar sin conectarse a Internet. Si tienen alguna pregunta, escríbanla en el chat y la respondemos al final. Muchas gracias por venir. Muchas gracias por venir."
+ },
+ {
+  "modelo": "whisper-large-v3-turbo",
+  "hilos": 7,
+  "audio": "medio",
+  "segundos": 10.7,
+  "tarda": [
+   4.311,
+   4.49,
+   4.492
+  ],
+  "errores": 0,
+  "palabras": 28,
+  "ram_mb": 1165,
+  "texto": "Hola, soy Andrés. Necesito un resumen del informe de ventas de noviembre, con los tres clientes que más compraron y las facturas que todavía están pendientes de pago."
+ }
+]

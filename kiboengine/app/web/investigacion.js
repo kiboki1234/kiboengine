@@ -84,7 +84,8 @@ const Paper = (() => {
     where.forEach((kind, i) => svg.append(draw("rect", {x, y: y + i * h / where.length, width: 5, height: h / where.length, class: kind})));
   }
   function architecture() {
-    const s = picture(1050, "Arquitectura interna y flujo de KiboEngine");
+    const LOWER = 206, all = picture(1050 + LOWER, "Arquitectura interna y flujo de KiboEngine");
+    let s = all;
     const band = (y, h, name) => s.append(draw("rect", {x: 0, y, width: W, height: h, rx: 6, class: "core"}), text(16, y + 21, name, "strong"));
     const down = (x, from, to) => arrow(s, [[x, from], [x, to]]);
 
@@ -101,7 +102,16 @@ const Paper = (() => {
     box(s, 16, 220, 728, 34, "Reparto: qué va a la GPU, qué se queda en la RAM y qué espera en el SSD");
     down(380, 266, 290);
 
-    band(290, 456, "3. Por cada token, capa por capa");
+    band(290, 182, "3. Quién lo ejecuta, según el modelo");
+    part(s, 16, 320, 232, 140, "Núcleo de KiboEngine", ["gpt-oss, Gemma 4, Qwen3 con", "expertos, OLMoE y Loyal.", "También lee documentos", "(Unlimited-OCR) y pasa voz", "a texto (Whisper)"], "s3", "s1", "s2");
+    part(s, 264, 320, 232, 140, "llama.cpp", ["Los demás modelos de texto", "en GGUF: GLM, Qwen 3.6,", "Qwen3-Next y otros.", "KiboEngine decide el reparto", "y pone un tope de RAM"], "s3", "s1", "s2");
+    part(s, 512, 320, 232, 140, "PyTorch, por bloques", ["Texto sin comprimir, imágenes,", "vídeo y 3D. La tarjeta calcula", "un bloque mientras se lee", "el siguiente del SSD"], "s1", "s3", "s2");
+    down(132, 472, 496);
+    s.append(text(150, 489, "Los pasos 4 y 5 son del núcleo propio. Los otros dos motores dan aquí su respuesta", "small"));
+
+    /* Lo que sigue se dibujó sin el paso 3: baja entero. */
+    s = draw("g", {transform: `translate(0 ${LOWER})`}); all.append(s);
+    band(290, 456, "4. Por cada token, capa por capa");
     s.append(text(202, 336, "Expertos leídos del SSD", "strong", "middle"), text(202, 353, "gpt-oss, Qwen3-MoE y OLMoE", "small", "middle"));
     part(s, 16, 362, 372, 46, "Atención", ["Donde ganó el duelo: CPU o GPU"], "s3", "s1");
     down(105, 408, 426); down(298, 408, 426);
@@ -131,13 +141,13 @@ const Paper = (() => {
 
     arrow(s, [[350, 746], [350, 782]]); arrow(s, [[410, 782], [410, 746]]);
     s.append(text(338, 769, "Pide pesos y cálculos", "small", "end"), text(422, 769, "Devuelve resultados", "small"));
-    band(782, 172, "4. Núcleo nativo en C++, compartido por los tres caminos");
+    band(782, 172, "5. Núcleo nativo en C++, que también usan el lector y la voz");
     [["Dos colas de lectura", ["Primero lo urgente,", "después lo probable"], "s2"], ["Lectores", ["Cuatro hilos por defecto,", "en trozos de 2 MiB"], "s2"], ["Caché de expertos", ["Sale el de menos uso reciente;", "encoge si falta RAM"], "s3"],
       ["Hilos de cálculo", ["AVX2, o NEON en ARM, sobre", "el formato original"], "s3"], ["Enlace con la GPU", ["Código propio: no necesita", "CUDA ni PyTorch"], "s1"], ["Vigía", ["Evita que la GPU se duerma", "entre encargos cortos"], "s1"]].forEach(([t, l, k], i) => part(s, 16 + i % 3 * 248, 812 + (i > 2) * 68, 232, 62, t, l, k));
     [["SSD principal", ["Todos los pesos", "1,87 GB/s medidos"], "s2"], ["Segundo SSD, si hay", ["Copia de los expertos", "que más se leen"], "s2"], ["RAM", ["Pesos fijos, caché", "y conversación"], "s3"], ["Memoria de la GPU", ["Expertos, parte fija", "o últimas capas"], "s1"]].forEach(([t, l, k], i) => {
       const x = i * 194; arrow(s, [[x + 89, 984], [x + 89, 954]], "flow"); part(s, x, 984, 178, 64, t, l, k);
     });
-    figure("f-arch", s, "Arquitectura interna y recorrido de un token. La franja de color de cada caja dice dónde ocurre el trabajo. Los tres caminos comparten el núcleo; el motor elige uno según cómo consulta sus pesos el modelo. Los modelos densos sin comprimir, el vídeo y el 3D usan el mismo lector, pero recorren sus pesos por bloques y calculan con PyTorch.", null, [["s3", "Procesador y RAM"], ["s1", "Tarjeta gráfica"], ["s2", "Disco"]]);
+    figure("f-arch", all, "Arquitectura y recorrido de un token. La franja de color de cada caja dice dónde ocurre el trabajo. Al cargar el modelo se elige uno de tres motores: el núcleo propio, llama.cpp para las demás familias en GGUF o PyTorch por bloques. Los pasos 4 y 5 muestran el núcleo propio, que recorre los modelos de texto por uno de tres caminos.", null, [["s3", "Procesador y RAM"], ["s1", "Tarjeta gráfica"], ["s2", "Disco"]]);
   }
 
   function long() {
@@ -289,6 +299,21 @@ const Paper = (() => {
       "KiboEngine y llama.cpp con el mismo archivo, la misma pregunta y el mismo equipo. Gemma se midió a las 18:20 y Loyal a las 22:34 del 25 de diciembre. Una ejecución por barra.",
       [["Modelo", "Programa", "Tokens/s", "Primer token, s", "Tokens escritos", "RAM, GiB"], duel.map(([model, r]) => [model, r.label, num(r.speed, 2, 2), num(r.prompt, 1, 1), r.tokens, num(r.ram, 1, 1)])], [["s1", "KiboEngine"], ["s2", "llama.cpp"]]);
 
+    const gguf = d.general.rows, sides = [["plain", "s2", "Sin indicaciones"], ["ours", "s1", "Con el reparto de KiboEngine"]];
+    figure("f-gguf", bars("Tiempo en leer un texto y contestar", gguf.map(g => ({label: g.label, note: `${num(g.size)} GB`, parts: sides.map(([k, kind, name]) => ({value: g[k].total, kind, name, show: num(g[k].total, 0)}))})), {unit: "segundos", max: 1000, ticks: [0, 250, 500, 750, 1000], digits: 0, left: 170}),
+      "Segundos en leer unos 2.800 tokens y escribir unos 100 con llama.cpp, sin indicarle el reparto y con el de KiboEngine. 28 de diciembre de 2026, una ejecución por barra. Menos es mejor.", null, [["s2", "Sin indicaciones"], ["s1", "Con el reparto de KiboEngine"]]);
+    const ask = r => [num(r.first, 1, 1), num(r.speed, 1, 1), num(r.read, 0), num(r.after, 1, 1), num(r.total, 0), num(r.ram, 1, 1), num(r.video, 1, 1)];
+    const asked = ["Pregunta corta: primer token, s", "Tokens/s", "Texto largo: leerlo, s", "Tokens/s después", "Leer y contestar, s", "RAM, GiB", "Vídeo, GB"];
+    table(document.getElementById("t-gguf"), ["Modelo", "Reparto", ...asked], gguf.flatMap(g => sides.map(([k, , name]) => [g.label, name, ...ask(g[k])])));
+    table(document.getElementById("t-engines"), ["Motor", ...asked], [["Núcleo de KiboEngine, Ultra", ...ask(d.general.qwen.own)], ["llama.cpp con el reparto de KiboEngine, Ultra", ...ask(d.general.qwen.ours)], ["llama.cpp sin indicaciones", ...ask(d.general.qwen.plain)]]);
+
+    const heard = (program, model) => d.voice.find(v => v.program === program && v.model === model), kibo = heard("KiboEngine", "whisper-base"), rival = heard("faster-whisper", "whisper-base");
+    const spoken = {corto: "Frase", medio: "Dictado", largo: "Charla"}, sized = {"whisper-base": "Whisper base", "whisper-small": "Whisper small", "whisper-large-v3-turbo": "Whisper large-v3-turbo"};
+    figure("f-voice", bars("Tiempo en pasar voz a texto", kibo.audio.map((a, i) => ({label: spoken[a.name], note: `${num(a.long)} s de audio`, parts: [{value: rival.audio[i].seconds, kind: "s2", name: "faster-whisper", show: num(rival.audio[i].seconds, 2, 2)}, {value: a.seconds, kind: "s1", name: "KiboEngine", show: num(a.seconds, 2, 2)}]})), {unit: "segundos", max: 8, ticks: [0, 2, 4, 6, 8], left: 170}),
+      "Segundos en pasar a texto tres audios con Whisper base, solo con el procesador y cuatro hilos. Mediana de tres pasadas, 29 de diciembre de 2026. Menos es mejor.", null, [["s2", "faster-whisper, 8 bits"], ["s1", "KiboEngine"]]);
+    table(document.getElementById("t-voice"), ["Modelo", "Programa", ...kibo.audio.map(a => `${spoken[a.name]} de ${num(a.long)} s`), ...kibo.audio.map(a => `Errores, ${spoken[a.name].toLowerCase()}`), "RAM, MB"],
+      d.voice.map(v => [sized[v.model], v.program, ...v.audio.map(a => num(a.seconds, 2, 2)), ...v.audio.map(a => `${a.wrong} de ${a.words}`), v.ram ? num(v.ram, 0) : "Sin medir"]));
+
     figure("f-energy", bars("Energía por token", d.energy.map(e => ({label: e.label, note: `${num(e.speed, 2, 2)} tokens por segundo`, parts: [{value: e.base, kind: "s2", name: "Lo que gastaría en reposo"}, {value: e.extra, kind: "s1", name: "Lo que añade el modelo"}], end: `${num(e.joules, 1, 1)} J`})), {unit: "julios por token, procesador y tarjeta", max: 80, ticks: [0, 20, 40, 60, 80], stacked: true, digits: 1, left: 220}),
       "Energía del procesador y la tarjeta por cada token generado, 24 de diciembre de 2026. No incluye pantalla, memoria, disco ni pérdidas del cargador. Tres respuestas de 64 tokens por medición.",
       [["Modelo", "En disco, GB", "Tokens/s", "Procesador, W", "Tarjeta, W", "En reposo, W", "J por token", "Wh por 1.000 tokens", "Mediciones"], d.energy.map(e => [e.label, num(e.size), num(e.speed, 2, 2), num(e.cpu, 1, 1), num(e.gpu, 1, 1), num(e.idle, 1, 1), num(e.joules, 1, 1), num(e.joules / 3.6, 1, 1), e.times])], [["s2", "Lo que gastaría en reposo en ese tiempo"], ["s1", "Lo que añade el modelo"]]);
@@ -343,7 +368,15 @@ const Paper = (() => {
     ["Shkolnikov, Y. P. (2026). Agent Memory Below the Prompt: Persistent Q4 KV Cache for Multi-Agent LLM Inference on Edge Devices.", "arXiv:2603.04428", "https://arxiv.org/abs/2603.04428", 1],
     ["Packer, C., y otros (2023). MemGPT: Towards LLMs as Operating Systems.", "arXiv:2310.08560", "https://arxiv.org/abs/2310.08560", 1],
     ["Rasmussen, P., y otros (2025). Zep: A Temporal Knowledge Graph Architecture for Agent Memory.", "arXiv:2501.13956", "https://arxiv.org/abs/2501.13956", 1],
-    ["Wu, C., y otros (2025). Qwen-Image Technical Report.", "arXiv:2508.02324", "https://arxiv.org/abs/2508.02324", 1]];
+    ["Wu, C., y otros (2025). Qwen-Image Technical Report.", "arXiv:2508.02324", "https://arxiv.org/abs/2508.02324", 1],
+    ["Radford, A., y otros (2022). Robust Speech Recognition via Large-Scale Weak Supervision. ICML 2023.", "arXiv:2212.04356", "https://arxiv.org/abs/2212.04356", 1],
+    ["FUTO (2024). whisper-acft: Finetuning Whisper for dynamic audio context robustness. Programa y modelos.", "github.com/futo-org/whisper-acft", "https://github.com/futo-org/whisper-acft", 1],
+    ["Wang, R., Xu, Z., y Lin, F. X. (2024). WhisperFlow: Speech Foundation Models in Real Time.", "arXiv:2412.11272", "https://arxiv.org/abs/2412.11272", 1],
+    ["Lee, H., y otros (2026). NPUsper: Eliminating Redundant Computation for Real-Time Whisper on Mobile NPUs.", "arXiv:2607.01108", "https://arxiv.org/abs/2607.01108", 1],
+    ["SYSTRAN. faster-whisper. Programa.", "github.com/SYSTRAN/faster-whisper", "https://github.com/SYSTRAN/faster-whisper", 0],
+    ["Z.ai. GLM-4.7-Flash, en GGUF de Unsloth. Archivo usado.", "huggingface.co/unsloth/GLM-4.7-Flash-GGUF", "https://huggingface.co/unsloth/GLM-4.7-Flash-GGUF", 0],
+    ["Qwen. Qwen3.6-35B-A3B, en GGUF de bartowski. Archivo usado.", "huggingface.co/bartowski", "https://huggingface.co/bartowski/Qwen_Qwen3.6-35B-A3B-GGUF", 0],
+    ["Qwen. Qwen3-Next-80B-A3B-Instruct, en GGUF. Archivo usado.", "huggingface.co/Qwen", "https://huggingface.co/Qwen/Qwen3-Next-80B-A3B-Instruct-GGUF", 0]];
 
   function print() {
     const name = document.title, shut = [...document.querySelectorAll("#paper details:not([open])")];

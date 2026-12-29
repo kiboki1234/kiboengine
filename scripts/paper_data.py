@@ -206,6 +206,42 @@ def compacting():
     return out
 
 
+def general():
+    """GGUF con el motor propio, con llama.cpp repartido por KiboEngine y con llama.cpp de fábrica."""
+
+    def take(folder, name):
+        runs = load(DATA / f"general/{folder}/resultado.json")
+        r = next(x for x in runs if x["name"] == name)
+        short, long = r["corta"], r["larga"]
+        return dict(first=short["first_s"], speed=short["speed"], read=long["first_s"], tokens=long["read"], after=long["speed"], written=long["tokens"],
+                    total=round(long["first_s"] + (long["tokens"] - 1) / long["speed"], 1), ram=r["used_gib"], video=r["video_gb"])  # fmt: skip
+
+    qwen, glm, new, big = "20261228-145619", "20261228-174922", "20261228-195754", "20261228-204256"
+    rows = [
+        dict(label="GLM-4.7-Flash", size=18.3, ours=take(glm, "general"), plain=take(glm, "fabrica")),
+        dict(label="Qwen 3.6 35B", size=22.3, ours=take(new, "general"), plain=take(new, "fabrica")),
+        dict(label="Qwen3-Next 80B", size=48.4, ours=take(big, "general-ultra"), plain=take(big, "fabrica")),
+    ]
+    both = dict(own=take("20261228-171304", "propio-ultra"), ours=take("20261228-171304", "cache-cpu-95"), plain=take(qwen, "fabrica"))
+    caps = [dict(gib=n, **take("20261228-202447", f"tope-{n}")) for n in (8, 6, 4)]
+    return dict(rows=rows, qwen=both, caps=caps)
+
+
+def voice():
+    """Mediana de cada audio, con cada programa y modelo."""
+    out = {}
+    for r in load(DATA / "voz/final.json")["medidas"]:
+        times = sorted(r["tarda"])
+        row = out.setdefault((r["programa"], r["modelo"]), dict(program=r["programa"], model=r["modelo"], audio=[]))
+        row["audio"].append(dict(name=r["audio"], long=r["segundos"], seconds=round((times[len(times) // 2] + times[(len(times) - 1) // 2]) / 2, 2), wrong=r["errores"], words=r["palabras"]))
+    ram = {}
+    for r in load(DATA / "voz/comparacion.json"):
+        ram[r["modelo"]] = max(ram.get(r["modelo"], 0), r["ram_mb"])
+    for row in out.values():
+        row["ram"] = ram[row["model"]] if row["program"] == "KiboEngine" else None
+    return list(out.values())
+
+
 def main():
     first = runs("frente-a-llama-20261222-174608")
     gpu = runs("gpu-20261222-204100")
@@ -270,7 +306,7 @@ def main():
     threads = [[n, disk[f"azar 2 MiB, {n} hilos"]] for n in (1, 2, 4, 8, 16)]
     fresh, later = now()
     out = dict(cost=cost(), story=story + later, versus=versus, sessions=sessions, look=look, forecasts=forecasts,
-               context=context, tree=tree, video=video, disk=threads, energy=energy(DATA / "energia"), now=fresh, reading=reading(), writing=writing(), compact=compacting(), agents=agents())
+               context=context, tree=tree, video=video, disk=threads, energy=energy(DATA / "energia"), now=fresh, reading=reading(), writing=writing(), compact=compacting(), agents=agents(), general=general(), voice=voice())
     path = ROOT / "kiboengine/app/web/investigacion.json"
     path.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(path, path.stat().st_size)

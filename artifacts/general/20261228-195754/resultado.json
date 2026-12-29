@@ -1,0 +1,74 @@
+[
+ {
+  "name": "general-ultra",
+  "free_gib": 9.14,
+  "load_s": 40.0,
+  "corta": {
+   "tokens": 84,
+   "first_s": 36.83,
+   "speed": 3.67,
+   "limited": false,
+   "read": 121,
+   "text": "La duración del día varía debido a la inclinación del eje de la Tierra respecto a su plano de órbita alrededor del Sol. Esta inclinación hace que la cantidad de luz solar que recibe cada hemisferio cambie a medida que el planeta avanza en su trayectoria anual. Como resultado, experimentamos días más largos en verano y más cortos en invierno dependiendo de la posición relativa del Sol."
+  },
+  "larga": {
+   "tokens": 120,
+   "first_s": 41.66,
+   "speed": 7.07,
+   "limited": true,
+   "read": 2855,
+   "text": "KiboEngine es un motor de IA local que permite ejecutar modelos grandes directamente en el SSD sin enviar datos a internet, utilizando una arquitectura de expertos para cargar solo los pesos necesarios y optimizar el uso de memoria. La aplicación ofrece resultados competitivos en velocidad y consumo de recursos, destacando por su capacidad para manejar conversaciones largas mediante resúmenes automáticos y por funcionar sin necesidad de Python, CUDA ni permisos de administrador. Está diseñada principalmente para Windows, requiriendo hardware específico como tarjetas NVIDIA para funciones avanzadas de imagen y vídeo, aunque su código fuente y experimentos están disponibles"
+  },
+  "where": "Modo ultra, motor general. CPU. No cabe en la RAM: lee del disco",
+  "used_gib": 9.13,
+  "video_gb": 3.0
+ },
+ {
+  "name": "general",
+  "free_gib": 10.89,
+  "load_s": 25.0,
+  "corta": {
+   "tokens": 94,
+   "first_s": 6.2,
+   "speed": 6.01,
+   "limited": false,
+   "read": 131,
+   "text": "La duración del día varía debido a la inclinación del eje de la Tierra, que hace que diferentes hemisferios reciban más o menos luz solar según su posición orbital. Durante el verano, un hemisferio se inclina hacia el Sol, lo que resulta en días más largos y noches más cortas. Por el contrario, en invierno, la inclinación aleja ese hemisferio del Sol, produciendo días más cortos."
+  },
+  "larga": {
+   "tokens": 120,
+   "first_s": 20.64,
+   "speed": 7.88,
+   "limited": true,
+   "read": 2855,
+   "text": "KiboEngine es un motor de IA local que permite ejecutar modelos grandes directamente en el SSD sin enviar datos a internet, utilizando una arquitectura de expertos para cargar solo los pesos necesarios y optimizar el uso de memoria. La aplicación ofrece resultados competitivos en velocidad y consumo de recursos, destacando por su capacidad para manejar conversaciones largas mediante resúmenes automáticos y por funcionar sin necesidad de Python, CUDA ni permisos de administrador. Está diseñada principalmente para Windows, requiriendo hardware específico como tarjetas NVIDIA para funciones avanzadas de imagen y vídeo, y se distribuye como un instalador ejec"
+  },
+  "where": "Modo normal, motor general. CPU. No cabe en la RAM: lee del disco",
+  "used_gib": 10.69,
+  "video_gb": 2.8
+ },
+ {
+  "name": "fabrica",
+  "free_gib": 10.97,
+  "load_s": 33.4,
+  "corta": {
+   "tokens": 94,
+   "first_s": 45.02,
+   "speed": 4.61,
+   "limited": false,
+   "read": 131,
+   "text": "La duración del día varía debido a la inclinación del eje de la Tierra, que hace que diferentes hemisferios reciban más o menos luz solar según su posición orbital. Durante el verano, un hemisferio se inclina hacia el Sol, lo que resulta en días más largos y noches más cortas. Por el contrario, en invierno, la inclinación aleja ese hemisferio del Sol, produciendo días más cortos."
+  },
+  "larga": {
+   "tokens": 120,
+   "first_s": 363.52,
+   "speed": 5.58,
+   "limited": true,
+   "read": 2855,
+   "text": "KiboEngine es un motor de IA local que permite ejecutar modelos grandes en hardware modesto manteniendo los pesos en el SSD y cargando solo los necesarios, lo que posibilita el uso de redes de hasta 120B con pocos gigabytes de RAM. La aplicación destaca por su capacidad de acelerar la lectura de textos largos mediante caché en disco y gestionar conversaciones extensas resumiéndolas automáticamente en un grafo de datos sin perder el texto original. Funciona principalmente en Windows con soporte para NVIDIA, ofreciendo velocidades competitivas frente a alternativas como llama.cpp y permit"
+  },
+  "where": "Modo normal, motor general. CPU",
+  "used_gib": 10.79,
+  "video_gb": 2.6
+ }
+]

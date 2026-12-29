@@ -1,7 +1,7 @@
 <header>
   <h1>Modelos de lenguaje más grandes que la memoria: qué limita su velocidad y cuánta RAM necesitan de verdad</h1>
   <p class="authors">Andres Espin, Claude Opus 5.6 y GPT Astra 3.6</p>
-  <p class="by">KiboTech, 28 de diciembre de 2026. Informe técnico de KiboEngine 0.28, sin revisión por pares. Claude Opus 5.6 y GPT Astra 3.6 son modelos de inteligencia artificial.</p>
+  <p class="by">KiboTech, 29 de diciembre de 2026. Informe técnico de KiboEngine 0.31, sin revisión por pares. Claude Opus 5.6 y GPT Astra 3.6 son modelos de inteligencia artificial.</p>
   <div class="row"><button id="paper-print" class="main">Guardar como PDF</button></div>
 </header>
 
@@ -15,6 +15,7 @@
 <p><strong>Resultados.</strong> En un portátil de 16 GB, gpt-oss-120b escribió hasta 2,49 tokens por segundo con 5,9 GiB de RAM y dos discos, y hasta 1,96 con uno solo. Ahí la velocidad la fijan los bytes que se leen por token. En los modelos que caben en memoria la fija el cálculo: Gemma 4 26B llegó a 11,3 tokens por segundo, frente a 7,2 de llama.cpp en la misma sesión, y Loyal 6GB, un modelo de 27.000 millones de parámetros, a 6,9 frente a 3,4. Una versión mínima, KiboMicro, ejecutó gpt-oss-120b con 184 KB de memoria de trabajo, a cambio de decenas de segundos por token.</p>
 <p><strong>Textos y conversaciones largas.</strong> Leer un texto de unos 4.000 tokens pasó de 139 a 54 segundos con gpt-oss-120b y de 232 a 50 con Gemma. Si el texto ya se había leído, baja a 22 y 10. Una conversación de unos 1.000 tokens se resumió en 137 o 210, según el modelo, y conservó 8 y 9 de los 9 datos preguntados. Escribir va igual de rápido que antes de estos cambios.</p>
 <p><strong>Agentes.</strong> Los modelos pueden usar herramientas. En ocho tareas sencillas, gpt-oss-20b y Gemma acertaron las 16 ejecuciones, con una media de algo más de un minuto cada una. Esas pruebas descubrieron fallos que frenaban a Gemma. Al corregirlos pasó de 3,7 a 5,5 tokens por segundo dentro de un agente, y de 5,7 a 7,8 con una pregunta corta.</p>
+<p><strong>Otros modelos y voz.</strong> El núcleo propio no conoce todas las familias. Las demás que se publican en GGUF se ejecutan con llama.cpp, y KiboEngine decide qué va a la tarjeta, a la RAM y al disco. Con ese reparto, leer un texto de unos 2.800 tokens y escribir la respuesta costó entre 8 y 11 veces menos que con llama.cpp sin indicaciones, en tres modelos de 18 a 48 GB. El núcleo también pasa voz a texto con Whisper, entre 2,4 y 4,1 veces más rápido que faster-whisper con el mismo modelo.</p>
 <p><strong>Alcance.</strong> Las técnicas principales ya eran conocidas. La aportación es de ingeniería y medición: reunirlas, medir qué limita la velocidad en cada caso y buscar el mínimo de memoria. Todo se midió en un solo equipo y casi siempre con una ejecución por cifra.</p>
 </section>
 
@@ -28,7 +29,7 @@
   <li id="ask-3"><strong>Memoria mínima.</strong> ¿Cuánta RAM hace falta como mínimo?</li>
   <li id="ask-4"><strong>Textos y conversaciones largas.</strong> ¿Se pueden leer más deprisa sin cambiar la respuesta, y seguir una conversación que ya no cabe?</li>
 </ol>
-<p>Las contribuciones son siete:</p>
+<p>Las contribuciones son nueve:</p>
 <ul>
   <li>Un motor que lee expertos del SSD y calcula en CPU y GPU a la vez. Con los modelos de expertos da la misma respuesta con cualquier reparto del trabajo.</li>
   <li>Una medición de qué limita la velocidad, con los cambios que funcionaron y los que no. El límite es el disco si el modelo no cabe en memoria y el cálculo si cabe.</li>
@@ -37,6 +38,8 @@
   <li>KiboMicro, que hace la inferencia completa con menos de 200 KB de memoria de trabajo.</li>
   <li>Una lectura de textos largos por bloques en la GPU, con los mismos bits que la CPU, que además se guarda en el SSD para no repetirla.</li>
   <li>Una memoria para conversaciones largas que resume lo antiguo en un grafo de datos y conserva el texto original para buscar en él.</li>
+  <li>Un reparto automático para llama.cpp, que abre los GGUF de texto que el núcleo propio no conoce sin agotar la RAM.</li>
+  <li>Una transcripción de voz que no calcula los segundos en silencio: guarda ya hecho el resultado de escucharlos.</li>
 </ul>
 <p>La sección 2 explica de qué depende el coste y qué habían hecho otros. Las secciones 3 y 4 describen el motor y las pruebas. La sección 5 responde a las cuatro preguntas en orden, y la 6 discute qué significan y qué falta por comprobar. Vídeo, 3D, imágenes y los intentos descartados están en los apéndices.</p>
 </section>
@@ -59,12 +62,13 @@
 <p><strong>Elegir el token sin puntuar todo el vocabulario.</strong> FEXIPRO <a href="#r26">[26]</a> descarta candidatos con cotas calculadas sobre una copia en enteros, para sistemas de recomendación. CSV-Decode <a href="#r27">[27]</a> usa cotas con garantía exacta en modelos de lenguaje.</p>
 <p><strong>No volver a leer.</strong> Guardar lo calculado al leer es una técnica conocida. CachedAttention <a href="#r45">[45]</a> la aplica en servidores, entre los turnos de una conversación. Shkolnikov <a href="#r46">[46]</a> la lleva al SSD de equipos pequeños, reduciendo lo guardado a 4 bits. KiboEngine guarda las cifras sin reducir, que ocupan más, para que la respuesta no cambie.</p>
 <p><strong>Conversaciones que no caben.</strong> MemGPT <a href="#r47">[47]</a> mueve información dentro y fuera de la memoria del modelo, como hace un sistema operativo. Zep <a href="#r48">[48]</a> guarda las conversaciones en un grafo que tiene en cuenta el tiempo. La memoria de KiboEngine se parece a las dos, en una versión más simple que cabe en un archivo local. No se ha comparado con ellos.</p>
+<p><strong>Voz sin relleno.</strong> Whisper <a href="#r50">[50]</a> trabaja siempre con 30 segundos de audio, aunque se hable cuatro. Acortar esa ventana es una idea conocida: whisper.cpp tiene un ajuste para ello, y quienes lo estudiaron vieron que el modelo se repite, sobre todo el turbo, y lo reentrenaron para evitarlo <a href="#r51">[51]</a>. WhisperFlow añade al audio un sonido corto aprendido que evita esas repeticiones <a href="#r52">[52]</a>. NPUsper usa ventanas cortas y vigila las repeticiones <a href="#r53">[53]</a>. Aquí no se cambia el modelo ni se entrena nada: tras el audio se pone el resultado, calculado una vez, de escuchar silencio. No se ha encontrado otro trabajo que haga exactamente eso, pero la búsqueda fue corta. La comparación de velocidad es con faster-whisper <a href="#r54">[54]</a>.</p>
 </section>
 
 <section id="p-arquitectura">
 <h2>3. Diseño del motor</h2>
 <h3>3.1 Visión general</h3>
-<p>El motor separa lo común de lo propio de cada modelo. El núcleo lee, guarda y adelanta pesos; una ficha por familia describe los nombres de los pesos, las normalizaciones y su formato. Al cargar, mide el equipo y reparte el modelo. Después recorre las capas por uno de tres caminos, según cómo consulta sus pesos el modelo (<a data-fig="f-arch"></a>). Las secciones 3.9 a 3.11 explican lo que se añade con textos y conversaciones largas.</p>
+<p>El motor separa lo común de lo propio de cada modelo. El núcleo lee, guarda y adelanta pesos; una ficha por familia describe los nombres de los pesos, las normalizaciones y su formato. Al cargar, mide el equipo, reparte el modelo y elige quién lo ejecuta. Si es una familia que conoce, el núcleo propio recorre las capas por uno de tres caminos, según cómo consulta sus pesos el modelo. Si es otro modelo de texto en GGUF, lo ejecuta llama.cpp con el reparto de KiboEngine (sección 3.13). Los modelos sin comprimir, las imágenes, el vídeo y el 3D se calculan por bloques con PyTorch (<a data-fig="f-arch"></a>). Las secciones 3.9 a 3.11 explican lo que se añade con textos y conversaciones largas.</p>
 <figure id="f-arch"></figure>
 
 <h3>3.2 Cómo se genera un token con expertos</h3>
@@ -127,6 +131,26 @@
 
 <h3>3.12 Ajustes para cada equipo</h3>
 <p>Nueve parámetros, entre ellos la RAM para expertos, los hilos, las lecturas simultáneas y el tamaño de cada conversación, se eligen midiendo el equipo. El usuario puede cambiarlos, y la aplicación explica qué gana y qué pierde en su PC. Las estimaciones que muestra son orientativas.</p>
+
+<h3>3.13 Los demás GGUF, con llama.cpp</h3>
+<p>Escribir una ficha y sus rutinas para cada familia lleva tiempo, y cada mes aparecen familias nuevas. llama.cpp <a href="#r35">[35]</a> ya reconoce muchas. KiboEngine lo incluye como segundo motor y no cambia sus cálculos. Lo que aporta es el reparto: lee la cabecera del archivo, mide el equipo y decide cuatro cosas.</p>
+<ul>
+  <li><strong>Qué va a la tarjeta.</strong> La parte que usan todos los tokens y, con lo que sobra, una caché de expertos. Esa caché es de llama.cpp; KiboEngine le da su tamaño y deja que el procesador calcule casi todos los expertos que no están en ella. Cambiar ese último valor bajó la velocidad de 6,0 a 2,2 tokens por segundo.</li>
+  <li><strong>Qué se lee del disco.</strong> Si el modelo no cabe, sus pesos se proyectan en memoria y Windows trae los que se usan.</li>
+  <li><strong>Cuánta RAM puede ocupar.</strong> Un tope impide que deje sin memoria a los demás programas. Depende del modo elegido.</li>
+  <li><strong>Cuánto texto admite.</strong> El tamaño de la conversación se ajusta a la memoria que queda.</li>
+</ul>
+<p>La respuesta la calcula llama.cpp, así que las comprobaciones bit a bit de la sección 3.5 no se aplican a estos modelos.</p>
+
+<h3>3.14 Voz a texto</h3>
+<p>Whisper tiene dos partes: una escucha los 30 segundos enteros y la otra escribe palabra a palabra. En sus modelos grandes, escuchar es casi todo el trabajo. El núcleo lo reduce así:</p>
+<ul>
+  <li><strong>Solo escucha el audio que hay.</strong> Detrás pone el resultado de escuchar silencio, que se calcula una vez por modelo y se guarda. El turbo necesita ver los 30 segundos completos; a los demás les bastan 6 segundos de silencio.</li>
+  <li><strong>Corta en los silencios.</strong> Los trozos de hasta 20 segundos se escriben a la vez, así que cada peso se lee de la memoria una vez para todos.</li>
+  <li><strong>Pesos de un byte con entrada de dos.</strong> En el equipo de pruebas, ese producto fue cerca del doble de rápido que el que ya usaba el lector de documentos. Es una medida suelta de desarrollo, no guardada.</li>
+  <li><strong>Repite lo que sale mal.</strong> Si un trozo entra en bucle, se vuelve a hacer con los 30 segundos.</li>
+</ul>
+<p>Al programarlo apareció un freno que no era de la voz: la función GELU devolvía números casi cero, del orden de 10<sup>−40</sup>, que el procesador calcula unas 30 veces más despacio. Ahora los deja en cero.</p>
 </section>
 
 <section id="p-metodo">
@@ -143,7 +167,7 @@
 <tr><th>Sistema</th><td>Windows, controlador NVIDIA 617.42, Python 3.10</td></tr>
 </tbody></table></div>
 <div class="wide"><table>
-<caption>Modelos. Todos usan los pesos tal como los publicaron sus autores. Loyal 6GB ya es una versión comprimida de Qwen3.8-27B.</caption>
+<caption>Modelos. Los de texto usan los pesos tal como se publicaron. Loyal 6GB y los GGUF Q4_K_M ya son versiones comprimidas, y Whisper se reduce a 8 bits al abrirlo.</caption>
 <thead><tr><th>Modelo</th><th>Tipo</th><th>En disco</th><th>Precisión</th><th>Dónde se usa</th></tr></thead>
 <tbody>
 <tr><td>gpt-oss-120b <a href="#r2">[2]</a></td><td>Texto, expertos</td><td>65,2 GB</td><td>MXFP4 <a href="#r30">[30]</a> en los expertos</td><td>Sección 5</td></tr>
@@ -153,6 +177,11 @@
 <tr><td>Loyal 6GB <a href="#r22">[22]</a></td><td>Texto, denso</td><td>6,16 GB</td><td>Tres valores, con salida de 3 bits y vocabulario de 2</td><td>Sección 5</td></tr>
 <tr><td>Qwen3-4B <a href="#r32">[32]</a></td><td>Texto, denso</td><td>8,0 GB</td><td>BF16</td><td>Apéndice B</td></tr>
 <tr><td>Mixtral 8x7B <a href="#r3">[3]</a></td><td>Texto, expertos</td><td>93,4 GB</td><td>BF16</td><td>Apéndice A</td></tr>
+<tr><td>Qwen3 30B A3B <a href="#r32">[32]</a></td><td>Texto, expertos</td><td>18,6 GB</td><td>GGUF Q4_K_M</td><td>Sección 5.7</td></tr>
+<tr><td>GLM-4.7-Flash <a href="#r55">[55]</a></td><td>Texto, expertos</td><td>18,3 GB</td><td>GGUF Q4_K_M</td><td>Sección 5.7</td></tr>
+<tr><td>Qwen 3.6 35B A3B <a href="#r56">[56]</a></td><td>Texto, expertos</td><td>22,3 GB</td><td>GGUF Q4_K_M</td><td>Sección 5.7</td></tr>
+<tr><td>Qwen3-Next 80B A3B <a href="#r57">[57]</a></td><td>Texto, expertos</td><td>48,4 GB</td><td>GGUF Q4_K_M</td><td>Sección 5.7</td></tr>
+<tr><td>Whisper base, small y large-v3-turbo <a href="#r50">[50]</a></td><td>Voz a texto</td><td>0,3, 1,0 y 1,6 GB</td><td>FP32 y FP16, reducidos a 8 bits al abrirlos</td><td>Sección 5.8</td></tr>
 <tr><td>Wan 2.2 T2V-A14B <a href="#r33">[33]</a></td><td>Vídeo</td><td>57,2 GB las dos redes</td><td>BF16</td><td>Apéndice C</td></tr>
 <tr><td>TripoSG <a href="#r34">[34]</a></td><td>3D desde imagen</td><td>7,9 GB</td><td>FP16</td><td>Apéndice C</td></tr>
 </tbody></table></div>
@@ -179,6 +208,8 @@
 <tr><td>Memoria de conversaciones</td><td>0.26.0</td><td>27 de diciembre</td></tr>
 <tr><td>Escritura antes y después</td><td>0.22 y 0.26.2</td><td>27 de diciembre</td></tr>
 <tr><td>Agentes, y Gemma antes y después de corregirla</td><td>0.28.0, en desarrollo</td><td>28 de diciembre</td></tr>
+<tr><td>Modelos en GGUF con los dos motores</td><td>0.30.0, en desarrollo</td><td>28 de diciembre</td></tr>
+<tr><td>Voz a texto</td><td>0.31.0</td><td>29 de diciembre</td></tr>
 </tbody></table></div>
 <p>La velocidad depende de la RAM libre y cambia entre días. Con batería también baja mucho: en otra sesión de la misma noche, sin cargador, Loyal 6GB escribió a 3,3 tokens por segundo, la mitad que con él. Por eso solo deben compararse cifras de una misma sesión.</p>
 </section>
@@ -321,6 +352,23 @@
 <p>En la versión corregida los sitios bajan porque la conversación crece. La medida mostró además que al empezar otra conversación no se recuperaban los 26 cedidos. Se corrigió después, y ese último cambio está probado con una GPU simulada, no medido en el equipo.</p>
 <p>También se cambió la regla que decide qué se queda en memoria: antes, leer un texto borraba casi todo lo aprendido al escribir. Con las rutas grabadas de Gemma, una simulación da entre un 6 y un 11 % menos de lecturas al escribir. No se ha medido por separado en el equipo. Mantener la GPU despierta no ayudó: 5,54 tokens por segundo y 25 W, frente a 5,07 y 5,94 con 17 y 18 W.</p>
 <p>Gemma sigue por debajo de los 10 tokens por segundo del 25 de diciembre. Aquel día la pregunta era corta y la caché en RAM llegó a 4,5 GiB; en esta sesión se quedó en 3,7 o menos.</p>
+
+<h3>5.7 Otras familias: qué aporta el reparto a llama.cpp</h3>
+<p>Se hicieron dos preguntas a cada modelo: una corta, y otra con un texto de unos 2.800 tokens y una respuesta de unos 100. Una vez con llama.cpp sin indicarle ningún reparto y otra con el de KiboEngine. El modelo, el archivo y el programa son los mismos.</p>
+<figure id="f-gguf"></figure>
+<div class="wide"><table id="t-gguf"><caption>Una ejecución de cada uno. «Sin indicaciones» es llama.cpp con sus valores de fábrica.</caption></table></div>
+<p>La ganancia está en la lectura: con la caché de expertos en la tarjeta, leer pasó de más de cinco minutos a unos 21 segundos en los modelos de 18 y 22 GB, y de 15 minutos a 78 segundos en el de 48. Al escribir, la diferencia es menor. GLM-4.7-Flash contestó la pregunta corta a la misma velocidad de las dos formas, y empezó antes sin indicaciones: 7,6 segundos frente a 12,0. Qwen3-Next 80B también empezó antes, 13,5 frente a 32,5.</p>
+<p>Limitar la RAM costó menos de lo esperado. Con Qwen 3.6, bajar el tope de 8 a 4 GiB redujo la velocidad de 7,0 a 5,1 tokens por segundo tras el texto largo, y la lectura apenas cambió. Las cifras de la tabla para GLM-4.7-Flash y Qwen 3.6 son de antes de poner ese tope, cuando el modelo ocupaba casi toda la memoria libre.</p>
+<h4>Cuando los dos motores conocen el modelo</h4>
+<p>Qwen3 30B lo ejecutan los dos. Ninguno gana en todo:</p>
+<div class="wide"><table id="t-engines"><caption>Qwen3 30B en GGUF Q4_K_M, el 28 de diciembre. Las dos primeras filas son de una sesión y la última, de otra del mismo día con 2,3 GiB menos de RAM libre.</caption></table></div>
+<p>El núcleo propio escribe más rápido con preguntas cortas. Con textos largos gana llama.cpp bien repartido, que lee casi el doble de deprisa. Todavía no se sabe por qué el núcleo propio escribe más despacio después de un texto largo.</p>
+
+<h3>5.8 Voz a texto</h3>
+<p>Se usaron tres audios en español con voz sintética, de texto conocido. Las medidas son del mismo portátil, dentro de una máquina virtual con cuatro hilos y sin tarjeta gráfica. faster-whisper usó el mismo modelo reducido a 8 bits.</p>
+<figure id="f-voice"></figure>
+<div class="wide"><table id="t-voice"><caption>Mediana de tres pasadas, de dos en el turbo. Cuenta como error escribir «60» en vez de «sesenta». La RAM se midió aparte, en Windows.</caption></table></div>
+<p>El modelo pequeño fue el más equilibrado: sin contar los números, solo falló una tilde. El turbo no acertó más con estos audios. Recortar el audio sin más no sirve: así, el turbo repitió frases enteras y sumó 22 errores en la charla en vez de 3, y tardó 68 segundos en vez de 36 porque tuvo que repetir trozos.</p>
 </section>
 
 <section id="p-discusion">
@@ -349,26 +397,30 @@
   <li><strong>KiboMicro y ARM, sin placa real.</strong> KiboMicro se probó con una sola frase, y la versión ARM, solo en un emulador.</li>
   <li><strong>Consumo parcial.</strong> El del equipo entero se analizó con un solo modelo.</li>
   <li><strong>Procesador por debajo de su frecuencia.</strong> Se mantuvo cerca de 1,95 GHz con cargador, y no se ha encontrado la causa. Otro equipo igual podría dar cifras distintas.</li>
-  <li><strong>Solo NVIDIA.</strong> Las gráficas AMD e Intel no se usan.</li>
+  <li><strong>Pocas familias en GGUF.</strong> llama.cpp reconoce muchas más de las tres medidas. Las demás no se han probado, y un modelo denso que no quepa seguirá siendo lento.</li>
+  <li><strong>Voz sintética.</strong> No se ha medido con grabaciones reales, con ruido de fondo ni con varias personas. Los márgenes de silencio se eligieron con los mismos audios con los que se midió.</li>
+  <li><strong>Casi solo NVIDIA.</strong> El núcleo propio no usa las gráficas AMD ni Intel. llama.cpp puede usarlas, pero no se ha probado.</li>
 </ul>
 </section>
 
 <section id="p-conclusiones">
 <h2>7. Conclusiones</h2>
 <ol>
-  <li><strong>Velocidad.</strong> Cuando un modelo de expertos no cabe en memoria, su velocidad la fijan los bytes que lee por token. Un portátil de 16 GB ejecutó un modelo de 117.000 millones de parámetros a 2,49 tokens por segundo con dos discos. Cuando el modelo cabe, la fija el cálculo, y repartirlo bien entre CPU y GPU superó a llama.cpp en los dos modelos comparados.</li>
+  <li><strong>Velocidad.</strong> Cuando un modelo de expertos no cabe en memoria, su velocidad la fijan los bytes que lee por token. Un portátil de 16 GB ejecutó un modelo de 117.000 millones de parámetros a 2,49 tokens por segundo con dos discos. Cuando el modelo cabe, la fija el cálculo, y repartirlo bien entre CPU y GPU superó a llama.cpp con Gemma y Loyal. Con Qwen3 30B gana uno u otro según la longitud del texto.</li>
   <li><strong>Exactitud.</strong> Se puede acelerar sin cambiar la respuesta si se fija el orden de los cálculos y los pronósticos solo deciden qué se lee antes. Con pesos de tres valores todavía no se ha conseguido.</li>
   <li><strong>Memoria mínima.</strong> La inferencia completa cabe en menos de 200 KB, a cambio de leer gigabytes por token.</li>
   <li><strong>Textos y conversaciones largas.</strong> Leer por bloques en una GPU de 4 GB acortó la espera entre 2,6 y 4,7 veces, con la misma respuesta. Resumir en un grafo y conservar el original permite seguir una conversación que ya no cabe, con una prueba todavía pequeña.</li>
   <li><strong>Agentes.</strong> Modelos que se ejecutan en un portátil pueden completar tareas sencillas con herramientas. Medir con conversaciones reales descubrió fallos que las preguntas cortas ocultaban.</li>
+  <li><strong>El reparto importa tanto como el motor.</strong> El mismo llama.cpp, con el mismo modelo, tardó entre 8 y 11 veces menos en leer un texto y contestar cuando se le dijo qué poner en cada memoria.</li>
+  <li><strong>Voz.</strong> No calcular el silencio acelera Whisper sin volver a entrenarlo, si se le muestra al modelo lo que habría oído.</li>
 </ol>
-<p>Los siguientes pasos son repetir cada medición varias veces, probar la memoria con conversaciones reales y largas, escribir más rápido leyendo menos por token, comparar la calidad de las respuestas de Loyal y Gemma, comparar con Colibri en el mismo equipo, acelerar los modelos densos, probar KiboMicro en una placa y repetir las pruebas en otros PC.</p>
+<p>Los siguientes pasos son repetir cada medición varias veces, probar la memoria con conversaciones reales y largas, escribir más rápido leyendo menos por token, comparar la calidad de las respuestas de Loyal y Gemma, elegir para cada modelo el motor que gana, medir la voz con grabaciones reales, comparar con Colibri en el mismo equipo, acelerar los modelos densos, probar KiboMicro en una placa y repetir las pruebas en otros PC.</p>
 </section>
 
 <section id="p-autores">
 <h2>Autores y uso de IA</h2>
 <p><strong>Andres Espin</strong> planteó el problema, dirigió el trabajo y puso el equipo en el que se midió. <strong>Claude Opus 5.6</strong> y <strong>GPT Astra 3.6</strong>, dos modelos de IA, colaboraron en su desarrollo. Una IA no puede responder de lo publicado, así que la responsabilidad del contenido es del autor humano.</p>
-<p>La edición del 25 de diciembre se escribió siguiendo los cinco pasos de PaperOrchestra <a href="#r38">[38]</a>, un sistema de Google para redactar artículos: esquema, figuras, bibliografía comprobada, redacción y revisión. Se siguió el método, no se ejecutó el programa, que necesita claves de otros servicios. En un punto se hizo lo contrario: sus instrucciones de revisión piden no declarar limitaciones, y aquí se declaran. La revisión la hizo el mismo modelo que redactó, no una persona independiente. La edición actual añade a aquella los resultados del 26 y el 27 de diciembre.</p>
+<p>La edición del 25 de diciembre se escribió siguiendo los cinco pasos de PaperOrchestra <a href="#r38">[38]</a>, un sistema de Google para redactar artículos: esquema, figuras, bibliografía comprobada, redacción y revisión. Se siguió el método, no se ejecutó el programa, que necesita claves de otros servicios. En un punto se hizo lo contrario: sus instrucciones de revisión piden no declarar limitaciones, y aquí se declaran. La revisión la hizo el mismo modelo que redactó, no una persona independiente. La edición actual añade a aquella los resultados del 26 al 29 de diciembre.</p>
 </section>
 
 <section id="p-mixtral">
@@ -466,6 +518,8 @@
 <tr><td>Lectura de textos largos (5.4)</td><td><code>scripts/measure_reading.py</code></td><td><code>lectura</code>, de <code>20261226-192259</code> a <code>231132</code></td></tr>
 <tr><td>Compactar conversaciones (5.4)</td><td><code>scripts/probar_memoria.py</code></td><td><code>memoria/20261227-000832</code></td></tr>
 <tr><td>Agentes y velocidad de Gemma (5.6)</td><td>No publicado</td><td><code>agente/20261228-005949</code> y <code>velocidad/20261228-020030</code></td></tr>
+<tr><td>Modelos en GGUF (5.7)</td><td><code>scripts/medir_general.py</code> y <code>medir_familias.py</code></td><td><code>general</code>, de <code>20261228-141033</code> a <code>204256</code></td></tr>
+<tr><td>Voz a texto (5.8)</td><td><code>scripts/comparar_voces.py</code>; el guion de faster-whisper no está publicado</td><td><code>voz</code></td></tr>
 <tr><td>Escritura antes y después (5.1)</td><td><code>scripts/measure_reading.py --writing</code></td><td><code>escritura/20261227-004309</code> y <code>011807</code></td></tr>
 <tr><td>Todos los modelos y Loyal (5.1 y 5.2)</td><td><code>scripts/benchmark_vs_llama.py</code></td><td><code>modelos/20261225-223434</code></td></tr>
 <tr><td>Gemma (5.1)</td><td><code>scripts/benchmark_vs_llama.py</code></td><td><code>gemma/20261225-182040</code></td></tr>

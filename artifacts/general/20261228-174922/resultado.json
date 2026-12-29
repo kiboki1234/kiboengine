@@ -1,0 +1,74 @@
+[
+ {
+  "name": "general-ultra",
+  "free_gib": 9.32,
+  "load_s": 30.6,
+  "corta": {
+   "tokens": 80,
+   "first_s": 15.7,
+   "speed": 4.53,
+   "limited": false,
+   "read": 111,
+   "text": "La duración del día cambia debido a la inclinación del eje de la Tierra y a su órbita alrededor del Sol. Esta inclinación provoca que los rayos solares incidan con diferente intensidad y ángulo sobre cada hemisferio durante el año. Como resultado, los días son más largos en verano y más cortos en invierno."
+  },
+  "larga": {
+   "tokens": 120,
+   "first_s": 60.29,
+   "speed": 6.56,
+   "limited": true,
+   "read": 2719,
+   "text": "1. KiboEngine permite ejecutar modelos de IA grandes y complejos directamente en el hardware local, optimizando el uso de la memoria para tareas como la conversación, la generación de imágenes y el procesamiento de vídeo.\n2. El sistema ofrece una instalación sencilla que no requiere conocimientos técnicos previos, aunque para modelos de vídeo o 3D se recomienda una tarjeta gráfica NVIDIA y una cantidad de memoria RAM adecuada.\n3. El informe técnico detalla cómo el motor gestiona la carga de los pesos de los modelos en el disco y en la memoria para maximizar"
+  },
+  "where": "Modo ultra, motor general. CPU. No cabe en la RAM: lee del disco",
+  "used_gib": 9.06,
+  "video_gb": 3.1
+ },
+ {
+  "name": "general",
+  "free_gib": 11.74,
+  "load_s": 22.8,
+  "corta": {
+   "tokens": 80,
+   "first_s": 11.99,
+   "speed": 4.77,
+   "limited": false,
+   "read": 111,
+   "text": "La duración del día cambia debido a la inclinación del eje de la Tierra y a su órbita alrededor del Sol. Esta inclinación provoca que los rayos solares incidan con diferente intensidad y ángulo sobre cada hemisferio durante el año. Como resultado, los días son más largos en verano y más cortos en invierno."
+  },
+  "larga": {
+   "tokens": 98,
+   "first_s": 21.04,
+   "speed": 5.69,
+   "limited": false,
+   "read": 2697,
+   "text": "KiboEngine permite ejecutar modelos de IA grandes localmente sin enviar datos a internet, optimizando el uso de la memoria mediante la carga selectiva de pesos en el disco. El sistema soporta tareas de conversación, generación de imágenes, vídeo y 3D, con resultados que dependen de la capacidad de la tarjeta gráfica y la RAM disponible. Además, ofrece herramientas para medir el rendimiento del equipo y gestionar modelos de diferentes tamaños y licencias."
+  },
+  "where": "Modo normal, motor general. CPU. No cabe en la RAM: lee del disco",
+  "used_gib": 11.51,
+  "video_gb": 2.8
+ },
+ {
+  "name": "fabrica",
+  "free_gib": 11.54,
+  "load_s": 29.9,
+  "corta": {
+   "tokens": 80,
+   "first_s": 7.59,
+   "speed": 4.89,
+   "limited": false,
+   "read": 111,
+   "text": "La duración del día cambia debido a la inclinación del eje de la Tierra y a su órbita alrededor del Sol. Esta inclinación provoca que los rayos solares incidan con diferente intensidad y ángulo sobre cada hemisferio durante el año. Como resultado, los días son más largos en verano y más cortos en invierno."
+  },
+  "larga": {
+   "tokens": 95,
+   "first_s": 324.46,
+   "speed": 5.53,
+   "limited": false,
+   "read": 2694,
+   "text": "KiboEngine permite ejecutar modelos de IA grandes localmente sin enviar datos a internet, optimizando el uso de la memoria mediante la carga selectiva de pesos en el disco. El sistema soporta tareas de conversación, generación de imágenes, vídeo y 3D, con resultados que dependen de la capacidad de la RAM y el hardware disponible. Además, ofrece herramientas para medir el rendimiento del equipo y gestionar modelos de diferentes tamaños y licencias."
+  },
+  "where": "Modo normal, motor general. CPU",
+  "used_gib": 11.37,
+  "video_gb": 2.6
+ }
+]

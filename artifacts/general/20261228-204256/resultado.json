@@ -1,0 +1,77 @@
+[
+ {
+  "name": "general-ultra",
+  "free_gib": 9.57,
+  "load_s": 31.5,
+  "corta": {
+   "tokens": 151,
+   "first_s": 32.54,
+   "speed": 3.73,
+   "limited": false,
+   "read": 186,
+   "text": "La duración del día cambia a lo largo del año debido a la inclinación del eje de la Tierra, que está inclinado unos 23.5 grados respecto al plano de su órbita alrededor del Sol. Esta inclinación hace que, durante diferentes épocas del año, uno de los hemisferios reciba más luz solar directa y por más tiempo, lo que provoca días más largos en verano y más cortos en invierno. Como resultado, en el hemisferio norte los días son más largos en junio y más cortos en diciembre, mientras que ocurre lo contrario en el hemisferio sur."
+  },
+  "larga": {
+   "tokens": 120,
+   "first_s": 78.18,
+   "speed": 3.04,
+   "limited": true,
+   "read": 2881,
+   "text": "KiboEngine es una herramienta que permite ejecutar modelos de IA muy grandes (hasta 120B de parámetros) localmente, sin conexión a internet, optimizando el uso de memoria RAM y SSD para leer solo los pesos necesarios por token, logrando rendimientos viables incluso en laptops con 16 GB de RAM y tarjetas NVIDIA de 4 GB.  \nSoporta conversación, generación de imágenes, vídeo y modelos 3D, con modelos como Gemma 4 26B (hasta 12,"
+  },
+  "where": "Modo ultra, motor general. CPU. No cabe en la RAM: lee del disco",
+  "used_gib": 8.24,
+  "left_gib": 1.33,
+  "video_gb": 3.1
+ },
+ {
+  "name": "general",
+  "free_gib": 11.08,
+  "load_s": 24.6,
+  "corta": {
+   "tokens": 151,
+   "first_s": 18.67,
+   "speed": 3.28,
+   "limited": false,
+   "read": 186,
+   "text": "La duración del día cambia a lo largo del año debido a la inclinación del eje de la Tierra, que está inclinado unos 23.5 grados respecto al plano de su órbita alrededor del Sol. Esta inclinación hace que, durante diferentes épocas del año, uno de los hemisferios reciba más luz solar directa y por más tiempo, lo que provoca días más largos en verano y más cortos en invierno. Como resultado, en el hemisferio norte los días son más largos en junio y más cortos en diciembre, mientras que ocurre lo contrario en el hemisferio sur."
+  },
+  "larga": {
+   "tokens": 120,
+   "first_s": 117.77,
+   "speed": 2.46,
+   "limited": true,
+   "read": 2881,
+   "text": "KiboEngine es un motor de IA local que permite ejecutar modelos grandes (hasta 120B parámetros) en PCs con memoria limitada, leyendo solo los pesos necesarios del SSD en tiempo real, sin necesidad de enviar datos a internet.  \nFunciona sin Python ni CUDA, soporta conversación, imágenes, vídeo y 3D en Windows con tarjetas NVIDIA, y logra velocidades competitivas incluso en portátiles con 16 GB de RAM, como hasta 12,2 tokens/s con Gemma 4 "
+  },
+  "where": "Modo normal, motor general. CPU. No cabe en la RAM: lee del disco",
+  "used_gib": 9.98,
+  "left_gib": 1.1,
+  "video_gb": 3.4
+ },
+ {
+  "name": "fabrica",
+  "free_gib": 11.11,
+  "load_s": 27.0,
+  "corta": {
+   "tokens": 144,
+   "first_s": 13.53,
+   "speed": 2.34,
+   "limited": false,
+   "read": 179,
+   "text": "La duración del día cambia a lo largo del año debido a la inclinación del eje de la Tierra, que está inclinado unos 23.5 grados respecto al plano de su órbita alrededor del Sol. Esta inclinación hace que, durante diferentes épocas del año, uno de los hemisferios reciba más luz solar directa y por más tiempo, lo que provoca días más largos en verano y más cortos en invierno. Como resultado, en los equinoccios (primavera y otoño), la duración del día y la noche es casi igual en todo el planeta."
+  },
+  "larga": {
+   "tokens": 120,
+   "first_s": 908.62,
+   "speed": 2.12,
+   "limited": true,
+   "read": 2881,
+   "text": "KiboEngine es una herramienta que permite ejecutar modelos de IA muy grandes (hasta 120B de parámetros) localmente, sin necesidad de conexión a internet, optimizando el uso de memoria y disco SSD para cargar solo los pesos necesarios por token, logrando rendimientos viables incluso en laptops con 16 GB de RAM y tarjetas gráficas modestas.  \nSoporta conversación, generación de imágenes, vídeo y modelos 3D, con modelos como Gemma 4 26B (hasta "
+  },
+  "where": "Modo normal, motor general. CPU",
+  "used_gib": 11.06,
+  "left_gib": 0.04,
+  "video_gb": 2.7
+ }
+]

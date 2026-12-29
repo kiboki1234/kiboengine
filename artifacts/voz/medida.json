@@ -1,0 +1,74 @@
+[
+ {
+  "hilos": 4,
+  "audio": "corto.wav",
+  "segundos": 3.7,
+  "tarda": [
+   0.341,
+   0.182,
+   0.181,
+   0.191
+  ],
+  "texto": "Precuerdame llamar a la clínica manjana a las nueve."
+ },
+ {
+  "hilos": 4,
+  "audio": "largo.wav",
+  "segundos": 69.5,
+  "tarda": [
+   3.036,
+   3.337,
+   3.238,
+   3.634
+  ],
+  "texto": "Buenos días a todos. Hoy vamos a hablar de cómo funciona un motor de inteligencia artificial en un ordenador modesto. El problema principal es la memoria, un modelo grande ocupa 60 gigas y la mayoría de los equipos solo tiene 16. Por eso leemos del disco únicamente las partes que hacen falta para cada palabra y dejamos el resto donde está. La tarjeta gráfica guarda lo que más se repite mientras el procesador se ocupa de las cuentas pequeñas. Cuando el texto es muy largo, conviene leerlo por bloques porque así se aprovecha cada viaje al disco. También hicimos pruebas con documentos escaneados y el programa reconoció las tablas sin perder ninguna columna. La semana pasada medimos la velocidad en cuatro computadoras distintas, dos portátiles y dos de escritorio. En todas ellas el resultado fue mejor de lo que esperábamos, aunque la más antigua tardó bastante en empezar. El siguiente paso es añadir la voz para que cualquier persona pueda dictar sin conectarse a Internet. Si tienen alguna pregunta, escribanla en el chat y la respondemos al final. Muchas gracias por venir."
+ },
+ {
+  "hilos": 4,
+  "audio": "medio.wav",
+  "segundos": 10.7,
+  "tarda": [
+   0.756,
+   0.747,
+   0.789,
+   0.724
+  ],
+  "texto": "Hola, soy Andrés. Necesito un resumen del informe de ventas de noviembre, con los tres clientes que más compraron y las facturas que todavía están pendientes de pago."
+ },
+ {
+  "hilos": 7,
+  "audio": "corto.wav",
+  "segundos": 3.7,
+  "tarda": [
+   0.578,
+   0.351,
+   0.342,
+   0.349
+  ],
+  "texto": "Precuerdame llamar a la clínica manjana a las nueve."
+ },
+ {
+  "hilos": 7,
+  "audio": "largo.wav",
+  "segundos": 69.5,
+  "tarda": [
+   3.217,
+   3.178,
+   3.115,
+   2.957
+  ],
+  "texto": "Buenos días a todos. Hoy vamos a hablar de cómo funciona un motor de inteligencia artificial en un ordenador modesto. El problema principal es la memoria, un modelo grande ocupa 60 gigas y la mayoría de los equipos solo tiene 16. Por eso leemos del disco únicamente las partes que hacen falta para cada palabra y dejamos el resto donde está. La tarjeta gráfica guarda lo que más se repite mientras el procesador se ocupa de las cuentas pequeñas. Cuando el texto es muy largo, conviene leerlo por bloques porque así se aprovecha cada viaje al disco. También hicimos pruebas con documentos escaneados y el programa reconoció las tablas sin perder ninguna columna. La semana pasada medimos la velocidad en cuatro computadoras distintas, dos portátiles y dos de escritorio. En todas ellas el resultado fue mejor de lo que esperábamos, aunque la más antigua tardó bastante en empezar. El siguiente paso es añadir la voz para que cualquier persona pueda dictar sin conectarse a Internet. Si tienen alguna pregunta, escribanla en el chat y la respondemos al final. Muchas gracias por venir."
+ },
+ {
+  "hilos": 7,
+  "audio": "medio.wav",
+  "segundos": 10.7,
+  "tarda": [
+   0.789,
+   0.765,
+   0.836,
+   0.837
+  ],
+  "texto": "Hola, soy Andrés. Necesito un resumen del informe de ventas de noviembre, con los tres clientes que más compraron y las facturas que todavía están pendientes de pago."
+ }
+]

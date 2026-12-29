@@ -1,0 +1,170 @@
+{
+ "donde": "Ryzen 7 5800U, máquina virtual Linux con 4 hilos, 29 de diciembre de 2026. Voz sintética en español. faster-whisper en 8 bits, sin búsqueda en haz.",
+ "medidas": [
+  {
+   "modelo": "whisper-base",
+   "programa": "KiboEngine",
+   "audio": "corto",
+   "segundos": 3.7,
+   "tarda": [
+    0.46,
+    0.27,
+    0.285
+   ],
+   "errores": 2,
+   "palabras": 9,
+   "texto": "Precordame llamar a la clínica manllana a las nueve."
+  },
+  {
+   "modelo": "whisper-base",
+   "programa": "KiboEngine",
+   "audio": "medio",
+   "segundos": 10.7,
+   "tarda": [
+    0.676,
+    0.658,
+    0.633
+   ],
+   "errores": 0,
+   "palabras": 28,
+   "texto": "Hola, soy Andrés. Necesito un resumen del informe de ventas de noviembre, con los tres clientes que más compraron y las facturas que todavía están pendientes de pago."
+  },
+  {
+   "modelo": "whisper-base",
+   "programa": "KiboEngine",
+   "audio": "largo",
+   "segundos": 69.5,
+   "tarda": [
+    2.856,
+    2.817,
+    2.75
+   ],
+   "errores": 3,
+   "palabras": 182,
+   "texto": "Buenos días a todos. Hoy vamos a hablar de cómo funciona un motor de inteligencia artificial en un ordenador modesto. El problema principal es la memoria, un modelo grande ocupa 60 gigas y la mayoría de los equipos solo tiene 16. Por eso leemos del disco únicamente las partes que hacen falta para cada palabra y dejamos el resto donde está. La tarjeta gráfica guarda lo que más se repite mientras el procesador se ocupa de las cuentas pequeñas. Cuando el texto es muy largo, conviene leerlo por bloques porque así se aprovecha cada viaje al disco. También hicimos pruebas con documentos escaneados y el programa reconoció las tablas sin perder ninguna columna. La semana pasada medimos la velocidad en cuatro computadoras distintas, dos portátiles y dos de escritorio. En todas ellas el resultado fue mejor de lo que esperábamos, aunque la más antigua tardó bastante en empezar. El siguiente paso es añadir la voz para que cualquier persona pueda dictar sin conectarse a Internet. Si tienen alguna pregunta, escribanla en el chat y la respondemos al final. Muchas gracias por venir."
+  },
+  {
+   "modelo": "whisper-base",
+   "programa": "faster-whisper",
+   "audio": "corto",
+   "segundos": 3.7,
+   "tarda": [
+    1.261,
+    1.165,
+    1.155
+   ],
+   "errores": 2,
+   "palabras": 9,
+   "texto": "Precordame llamar a la clínica manllana a las nueve."
+  },
+  {
+   "modelo": "whisper-base",
+   "programa": "faster-whisper",
+   "audio": "medio",
+   "segundos": 10.7,
+   "tarda": [
+    1.573,
+    1.598,
+    1.57
+   ],
+   "errores": 0,
+   "palabras": 28,
+   "texto": "Hola, soy Andrés. Necesito un resumen del informe de ventas de noviembre, con los tres clientes que más compraron y las facturas que todavía están pendientes de pago."
+  },
+  {
+   "modelo": "whisper-base",
+   "programa": "faster-whisper",
+   "audio": "largo",
+   "segundos": 69.5,
+   "tarda": [
+    6.824,
+    7.226,
+    8.068
+   ],
+   "errores": 5,
+   "palabras": 182,
+   "texto": "Buenos días a todos. Hoy vamos a hablar de cómo funciona un motor de inteligencia artificial en un ordenador modesto. El problema principal es la memoria, un modelo grande ocupa 60 GB y la mayoría de los equipos solo tiene 16. Por eso leemos del disco únicamente las partes que hacen falta para cada palabra y dejamos el resto donde está. La tarjeta gráfica guarda lo que más se repite mientras el procesador se ocupa de las cuentas pequeñas. Cuando el texto es muy largo, conviene leerlo por bloques, porque así se aprovecha cada viaje al disco. También hicimos pruebas con documentos escaneados y el programa reconoció las tablas sin perder ninguna columna. La semana pasada medimos la velocidad en cuatro computadoras distintas, dos portátiles y dos de escritorio. En todas ellas, el resultado fue mejor de lo que esperábamos, aunque la más antigua tardó bastante en empezar. El siguiente paso es añadir la voz para que cualquier persona pueda dictarse sin conectarse a Internet. Si tienen alguna pregunta, escribanla en el chat y la respondemos al final. Muchas gracias por venir."
+  },
+  {
+   "modelo": "whisper-small",
+   "programa": "KiboEngine",
+   "audio": "corto",
+   "segundos": 3.7,
+   "tarda": [
+    1.084,
+    0.894,
+    0.908
+   ],
+   "errores": 0,
+   "palabras": 9,
+   "texto": "Recuérdame llamar a la clínica mañana a las nueve."
+  },
+  {
+   "modelo": "whisper-small",
+   "programa": "KiboEngine",
+   "audio": "medio",
+   "segundos": 10.7,
+   "tarda": [
+    1.94,
+    1.968,
+    1.991
+   ],
+   "errores": 0,
+   "palabras": 28,
+   "texto": "Hola, soy Andrés. Necesito un resumen del informe de ventas de noviembre con los tres clientes que más compraron y las facturas que todavía están pendientes de pago."
+  },
+  {
+   "modelo": "whisper-small",
+   "programa": "KiboEngine",
+   "audio": "largo",
+   "segundos": 69.5,
+   "tarda": [
+    9.793,
+    9.948,
+    9.793
+   ],
+   "errores": 3,
+   "palabras": 182,
+   "texto": "Buenos días a todos. Hoy vamos a hablar de cómo funciona un motor de inteligencia artificial en un ordenador modesto. El problema principal es la memoria. Un modelo grande ocupa 60 gigas y la mayoría de los equipos solo tiene 16. Por eso leemos del disco únicamente las partes que hacen falta para cada palabra y dejamos el resto donde está. La tarjeta gráfica guarda lo que más se repite mientras el procesador se ocupa de las cuentas pequeñas. Cuando el texto es muy largo, conviene leerlo por bloques porque así se aprovecha cada viaje al disco. También hicimos pruebas con documentos escaneados y el programa reconoció las tablas sin perder ninguna columna. La semana pasada medimos la velocidad en cuatro computadoras distintas, dos portátiles y dos de escritorio. En todas ellas el resultado fue mejor de lo que esperábamos, aunque la más antigua tardó bastante en empezar. El siguiente paso es añadir la voz para que cualquier persona pueda dictar sin conectarse a internet. Si tienen alguna pregunta, escribanla en el chat y la respondemos al final. Muchas gracias por venir."
+  },
+  {
+   "modelo": "whisper-large-v3-turbo",
+   "programa": "KiboEngine",
+   "audio": "corto",
+   "segundos": 3.7,
+   "tarda": [
+    4.757,
+    4.652
+   ],
+   "errores": 2,
+   "palabras": 9,
+   "texto": "Recuerda llamar a la clínica mañana a las 9."
+  },
+  {
+   "modelo": "whisper-large-v3-turbo",
+   "programa": "KiboEngine",
+   "audio": "medio",
+   "segundos": 10.7,
+   "tarda": [
+    6.198,
+    6.143
+   ],
+   "errores": 0,
+   "palabras": 28,
+   "texto": "Hola, soy Andrés. Necesito un resumen del informe de ventas de noviembre, con los tres clientes que más compraron y las facturas que todavía están pendientes de pago."
+  },
+  {
+   "modelo": "whisper-large-v3-turbo",
+   "programa": "KiboEngine",
+   "audio": "largo",
+   "segundos": 69.5,
+   "tarda": [
+    36.208,
+    36.462
+   ],
+   "errores": 3,
+   "palabras": 182,
+   "texto": "Buenos días a todos. Hoy vamos a hablar de cómo funciona un motor de inteligencia artificial en un ordenador modesto. El problema principal es la memoria. Un modelo grande ocupa 60 GB y la mayoría de los equipos solo tiene 16. Por eso leemos del disco únicamente las partes que hacen falta para cada palabra y dejamos el resto donde está. La tarjeta gráfica guarda lo que más se repite mientras el procesador se ocupa de las cuentas pequeñas. Cuando el texto es muy largo, conviene leerlo por bloques porque así se aprovecha cada viaje al disco. También hicimos pruebas con documentos escaneados y el programa reconoció las tablas sin perder ninguna columna. La semana pasada medimos la velocidad en cuatro computadoras distintas, dos portátiles y dos de escritorio. En todas ellas el resultado fue mejor de lo que esperábamos, aunque la más antigua tardó bastante en empezar. El siguiente paso es añadir la voz para que cualquier persona pueda dictar sin conectarse a Internet. Si tienen alguna pregunta, escríbanla en el chat y la respondemos al final. Muchas gracias por venir."
+  }
+ ]
+}
