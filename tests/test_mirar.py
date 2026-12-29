@@ -89,6 +89,17 @@ def test_the_motor_changes_only_when_needed(tmp_path, monkeypatch):
     done.clear()
     ready = mirar.Seeing(lambda: Chat("propio"), tmp_path, 1, lambda **_: None, "normal", ready=True)
     assert [*ready.answer(photo, 1), *ready.answer(text, 1)] == ["vista", "propio"] and done[0] == "abre vista"
+    class Tight(Sees):  # a la tarjeta le falta memoria
+        setup = dict(eyes_card=True)
+
+        def answer(self, messages, limit):
+            raise RuntimeError("decode() failed: vk::Device::allocateMemory: ErrorOutOfDeviceMemory")
+            yield
+
+    monkeypatch.setattr(general, "GeneralChat", lambda *a: Sees("procesador") if a[-1] is False else Tight("tarjeta"))
+    done.clear()
+    short = mirar.Seeing(lambda: Chat("propio"), tmp_path, 1, lambda **_: None, "normal", ready=True)
+    assert [*short.answer(photo, 1)] == ["procesador"] and done == ["abre tarjeta", "cierra tarjeta", "abre procesador"]
     monkeypatch.setattr(mirar, "eyes", lambda root: None)
     blind = mirar.Seeing(lambda: Chat("propio"), tmp_path, 1, lambda **_: None, "normal")
     with pytest.raises(ValueError, match="no puede ver"):

@@ -2,7 +2,11 @@
 
 ## 0.31.1
 
-- **Imágenes en Texto, en Agentes y en la librería**, con los modelos que tienen su archivo `mmproj`, como Gemma 4 26B. Se adjuntan, se pegan o se arrastran, y el agente puede mirar las de su carpeta con `ver_imagen`. En la librería: `engine.chat("¿Qué ves?", images=["foto.jpg"])`, y lo mismo en `run`. Comprobado con un modelo diminuto; con Gemma falta medirlo en un PC.
+- **Imágenes en Texto, en Agentes y en la librería**, con los modelos que tienen su archivo `mmproj`, como Gemma 4 26B. Se adjuntan, se pegan o se arrastran, y el agente puede mirar las de su carpeta con `ver_imagen`. En la librería: `engine.chat("¿Qué ves?", images=["foto.jpg"])`, y lo mismo en `run`.
+- Con Gemma 4 26B en un portátil con RTX 3050 Ti de 4 GB y 16 GB de RAM, acertó dos dibujos y un recibo de prueba. Abrir el modelo y responder a la primera imagen tarda cerca de un minuto; las siguientes empiezan entre 12 y 25 segundos.
+- La parte que ve va en la tarjeta: mira cada imagen en 1 segundo, y no en 16. Si a la tarjeta le falta memoria, se repite en el procesador.
+- **Corregido: los modelos con capas de memoria corta, como Gemma, recibían mucha menos conversación de la que cabe** al ejecutarlos con llama.cpp.
+- La etiqueta del modo general ya no dice «CPU» cuando también usa la tarjeta.
 - Quien ya tenía Gemma puede añadir solo la parte que ve, 1,2 GB, desde Biblioteca. Al pegar el enlace de un GGUF de Hugging Face también se descarga esa parte si existe.
 - **Corregido: los modelos densos que casi caben en la RAM iban hasta 11 veces más lentos que con llama.cpp de fábrica**, por el tope de memoria. Ahora el tope no se aplica si faltan menos de 5 GiB.
 - Experimento: `kiboengine.pareja` ejecuta un modelo denso original desde el disco y revisa en cada pasada varias palabras propuestas por su versión comprimida.

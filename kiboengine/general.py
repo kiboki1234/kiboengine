@@ -177,9 +177,10 @@ def context_for(s, wished, ram, fixed=False):
     return max(256, out)
 
 
-def arrange(path, s, pc, pace="normal", context=32768, chosen=None, eyes=0):
+def arrange(path, s, pc, pace="normal", context=32768, chosen=None, eyes=0, near=True):
     """Argumentos de llama-server para este modelo en este equipo. ``pc``: ``tuning.machine``, en GB. ``chosen``: ajustes propios.
-    ``eyes``: bytes de la pieza que ve imágenes, si se abre con ella. ``eyes_card`` dice si va en la tarjeta."""
+    ``eyes``: bytes de la pieza que ve imágenes, si se abre con ella. ``eyes_card`` dice si va en la tarjeta.
+    ``near=False`` la deja en el procesador."""
     mine = tuning.manual() if chosen is None else chosen
     # Aquí la tarjeta puede ser de cualquier marca: solo se descarta si el usuario lo pide.
     value = {**tuning.automatic(pc, pace), "tarjeta": True, **mine}
@@ -192,13 +193,13 @@ def arrange(path, s, pc, pace="normal", context=32768, chosen=None, eyes=0):
     # diciembre de 2026). En una tarjeta pequeña, esa pieza cabe si todos los expertos se quedan en la RAM.
     sees, bare, spare = eyes + 190 * MIB, s["total"] - s["apart"] if s["experts"] else 0, 340 * MIB
     tight, narrow = False, max(0.0, pc["vram"] - min(value["video_libre"], 0.25) - 0.5) * GIB if value["tarjeta"] else 0
-    if eyes and bare and video < 2 * sees + bare + talk:
+    if near and eyes and bare and video < 2 * sees + bare + talk:
         lean, brief = bare - s.get("table", 0) + sees + spare + fixed, context
         while brief > 8192 and lean + s["token_bytes"] * brief > narrow:
             brief //= 2
         if tight := lean + s["token_bytes"] * brief <= narrow:
             context, talk = brief, s["token_bytes"] * brief + fixed
-    eyes_card = bool(eyes) and (tight or video > 2 * sees)
+    eyes_card = near and bool(eyes) and (tight or video > 2 * sees)
     if eyes_card and not tight:
         video -= sees
     elif eyes and not eyes_card:
@@ -213,7 +214,9 @@ def arrange(path, s, pc, pace="normal", context=32768, chosen=None, eyes=0):
         args += ["--device", "none"]
     elif tight:
         args += ["--fit", "off", "--gpu-layers", "all", "--cpu-moe"]
-        if bare + sees + talk + spare > narrow:  # la tabla de palabras, también en la RAM
+        # La tabla de palabras, también en la RAM. Escribe a 5,6 tokens/s en vez de 9,5, pero con ella en la tarjeta de 4 GB no
+        # cabían 8.192 tokens. Con la conversación en 8 bits cabían 16.384, a 10 tokens/s, y cada imagen se leía en 30 s en vez de 9.
+        if bare + sees + talk + spare > narrow:
             args += ["--override-tensor", r"token_embd\.weight=CPU"]
     else:
         args += ["--fit", "on", "--fit-target", int(value["video_libre"] * 1024)]
@@ -325,7 +328,7 @@ REASONS = (
 class GeneralChat:
     """Una conversación con llama.cpp. Tiene la misma forma que las de ``dialog.py``."""
 
-    def __init__(self, root, context, tell, pace="normal", gentle=True, eyes=None):
+    def __init__(self, root, context, tell, pace="normal", gentle=True, eyes=None, near=True):
         import psutil
 
         program = engine()
@@ -339,7 +342,7 @@ class GeneralChat:
         pc = tuning.machine(card or {}, path.parent)
         if self.way == "ninguna":
             pc["vram"] = 0
-        args, self.setup = arrange(path, self.facts, pc, pace, context, **(dict(eyes=Path(eyes).stat().st_size) if eyes else {}))
+        args, self.setup = arrange(path, self.facts, pc, pace, context, **(dict(eyes=Path(eyes).stat().st_size, near=near) if eyes else {}))
         if eyes:
             args += ["--mmproj", str(eyes), "--mmproj-offload" if self.setup.get("eyes_card") else "--no-mmproj-offload"]
             if (sheet := path.parent / "chat_template.jinja").is_file() and not self.facts["tools"]:

@@ -8,12 +8,14 @@ Las conversaciones sin imágenes siguen en el motor de siempre.
 import base64
 import gc
 import io
+import re
 from pathlib import Path
 
 from .core.store import gguf_file
 
 SIDE, MOST = 1600, 8  # píxeles del lado mayor y cuántas imágenes caben en un mensaje
 START = "data:image/"
+SHORT = re.compile("OutOfDeviceMemory|mtmd chunk|failed to allocate", re.IGNORECASE)  # a la tarjeta le faltó memoria
 
 
 def eyes(root):
@@ -141,4 +143,24 @@ class Seeing:
 
     def answer(self, messages, *rest, **more):
         self.look(any(m.get("images") for m in messages))
+        said = False
+        try:
+            for piece in self.chat.answer(messages, *rest, **more):
+                said = True
+                yield piece
+            return
+        except RuntimeError as exc:
+            # Otro programa puede haber ocupado la tarjeta. Se repite con esa pieza en el procesador: más lento, pero responde.
+            if said or not self.looking or not getattr(self.chat, "setup", {}).get("eyes_card") or not SHORT.search(str(exc)):
+                raise
+        self.tell(eyes=True)
+        from .general import GeneralChat
+
+        old, self.chat = self.chat, None
+        old.close()
+        try:
+            self.chat = GeneralChat(self.root, *self.options, eyes(self.root), False)
+        except BaseException:
+            self.chat, self.looking = self.make(), False
+            raise
         yield from self.chat.answer(messages, *rest, **more)

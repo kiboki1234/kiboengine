@@ -262,5 +262,7 @@ def test_a_short_window_is_not_counted_as_a_long_one():
     assert plan["context"] == 16384 and plan["eyes_card"] and "--cpu-moe" in args and "--override-tensor" in args
     args, plan = general.arrange("m", s, dict(pc, vram=8.0), chosen={}, eyes=1139 * m)
     assert plan["context"] == 32768 and plan["eyes_card"] and "--moe-cache-fit" in args
+    args, plan = general.arrange("m", s, pc, chosen={}, eyes=1139 * m, near=False)
+    assert plan["context"] == 32768 and not plan["eyes_card"] and "--cpu-moe" not in args
     args, plan = general.arrange("m", s, dict(pc, vram=0), chosen={}, eyes=1139 * m)
     assert plan["context"] == 32768 and not plan["eyes_card"]
