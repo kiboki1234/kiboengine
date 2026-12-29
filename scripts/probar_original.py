@@ -54,7 +54,7 @@ if any(not (f / ".completo").exists() for f, _ in todo):
             shutil.rmtree(models / n)
     if (first / ".completo").exists():
         print("\nPrimero, el comprimido que ya tienes, sin el tope de RAM", flush=True)
-        measure(first, "general-ultra", "general")
+        measure(first, "general-ultra")
     from huggingface_hub import hf_hub_download, snapshot_download
 
     if not (small / ".completo").exists():
