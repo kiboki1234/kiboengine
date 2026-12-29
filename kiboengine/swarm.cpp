@@ -78,7 +78,7 @@ static const struct Scales {
     Scales() { for (int i = 0; i < 256; i++) half[i] = std::ldexp(0.5f, i - 127); }
 } SCALES;
 
-API int kibo_swarm_version() { return 21; }
+API int kibo_swarm_version() { return 22; }
 
 static inline __m256 sum8(const __m256* s) {
     __m256 a = _mm256_hadd_ps(_mm256_hadd_ps(s[0], s[1]), _mm256_hadd_ps(s[2], s[3]));
@@ -1986,6 +1986,7 @@ API void kibo_add(float* out, ptrdiff_t h, const int64_t* tokens, const float* w
 }
 
 #include "ternary.inc"
+#include "voice.inc"
 
 // ----- La vista: atención de todos con todos y curvas sencillas -----
 
@@ -2115,6 +2116,8 @@ static void curve_part(void* arg, ptrdiff_t part) {
             // La mitad de la cola de la campana: exacta también lejos del cero.
             const __m256 tail = _mm256_mul_ps(_mm256_mul_ps(_mm256_mul_ps(s, t), exp8(_mm256_xor_ps(_mm256_mul_ps(z, z), sign))), _mm256_set1_ps(0.5f));
             y = _mm256_mul_ps(x, _mm256_blendv_ps(_mm256_sub_ps(one, tail), tail, x));
+            // Lo que no llega a 1e-30 es cero. Con números tan pequeños, el producto siguiente va 30 veces más lento.
+            y = _mm256_and_ps(y, _mm256_cmp_ps(_mm256_andnot_ps(sign, y), _mm256_set1_ps(1e-30f), _CMP_GT_OQ));
         }
         if (cut) {
             _mm256_store_ps(few, y);

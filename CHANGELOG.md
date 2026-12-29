@@ -2,6 +2,9 @@
 
 ## Sin publicar
 
+- **Voz a texto con Whisper en el núcleo propio**, sin PyTorch: `python -m kiboengine voz MODELO audio.wav`. Mira solo el audio que hay en vez de 30 segundos fijos, corta los audios largos en los silencios y escribe varios trozos a la vez. Todavía no está en la aplicación.
+- Con whisper-base en un Ryzen 7 5800U (máquina virtual, 4 hilos), entre 2,6 y 4,8 veces más rápido que faster-whisper en 8 bits.
+- La función GELU ya no deja números casi cero, que hacían el producto siguiente hasta 30 veces más lento.
 - Biblioteca más clara, en tres pestañas: Mis modelos, Añadir modelos y Carpetas. Cada modelo tiene un botón «Usar» que lo abre ya elegido, y borrar pasa a un menú.
 - La Biblioteca busca los modelos de texto que ya tengas en este PC, también los de LM Studio, Ollama, Jan, GPT4All y la caché de Hugging Face. Se añaden sin copiarlos, y nombra los que vio y todavía no puede usar.
 - Corregido: un modelo de voz o de imagen con formato de Hugging Face se tomaba por un modelo de texto.
