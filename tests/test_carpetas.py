@@ -60,6 +60,23 @@ def test_finds_and_adds_without_copying(client, pc):  # noqa: F811
     assert client("/api/buscar/anadir", dict(ids=["../x"]))[0] == 400
 
 
+def test_models_that_are_not_for_text_are_named_but_not_offered(tmp_path):
+    from test_swarm import fixture
+
+    from kiboengine.run import inspect
+
+    (tmp_path / "otros").mkdir()
+    voice = tmp_path / "otros/whisper"
+    fixture(voice)
+    cfg = dict(model_type="whisper", architectures=["WhisperForConditionalGeneration"])
+    (voice / "config.json").write_text(json.dumps(cfg))
+    with pytest.raises(ValueError, match="no es un modelo de texto"):
+        inspect(voice)
+    look = finder.Finder(Library(tmp_path / "models"), least=1)
+    look.run([tmp_path / "otros"])
+    assert not look.found and look.view()["others"] == ["whisper"]
+
+
 def test_whole_folder_outside(tmp_path):
     from test_swarm import fixture
 

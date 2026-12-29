@@ -63,7 +63,7 @@ def ollama(root):
 class Finder:
     def __init__(self, library, least=LEAST):
         self.library, self.least, self.lock = library, least, threading.Lock()
-        self.running, self.halt, self.place, self.found, self.unfit, self.ended, self.added = False, threading.Event(), "", {}, 0, False, 0
+        self.running, self.halt, self.place, self.found, self.unfit, self.ended, self.added, self.others = False, threading.Event(), "", {}, 0, False, 0, {}
 
     def start(self, folder=None):
         with self.lock:
@@ -71,7 +71,7 @@ class Finder:
                 raise ValueError("Ya se está buscando")
             if folder and not Path(folder).is_dir():
                 raise ValueError(f"No encuentro la carpeta {folder}")
-            self.running, self.ended, self.found, self.unfit, self.place, self.added = True, False, {}, 0, "", 0
+            self.running, self.ended, self.found, self.unfit, self.place, self.added, self.others = True, False, {}, 0, "", 0, {}
             self.halt.clear()
         threading.Thread(target=self.run, args=([Path(folder)] if folder else None,), daemon=True).start()
 
@@ -109,7 +109,9 @@ class Finder:
                 for blob, name in ollama(Path(here)).items():
                     self.offer(blob, have, name)
                 continue
-            if self.folder(Path(here), names, have) or "model_index.json" in names:
+            if self.folder(Path(here), names, have):
+                continue
+            if self.foreign(Path(here), names) or "model_index.json" in names:
                 continue
             for e in entries:
                 try:
@@ -141,6 +143,20 @@ class Finder:
         card = gguf_card(repo[1] if repo else path.name, dict(word=plan.get("per_token_gb", 0) * GB, token_bytes=0, experts=0, arch=plan.get("arch", "")), size / GB)
         self.add({**card, **plan, "kind": "lector" if plan["mode"] == "lector" else "texto", "advice": "", "folder": str(path.resolve())})
         return True
+
+    def foreign(self, path, names):
+        """Apunta un modelo que KiboEngine no sabe abrir desde ahí, para decirlo en vez de callarlo."""
+        weights = [n for n in names if n.endswith((".safetensors", ".pth", ".ckpt", ".bin", ".pt"))]
+        if "model_index.json" not in names and not (weights and names & {"config.json", "config.yaml"}):
+            return False
+        try:
+            big = "model_index.json" in names or sum((path / n).stat().st_size for n in weights) >= self.least
+        except OSError:
+            return False
+        if big:
+            repo = re.fullmatch(r"models--.+?--(.+)", path.parent.parent.name) if path.parent.name == "snapshots" else None
+            self.others.setdefault(repo[1] if repo else path.name, str(path))
+        return big
 
     def offer(self, path, have, name=None):
         if os.path.normcase(path.resolve()) in have:
@@ -175,4 +191,4 @@ class Finder:
             self.added += 1
 
     def view(self):
-        return dict(running=self.running, ended=self.ended, place=self.place if self.running else "", count=len(self.found), added=self.added, unfit=self.unfit)
+        return dict(running=self.running, ended=self.ended, place=self.place if self.running else "", count=len(self.found), added=self.added, others=sorted(self.others), unfit=self.unfit)

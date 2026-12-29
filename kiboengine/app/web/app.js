@@ -648,6 +648,9 @@ async function watchSearch() {
     : many ? (many === 1 ? "Encontré un modelo que aún no tienes aquí." : `Encontré ${many} modelos que aún no tienes aquí.`) : s.added ? "Añadido. Ya está en Mis modelos." : "No encontré más modelos de texto que los que ya tienes aquí.";
   all.hidden = s.running || good.length < 2; all.textContent = `Añadir los ${good.length}`; all.onclick = add(good.map(m => m.id));
   $("#search-found").replaceChildren(...s.found.sort((a, b) => b.gb - a.gb).map(m => row(m, most, el("button", {type: "button", className: "quiet", textContent: "Añadir", disabled: m.level === "no", onclick: add([m.id])}))));
+  const rest = $("#search-others"), shown = s.others.slice(0, 12);
+  rest.hidden = s.running || !shown.length;
+  rest.textContent = `También vi modelos que KiboEngine todavía no puede usar desde ahí: ${shown.join(", ")}${s.others.length > shown.length ? ` y ${s.others.length - shown.length} más` : ""}.`;
   if (s.running) places.timer = setTimeout(watchSearch, 1000);
 }
 const plainText = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();

@@ -100,6 +100,9 @@ def inspect(root):
             total_gb=round(total / 1e9, 1),
             per_token_gb=round(expert * card.top * card.layers / 1e9, 2),
         )
+    made = cfg.get("architectures") or []
+    if made and not any(str(a).endswith(("ForCausalLM", "LMHeadModel")) for a in made):  # voz, imagen, búsqueda…
+        raise ValueError(f"{kind or made[0]} no es un modelo de texto que converse, y KiboEngine todavía no lo ejecuta")
     if cfg.get("quantization_config"):
         raise ValueError("Pesos cuantizados sin ficha propia: el modo universal solo admite BF16, F16 o F32")
     return dict(

@@ -3,7 +3,8 @@
 ## Sin publicar
 
 - Biblioteca más clara, en tres pestañas: Mis modelos, Añadir modelos y Carpetas. Cada modelo tiene un botón «Usar» que lo abre ya elegido, y borrar pasa a un menú.
-- La Biblioteca busca los modelos de texto que ya tengas en este PC, también los de LM Studio, Ollama, Jan, GPT4All y la caché de Hugging Face. Se añaden sin copiarlos.
+- La Biblioteca busca los modelos de texto que ya tengas en este PC, también los de LM Studio, Ollama, Jan, GPT4All y la caché de Hugging Face. Se añaden sin copiarlos, y nombra los que vio y todavía no puede usar.
+- Corregido: un modelo de voz o de imagen con formato de Hugging Face se tomaba por un modelo de texto.
 - La carpeta de las descargas se puede cambiar después de instalar. Los modelos de la carpeta anterior no se mueven y se siguen viendo.
 - Si llama.cpp se compiló para otro procesador, el error lo dice.
 - llama.cpp se abre siempre en su modo sin conexión.
