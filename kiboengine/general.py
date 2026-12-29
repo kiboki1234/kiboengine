@@ -124,7 +124,15 @@ def study(path, facts=None, sizes=None):
     elif (gap := int(get("full_attention_interval", 0) or 0)) > 1:
         many = [n if (i + 1) % gap == 0 else 0 for i, n in enumerate(many)]
     each = get("embedding_length", 0) // max(1, heads or 1)
-    remembers = sum(many) * (get("attention.key_length", each) + get("attention.value_length", each)) * 2
+    wide = get("attention.key_length", each) + get("attention.value_length", each)
+    # Otras solo recuerdan una ventana corta en casi todas las capas (Gemma 4 26B, en 25 de 30). Eso ocupa siempre lo mismo.
+    short, window = get("attention.sliding_window_pattern"), int(get("attention.sliding_window", 0) or 0)
+    fixed = 0
+    if window and isinstance(short, (tuple, list)) and len(short) == len(many):
+        near = get("attention.key_length_swa", get("attention.key_length", each)) + get("attention.value_length_swa", get("attention.value_length", each))
+        fixed = sum(n for n, s in zip(many, short) if s) * near * 2 * (window + 512)
+        many = [0 if s else n for n, s in zip(many, short)]
+    remembers = sum(many) * wide * 2
     total = sum(sizes.values())
     experts, used = int(get("expert_count", 0) or 0), int(get("expert_used_count", 0) or 0)
     apart = sum(n for k, n in sizes.items() if "_exps." in k) if experts and used else 0
@@ -132,7 +140,7 @@ def study(path, facts=None, sizes=None):
     template = facts.get("tokenizer.chat_template") or ""
     return dict(
         arch=arch, name=facts.get("general.name") or "", layers=layers, total=total, experts=experts if apart else 0, used=used, apart=apart,
-        word=word, token_bytes=remembers, trained=int(get("context_length", 0) or 0), tools=bool(re.search(r"\btools\b", template)),
+        word=word, token_bytes=remembers, fixed_bytes=fixed, table=sum(n for k, n in sizes.items() if k.startswith("token_embd")), trained=int(get("context_length", 0) or 0), tools=bool(re.search(r"\btools\b", template)),
     )  # fmt: skip
 
 
@@ -169,15 +177,32 @@ def context_for(s, wished, ram, fixed=False):
     return max(256, out)
 
 
-def arrange(path, s, pc, pace="normal", context=32768, chosen=None):
-    """Argumentos de llama-server para este modelo en este equipo. ``pc``: ``tuning.machine``, en GB. ``chosen``: ajustes propios."""
+def arrange(path, s, pc, pace="normal", context=32768, chosen=None, eyes=0):
+    """Argumentos de llama-server para este modelo en este equipo. ``pc``: ``tuning.machine``, en GB. ``chosen``: ajustes propios.
+    ``eyes``: bytes de la pieza que ve imágenes, si se abre con ella. ``eyes_card`` dice si va en la tarjeta."""
     mine = tuning.manual() if chosen is None else chosen
     # Aquí la tarjeta puede ser de cualquier marca: solo se descarta si el usuario lo pide.
     value = {**tuning.automatic(pc, pace), "tarjeta": True, **mine}
     context = context_for(s, mine.get("contexto") or context, pc["ram"] * GIB, "contexto" in mine)
     video = max(0.0, pc["vram"] - value["video_libre"] - 0.5) * GIB if value["tarjeta"] else 0
-    talk = s["token_bytes"] * context
+    fixed = s.get("fixed_bytes", 0)
+    talk = s["token_bytes"] * context + fixed
     room = (pc["free"] - value["ram_libre"]) * GIB  # RAM que se puede llenar
+    # Mirar una imagen con el procesador tardaba 16 segundos y con la tarjeta, 1 (Gemma 4 26B en una RTX 3050 Ti de 4 GB, 29 de
+    # diciembre de 2026). En una tarjeta pequeña, esa pieza cabe si todos los expertos se quedan en la RAM.
+    sees, bare, spare = eyes + 190 * MIB, s["total"] - s["apart"] if s["experts"] else 0, 340 * MIB
+    tight, narrow = False, max(0.0, pc["vram"] - min(value["video_libre"], 0.25) - 0.5) * GIB if value["tarjeta"] else 0
+    if eyes and bare and video < 2 * sees + bare + talk:
+        lean, brief = bare - s.get("table", 0) + sees + spare + fixed, context
+        while brief > 8192 and lean + s["token_bytes"] * brief > narrow:
+            brief //= 2
+        if tight := lean + s["token_bytes"] * brief <= narrow:
+            context, talk = brief, s["token_bytes"] * brief + fixed
+    eyes_card = bool(eyes) and (tight or video > 2 * sees)
+    if eyes_card and not tight:
+        video -= sees
+    elif eyes and not eyes_card:
+        room -= eyes
     whole = s["total"] + talk < video
     outside = 0 if whole else max(0, s["total"] - (0 if s["experts"] else max(0, video - talk)))
     fits = outside + (0 if video else talk) < room
@@ -186,6 +211,10 @@ def arrange(path, s, pc, pace="normal", context=32768, chosen=None):
     args += ["--cache-ram", 512 if pc["ram"] >= 24 else 0]
     if not value["tarjeta"]:
         args += ["--device", "none"]
+    elif tight:
+        args += ["--fit", "off", "--gpu-layers", "all", "--cpu-moe"]
+        if bare + sees + talk + spare > narrow:  # la tabla de palabras, también en la RAM
+            args += ["--override-tensor", r"token_embd\.weight=CPU"]
     else:
         args += ["--fit", "on", "--fit-target", int(value["video_libre"] * 1024)]
         if s["experts"] and not whole:
@@ -200,7 +229,7 @@ def arrange(path, s, pc, pace="normal", context=32768, chosen=None):
     # 0,3 tokens/s (29 de diciembre de 2026). Si falta poco, mejor sin tope: los demás programas ceden ese sitio.
     close = not s["experts"] and outside + talk - room < 5 * GIB
     where = "tarjeta" if whole else "RAM y tarjeta" if video and fits else "RAM" if fits else "RAM y disco"
-    return [str(a) for a in args], dict(context=context, where=where, fits=fits, most=None if fits or close else int(max(2 * GIB, min(room, SHARE[pace] * pc["ram"] * GIB))))
+    return [str(a) for a in args], dict(context=context, where=where, fits=fits, eyes_card=eyes_card, most=None if fits or close else int(max(2 * GIB, min(room, SHARE[pace] * pc["ram"] * GIB))))
 
 
 # --- El programa
@@ -293,7 +322,38 @@ REASONS = (
 )
 
 
-EYES = 7  # GB de tarjeta desde los que la pieza que ve imágenes va en ella
+def warm(paths, room, over):
+    """Lee los archivos seguidos mientras llama.cpp arranca, hasta ``room`` bytes. Quedan en la memoria que Windows usa para el disco,
+    que puede dar a otro programa en cualquier momento. Sin esto, la primera pregunta los va leyendo a saltos."""
+    jobs, step = [], 16 * MIB
+    for path in paths:
+        size = Path(path).stat().st_size
+        jobs += [(path, at) for at in range(0, size, step)]
+    jobs = iter(jobs[: max(0, int(room // step))])
+    lock = threading.Lock()
+
+    def read():
+        files, box = {}, bytearray(step)
+        try:
+            while not over.is_set():
+                with lock:
+                    job = next(jobs, None)
+                if job is None:
+                    return
+                if job[0] not in files:
+                    files[job[0]] = open(job[0], "rb", buffering=0)  # noqa: SIM115
+                files[job[0]].seek(job[1])
+                files[job[0]].readinto(box)
+        except OSError:  # es solo una ayuda
+            pass
+        finally:
+            for f in files.values():
+                f.close()
+
+    out = [threading.Thread(target=read, daemon=True) for _ in range(4)]
+    for t in out:
+        t.start()
+    return out
 
 
 class GeneralChat:
@@ -313,23 +373,20 @@ class GeneralChat:
         pc = tuning.machine(card or {}, path.parent)
         if self.way == "ninguna":
             pc["vram"] = 0
-        seen = []
+        args, self.setup = arrange(path, self.facts, pc, pace, context, **(dict(eyes=Path(eyes).stat().st_size) if eyes else {}))
         if eyes:
-            # La pieza que mira las imágenes ocupa cerca de 1 GB. En una tarjeta pequeña ese sitio rinde más con el modelo.
-            size, there = Path(eyes).stat().st_size / GIB, pc["vram"] >= EYES
-            pc["vram" if there else "free"] -= size
-            seen = ["--mmproj", str(eyes), "--mmproj-offload" if there else "--no-mmproj-offload"]
+            args += ["--mmproj", str(eyes), "--mmproj-offload" if self.setup.get("eyes_card") else "--no-mmproj-offload"]
             if (sheet := path.parent / "chat_template.jinja").is_file() and not self.facts["tools"]:
                 self.facts["tools"] = bool(re.search(r"\btools\b", sheet.read_text(encoding="utf-8")))
-                seen += ["--chat-template-file", str(sheet)]
-        args, self.setup = arrange(path, self.facts, pc, pace, context)
-        args += seen  # llama.cpp ya descuenta de la tarjeta lo que ocupa esa pieza
+                args += ["--chat-template-file", str(sheet)]
         self.card = "--device" not in args and self.way != "ninguna"
         self.context, self.pace, self.key = self.setup["context"], pace, secrets.token_hex(16)
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
-        calm = gentle and pace != "ultra"
+        calm, self.over = gentle and pace != "ultra", threading.Event()
+        if self.facts["experts"] and not self.setup["fits"]:
+            warm([*([eyes] if eyes else ()), *parts(path)], (pc["free"] - 2) * GIB, self.over)
         self.process = subprocess.Popen(
             [str(program), *args, "--host", "127.0.0.1", "--port", str(self.port)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, encoding="utf-8", errors="replace", cwd=program.parent, env={**os.environ, **WAYS[self.way], "LLAMA_ARG_OFFLINE": "1", "LLAMA_API_KEY": self.key}, **hidden(),
@@ -469,6 +526,7 @@ class GeneralChat:
                 pass
 
     def close(self):
+        self.over.set()
         atexit.unregister(self.close)
         if self.process.poll() is None:
             self.process.terminate()

@@ -68,7 +68,7 @@ class Said:
         task = self.task
         if task.halt.is_set():
             raise Stopped
-        chat = task.app.load(task.model, task.pace)
+        chat = task.app.load(task.model, task.pace, bool(task.images))
         source = chat.ask(T.read_messages(self.messages), LIMIT, task.effort, None, None, task.cards)
         try:
             for data in source:
@@ -312,7 +312,7 @@ class Agents:
         with self.lock:
             if self.task:
                 raise ValueError("Ya hay un agente trabajando. Espera a que termine o detenlo")
-            self.app.load(talk["model"], pace)
+            self.app.load(talk["model"], pace, bool(images) or any(m.get("images") for m in talk["messages"]))
             self.task = task = Task(self.app, talk, asked, *self.tools(talk), images)
 
         def work():

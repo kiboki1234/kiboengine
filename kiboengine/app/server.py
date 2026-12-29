@@ -111,8 +111,8 @@ class App:
         if usable:
             self.graphics.demand(card.get("mode"))
 
-    def load(self, name, pace=None):
-        """``pace``: tranquilo, normal o ultra. Sin él se conserva el que haya. Cambiarlo vuelve a cargar el modelo."""
+    def load(self, name, pace=None, images=False):
+        """``images``: si lo primero que va a recibir trae imágenes. ``pace``: tranquilo, normal o ultra. Sin él se conserva el que haya. Cambiarlo vuelve a cargar el modelo."""
         if pace not in (None, *MODES):
             raise ValueError("Modo no válido")
         folder, card = self.library.ready(name, "enjambre", "universal", "general")
@@ -127,7 +127,7 @@ class App:
             self.twins.stop()  # el motor necesita los discos enteros
             pace = pace or (self.chat.pace if self.chat else "normal")
             self.unload()
-            self.chat = Chat(folder, card, self.log_path, pace=pace, memo=self.memo if memo.allowed(self.memo) else None, hilo=self.hilo.path)
+            self.chat = Chat(folder, card, self.log_path, pace=pace, memo=self.memo if memo.allowed(self.memo) else None, hilo=self.hilo.path, images=images)
             return self.chat
 
     def tune(self, body):
@@ -658,7 +658,7 @@ class Handler(BaseHTTPRequestHandler):
         if talk is not None and not re.fullmatch(r"[a-z0-9]{8,40}", str(talk)):
             raise ValueError("Conversación no válida")
         chosen = sampling.check(body.get("temperature"), body.get("top_p"), body.get("seed"))
-        return self.app.load(body["model"], body.get("pace")).ask(messages, limit, effort, talk, chosen, tools)
+        return self.app.load(body["model"], body.get("pace"), any(m.get("images") for m in messages)).ask(messages, limit, effort, talk, chosen, tools)
 
     def stream(self):
         self.close_connection = True

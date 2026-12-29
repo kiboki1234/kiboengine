@@ -243,3 +243,33 @@ def test_a_dense_model_that_almost_fits_has_no_ceiling(tmp_path):
     assert general.arrange("m.gguf", s, pc, "ultra", 6000, chosen={})[1]["most"] is None
     assert general.arrange("m.gguf", {**s, "total": int(47e9)}, pc, "ultra", 6000, chosen={})[1]["most"]
     assert general.arrange("m.gguf", {**s, "total": int(47e9), "experts": 64}, pc, "ultra", 6000, chosen={})[1]["most"]
+
+
+def test_a_short_window_is_not_counted_as_a_long_one():
+    """Gemma 4 26B: 25 de sus 30 capas solo recuerdan 1.024 tokens."""
+    facts = {
+        "general.architecture": "g", "g.block_count": 30, "g.context_length": 262144, "g.embedding_length": 2816, "g.attention.head_count": 16, "g.expert_count": 128, "g.expert_used_count": 8,
+        "g.attention.head_count_kv": [2 if i % 6 == 5 else 8 for i in range(30)], "g.attention.key_length": 512, "g.attention.value_length": 512,
+        "g.attention.key_length_swa": 256, "g.attention.value_length_swa": 256, "g.attention.sliding_window": 1024, "g.attention.sliding_window_pattern": [i % 6 != 5 for i in range(30)],
+    }  # fmt: skip
+    m = 2**20
+    s = general.study("x", facts, {"token_embd.weight": 577 * m, "blk.0.a": 942 * m, "blk.0.ffn_up_exps.weight": 12251 * m})
+    assert s["token_bytes"] * 4096 == 80 * m and s["fixed_bytes"] == 300 * m  # lo que reserva llama.cpp
+    pc = dict(cores=8, ram=15.3, free=10, card="x", vram=4.0, volume="D:")
+    args, plan = general.arrange("m", s, pc, chosen={})
+    assert plan["context"] == 32768 and "--moe-cache-fit" in args and not plan["eyes_card"]
+    args, plan = general.arrange("m", s, pc, chosen={}, eyes=1139 * m)
+    assert plan["context"] == 16384 and plan["eyes_card"] and "--cpu-moe" in args and "--override-tensor" in args
+    args, plan = general.arrange("m", s, dict(pc, vram=8.0), chosen={}, eyes=1139 * m)
+    assert plan["context"] == 32768 and plan["eyes_card"] and "--moe-cache-fit" in args
+    args, plan = general.arrange("m", s, dict(pc, vram=0), chosen={}, eyes=1139 * m)
+    assert plan["context"] == 32768 and not plan["eyes_card"]
+
+
+def test_the_file_is_read_ahead(tmp_path):
+    (tmp_path / "a").write_bytes(b"x" * 40_000_000)
+    over = threading.Event()
+    for t in general.warm([tmp_path / "a"], 10**9, over):
+        t.join(20)
+        assert not t.is_alive()
+    assert len(general.warm([tmp_path / "a"], 0, over)) == 4

@@ -96,9 +96,15 @@ class Seeing:
 
     OWN = {"make", "root", "options", "tell", "chat", "looking", "usual_general"}
 
-    def __init__(self, make, root, context, tell, pace, gentle=True):
+    def __init__(self, make, root, context, tell, pace, gentle=True, ready=False):
         self.make, self.root, self.options, self.tell = make, root, (context, tell, pace, gentle), tell
-        self.chat, self.looking, self.usual_general = make(), False, False
+        self.chat, self.looking, self.usual_general = None, False, False
+        if ready and (found := eyes(root)):  # se va a usar con imágenes: no hace falta abrir antes el motor de siempre
+            from .general import GeneralChat
+
+            self.chat, self.looking = GeneralChat(root, context, tell, pace, gentle, found), True
+        else:
+            self.chat = make()
 
     def __getattr__(self, name):
         if name in self.OWN:  # todavía sin crear

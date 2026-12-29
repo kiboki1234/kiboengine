@@ -29,6 +29,7 @@ def main(argv=None):
     p.add_argument("--context", type=int, default=32768)
     p.add_argument("--hilo", type=Path, help="Archivo con lo resumido de las conversaciones largas")
     p.add_argument("--memo", type=Path, help="Carpeta de las lecturas guardadas")
+    p.add_argument("--ojos", action="store_true", help="Se abre ya con la parte que ve imágenes")
     a = p.parse_args(argv)
     # Solo JSON por la salida: lo que escriban las bibliotecas va al registro.
     out = os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1)
@@ -53,7 +54,7 @@ def main(argv=None):
 
                 return GeneralChat(a.model, a.context, tell, a.pace)
 
-            chat = Seeing(make, a.model, a.context, tell, a.pace)
+            chat = Seeing(make, a.model, a.context, tell, a.pace, ready=a.ojos)
         else:
             psutil.Process().nice(psutil.BELOW_NORMAL_PRIORITY_CLASS if os.name == "nt" else 10)
             chat = UniversalChat(a.model, a.context, tell)

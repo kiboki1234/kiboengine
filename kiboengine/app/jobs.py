@@ -52,12 +52,12 @@ def finish(process, wait=8):
 class Chat:
     """Modelo de texto cargado en su proceso."""
 
-    def __init__(self, folder, card, log, context=32768, env=None, pace="normal", memo=None, hilo=None):
+    def __init__(self, folder, card, log, context=32768, env=None, pace="normal", memo=None, hilo=None, images=False):
         self.pace = pace
         self.id, self.name = card["id"], card["name"]
         self.log = open(log, "a", encoding="utf-8")  # noqa: SIM115 - vive tanto como el proceso
         self.process = python(
-            "kiboengine.app.worker", folder, "--mode", card["mode"], "--context", context, "--pace", pace, *(("--memo", memo) if memo else ()), *(("--hilo", hilo) if hilo else ()),
+            "kiboengine.app.worker", folder, "--mode", card["mode"], "--context", context, "--pace", pace, *(("--memo", memo) if memo else ()), *(("--hilo", hilo) if hilo else ()), *(("--ojos",) if images else ()),
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log, text=True, encoding="utf-8",
             env={**os.environ, **(env or {})},
         )  # fmt: skip

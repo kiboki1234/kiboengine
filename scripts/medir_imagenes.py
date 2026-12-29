@@ -19,13 +19,12 @@ from probar_imagenes import MODEL, draw, font  # noqa: E402
 from kiboengine import general, mirar  # noqa: E402
 from kiboengine.tuning import read_gpu  # noqa: E402
 
-WAYS = [  # nombre, modo, pieza en la tarjeta, argumentos de más
-    ("cpu-ultra", "ultra", False, []),
-    ("tarjeta-ultra", "ultra", True, []),
-    ("tarjeta-ultra-expertos-cpu", "ultra", True, ["--cpu-moe"]),
-    ("tarjeta-normal", "normal", True, []),
-    ("cpu-normal", "normal", False, []),
-    ("cpu-ultra-otra-vez", "ultra", False, []),  # la primera lee el modelo del disco en frío
+WAYS = [  # nombre, modo, tokens de conversación, leer antes el archivo, quitar o poner argumentos
+    ("nuevo-ultra", "ultra", 32768, True, None),
+    ("nuevo-ultra-sin-lectura", "ultra", 32768, False, None),
+    ("nuevo-normal", "normal", 32768, True, None),
+    ("palabras-en-tarjeta", "ultra", 32768, True, "tabla"),
+    ("nuevo-ultra-otra-vez", "ultra", 32768, True, None),
 ]
 
 
@@ -61,7 +60,7 @@ def main():
     receipt(photos / "recibo.png")
     log = (out / "registro.txt").open("w", encoding="utf-8")
     sys.stderr = log
-    ours, piece = general.arrange, mirar.eyes(MODEL)
+    ours, warm, piece = general.arrange, general.warm, mirar.eyes(MODEL)
     if piece is None:
         return print("Falta la parte que ve imágenes: ejecuta antes GEMMA-IMAGENES.cmd")
     asks = [
@@ -69,16 +68,17 @@ def main():
         ("recibo", "¿Cuál es el número de factura, la fecha y el total?", "recibo.png"),
         ("texto", "¿Por qué cambia la duración del día a lo largo del año? Explícalo en tres oraciones.", None),
     ]
-    for name, pace, card, more in WAYS:
+    for name, pace, context, first_read, change in WAYS:
         print(f"\n=== {name} ===", flush=True)
         print(f"\n=== {name} ===", file=log, flush=True)
-        general.EYES = 3 if card else 99
+        general.warm = warm if first_read else lambda *_: []
 
-        def arrange(*a, more=more, **k):
+        def arrange(*a, change=change, **k):
             args, setup = ours(*a, **k)
-            if more:
-                args = [x for i, x in enumerate(args) if x not in ("--moe-cache-fit", "--moe-cache-cpu-share") and args[i - 1] != "--moe-cache-cpu-share"]
-            return [*args, *more], setup
+            if change == "tabla" and "--override-tensor" in args:
+                at = args.index("--override-tensor")
+                del args[at : at + 2]
+            return args, setup
 
         general.arrange = arrange
         before, low, over = read_gpu(), [1e9], threading.Event()
@@ -91,8 +91,8 @@ def main():
         threading.Thread(target=sample, daemon=True).start()
         try:
             begin = time.perf_counter()
-            chat = general.GeneralChat(MODEL, 16384, lambda **_: None, pace, False, piece)
-            row["load_s"] = round(time.perf_counter() - begin, 1)
+            chat = general.GeneralChat(MODEL, context, lambda **_: None, pace, False, piece)
+            row.update(load_s=round(time.perf_counter() - begin, 1), context=chat.context, eyes_card=chat.setup.get("eyes_card"))
             for title, question, photo in asks:
                 ask = dict(role="user", content=question)
                 if photo:

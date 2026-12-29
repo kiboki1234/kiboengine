@@ -31,7 +31,7 @@ def test_a_picture_is_turned_and_made_smaller(tmp_path):
     assert opened(mirar.picture((tmp_path / "foto.jpg").read_bytes())).format == "JPEG"
     (tmp_path / "nota.jpg").write_text("esto no es una foto")
     for bad, why in ((tmp_path / "nota.jpg", "No se pudo leer"), (tmp_path / "no.jpg", "No existe"), ("https://a.b/c.png", "internet"), ("data:image/png;base64,###", "")):
-        with pytest.raises(ValueError, match=why):
+        with pytest.raises(ValueError, match=why or "."):
             mirar.picture(bad)
 
 
@@ -86,6 +86,9 @@ def test_the_motor_changes_only_when_needed(tmp_path, monkeypatch):
     done.clear()
     usual = mirar.Seeing(lambda: Sees("general"), tmp_path, 1, lambda **_: None, "normal")
     assert [*usual.answer(photo, 1), *usual.answer(text, 1)] == ["vista", "vista"] and len(done) == 3  # si ya era llama.cpp, no vuelve
+    done.clear()
+    ready = mirar.Seeing(lambda: Chat("propio"), tmp_path, 1, lambda **_: None, "normal", ready=True)
+    assert [*ready.answer(photo, 1), *ready.answer(text, 1)] == ["vista", "propio"] and done[0] == "abre vista"
     monkeypatch.setattr(mirar, "eyes", lambda root: None)
     blind = mirar.Seeing(lambda: Chat("propio"), tmp_path, 1, lambda **_: None, "normal")
     with pytest.raises(ValueError, match="no puede ver"):
