@@ -96,12 +96,13 @@ header a:not(.logo):hover{text-decoration:underline}@media(max-width:820px){head
 <div class="charts">
 <div><h3>Velocidad al escribir</h3><p>Tokens por segundo en modo normal. Más es mejor.</p><div id="c-speed"></div></div>
 <div><h3>Frente a llama.cpp</h3><p>El mismo archivo y la misma pregunta. Tokens por segundo. Una ejecución de cada uno, sin la caché de expertos de llama.cpp.</p><div id="c-rival"></div></div>
-<div><h3>Otras familias, con llama.cpp</h3><p>Segundos para leer unos 2.700 tokens y escribir unos 100, con el reparto de KiboEngine y sin él. Menos es mejor.</p><div id="c-more"></div></div>
+<div><h3>Otras familias, con llama.cpp</h3><p>Segundos para leer unos 2.800 tokens y escribir unos 100, con el reparto de KiboEngine y sin él. Menos es mejor.</p><div id="c-more"></div></div>
 <div><h3>Leer un texto de 4.000 tokens</h3><p>Segundos hasta la primera palabra de la respuesta. Menos es mejor.</p><div id="c-read"></div></div>
 <div><h3>Una respuesta completa</h3><p>Segundos desde que preguntas hasta que termina, con una pregunta corta.</p><div id="c-total"></div></div>
-<div><h3>Dos motores</h3><p style="min-height:0">llama.cpp rinde mejor cuando el modelo cabe en la memoria. KiboEngine parte de lo contrario: el modelo no cabe. Su motor propio ejecuta Gemma 4, gpt-oss, Qwen3 con expertos, OLMoE, Loyal y Unlimited-OCR.</p><p style="min-height:0">Las demás familias en GGUF las calcula llama.cpp y KiboEngine las reparte entre la tarjeta, la RAM y el disco. Así, Qwen3-Next 80B, de 48 GB, escribe a unos 3 tokens por segundo en este mismo portátil. Llega con la versión 0.30.</p></div>
+<div><h3>Dos motores</h3><p style="min-height:0">llama.cpp rinde mejor cuando el modelo cabe en la memoria. KiboEngine parte de lo contrario: el modelo no cabe. Su motor propio ejecuta Gemma 4, gpt-oss, Qwen3 con expertos, OLMoE, Loyal, Unlimited-OCR y Whisper.</p><p style="min-height:0">Las demás familias en GGUF las calcula llama.cpp y KiboEngine las reparte entre la tarjeta, la RAM y el disco. Así, Qwen3-Next 80B, de 48 GB, escribe a unos 3 tokens por segundo en este mismo portátil.</p></div>
+<div><h3>Pasar voz a texto</h3><p>Segundos con Whisper base en 8 bits y solo el procesador. Menos es mejor. Desde la versión 0.31.</p><div id="c-voice"></div></div>
 </div>
-<p class="note caveat">Son medidas de una o dos ejecuciones en un solo equipo, del 25 al 28 de diciembre de 2026. Con menos RAM libre todo va más lento: en días posteriores, Gemma dio 7,8 tokens por segundo y gpt-oss-120b, entre 1,9 y 2. Con conversaciones de agente, más largas, Gemma dio entre 5,1 y 5,9. No se ha medido la calidad de los modelos con pruebas estándar. <a href="informe.html">El informe completo</a> cuenta el método, los datos y lo que no funcionó.</p>
+<p class="note caveat">Son medidas de una o dos ejecuciones en un solo equipo, del 25 al 29 de diciembre de 2026. Con menos RAM libre todo va más lento: en días posteriores, Gemma dio 7,8 tokens por segundo y gpt-oss-120b, entre 1,9 y 2. Con conversaciones de agente, más largas, Gemma dio entre 5,1 y 5,9. La voz se probó con audios sintéticos. No se ha medido la calidad de los modelos con pruebas estándar. <a href="informe.html">El informe completo</a> cuenta el método, los datos y lo que no funcionó.</p>
 </div></section>
 
 <style>
@@ -216,6 +217,7 @@ const group = (name, html) => `<div class="grp"><h4>${name}</h4>${html}</div>`;
 $("c-speed").innerHTML = bars([["Gemma 4 26B", 10.5, 1], ["Loyal 6GB", 6.6, 1], ["gpt-oss-20b", 5.9, 1], ["OLMoE 7B", 5.9, 1], ["Qwen3 30B, 4 bits", 4.7, 1], ["gpt-oss-120b, dos discos", 2.2, 1]], 10.5, 1);
 $("c-rival").innerHTML = group("Gemma 4 26B", bars([["KiboEngine", 9.8, 1], ["llama.cpp", 7.2]], 10.5, 1)) + group("Loyal 6GB", bars([["KiboEngine", 6.6, 1], ["llama.cpp", 3.4]], 10.5, 1));
 $("c-more").innerHTML = [["GLM-4.7-Flash", 38, 342], ["Qwen 3.6 35B", 36, 385], ["Qwen3-Next 80B, modo ultra", 117, 965]].map(([n, a, b]) => group(n, bars([["KiboEngine", a, 1], ["De fábrica", b]], 965, 0, " s"))).join("");
+$("c-voice").innerHTML = [["Una frase de 3,7 s", 0.28, 1.17], ["Un dictado de 10,7 s", 0.66, 1.57], ["Una charla de 69,5 s", 2.82, 7.23]].map(([n, a, b]) => group(n, bars([["KiboEngine", a, 1], ["faster-whisper", b]], 7.23, 1, " s"))).join("");
 $("c-read").innerHTML = [["Gemma 4 26B", 232, 50, 10], ["gpt-oss-20b", 79, 28, 7], ["gpt-oss-120b", 139, 54, 22]].map(([n, a, b, c]) => group(n, bars([["Versión 0.22", a], ["Ahora", b, 1], ["Ya leído antes", c, 1]], 232, 0, " s"))).join("");
 $("c-total").innerHTML = bars([["Gemma 4 26B, 79 tokens", 11.4, 1], ["Loyal 6GB, 110 tokens", 19.8, 1], ["gpt-oss-20b, 128 tokens", 28.3, 1], ["OLMoE 7B, 128 tokens", 28.7, 1], ["gpt-oss-120b, 128 tokens", 76.8, 1]], 76.8, 0, " s");
 
