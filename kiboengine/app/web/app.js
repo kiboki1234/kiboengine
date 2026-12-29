@@ -184,7 +184,7 @@ function drawTalk() {
         : el("button", {className: "main", textContent: "Elegir un modelo", onclick: () => go("text", "modelos")})));
     return;
   }
-  box.replaceChildren(...talk.messages.map(m => m.role === "user" ? el("div", {className: "me", textContent: m.content})
+  box.replaceChildren(...talk.messages.map(m => m.role === "user" ? el("div", {className: "me"}, Pictures.show(m.images), m.content)
     : el("div", {className: "it"}, thinking(m.think), rich(m.content), m.note ? el("small", {textContent: m.note}) : null)));
   if (talk.covered) box.prepend(remembered());
   box.scrollTop = box.scrollHeight;
@@ -203,12 +203,13 @@ function remembered() {
 }
 $("#new-talk").onclick = () => { if (page === "agent") return Agent.fresh(); if (answering) return go("text", "conversar"); talk = fresh(); drawTalk(); listTalks(); go("text", "conversar"); };
 
-async function ask(text) {
+let chatPics = null;  // se crea cuando ya existe Pictures
+async function ask(text, images = []) {
   const model = $("#chat-model").value;
   if (!model) return go("text", "modelos");
   talk.model = model;
-  talk.title ||= text.replace(/\s+/g, " ").slice(0, 60);
-  talk.messages.push({role: "user", content: text});
+  talk.title ||= text.replace(/\s+/g, " ").slice(0, 60) || "Imagen";
+  talk.messages.push({role: "user", content: text, ...(images.length ? {images} : {})});
   drawTalk();
   const box = $("#thread"), note = el("p", {className: "wait", textContent: "Preparando…"}), body = el("div"), thought = el("div");
   const details = el("details", {hidden: true}, el("summary", {textContent: "Ver razonamiento"}), thought);
@@ -227,7 +228,7 @@ async function ask(text) {
   const clock = setInterval(() => { if (!said) note.textContent = `${note.dataset.text || "Preparando"}… ${duration((performance.now() - begin) / 1000)}`; }, 500);
   try {
     const answer = await fetch("/api/chat", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({model, effort: $("#effort").value, pace: $("#pace").value, talk: talk.id, messages: talk.messages.map(({role, content}) => ({role, content}))})});
+      body: JSON.stringify({model, effort: $("#effort").value, pace: $("#pace").value, talk: talk.id, messages: talk.messages.map(({role, content, images}) => ({role, content, images}))})});
     if (!answer.ok) throw Error((await answer.json()).error);
     const reader = answer.body.pipeThrough(new TextDecoderStream()).getReader();
     let rest = "";
@@ -239,6 +240,7 @@ async function ask(text) {
       for (const p of parts) {
         const d = JSON.parse(p.slice(6));
         if (d.loading) note.dataset.text = "Cargando el modelo";
+        else if (d.eyes) note.dataset.text = "Abriendo la parte que ve imágenes";
         else if (d.ordering !== undefined) { ordering = d.ordering; note.dataset.text = ordering ? "Resumiendo lo antiguo para seguir" : "Leyendo tu mensaje"; }
         else if (ordering) {}
         else if (d.reading !== undefined) note.dataset.text = `Leyendo tu mensaje, ${d.reading} %`;
@@ -263,7 +265,7 @@ async function ask(text) {
     note.className = ""; note.replaceChildren(el("small", {textContent: talk.messages.at(-1).note})); drawTalk();
   } else {
     talk.messages.pop();
-    $("#prompt").value ||= text;
+    $("#prompt").value ||= text; chatPics.put(images);
   }
   if (error) { note.className = "error"; note.textContent = error; }
   answering = null; buttons(); poll();
@@ -278,13 +280,13 @@ $("#prompt").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isCom
 $("#ask").onsubmit = e => {
   e.preventDefault();
   const text = $("#prompt").value.trim();
-  if (!text || answering) return;
+  if (!text && !chatPics.any() || answering || !chatPics.check()) return;
   $("#prompt").value = ""; grow();
-  ask(text);
+  ask(text, chatPics.take());
 };
 $("#halt").onclick = () => { if (answering) answering.stopped = true; call("/api/chat/parar", {}); };
 $("#release").onclick = () => call("/api/chat/soltar", {}).then(poll);
-$("#chat-model").onchange = e => store.set("model", e.target.value);
+$("#chat-model").onchange = e => { store.set("model", e.target.value); chatPics.check(); };
 $("#effort").onchange = e => store.set("effort", e.target.value);
 $("#pace").onchange = e => store.set("pace", e.target.value);
 
@@ -565,7 +567,7 @@ async function refreshModels() {
   if (giant.some(m => m.id === picked)) $("#micro-model").value = picked;
   if (texts.some(m => m.id === (tried || chosen))) $("#bench-model").value = tried || chosen;
   if (texts.some(m => m.id === chosen)) $("#chat-model").value = chosen;
-  drawModels(); drawMachine(); Settings.fill();
+  drawModels(); drawMachine(); Settings.fill(); chatPics.check(); Agent.check();
   if (!$("#scenes").contains(document.activeElement)) drawScenes(scenes().length ? scenes() : [""], links());
 }
 const attempt = work => async () => { try { await work(); } catch (e) { alert(e.message); } await poll(); await refreshModels(); };
@@ -582,14 +584,15 @@ function mineRow(m, most) {
   const action = live ? el("button", {className: "quiet", textContent: "Pausar", onclick: attempt(() => call("/api/modelos/pausar", {id: m.id}))})
     : m.incomplete ? el("button", {className: "main", textContent: "Continuar", onclick: attempt(() => call("/api/modelos/descargar", {id: m.id}))})
     : usable ? el("button", {className: "main", textContent: "Usar", ariaLabel: `Usar ${m.name}`, onclick: () => use(m)}) : null;
+  const eyes = usable && m.eyes_gb && !m.sees && !m.linked ? el("button", {className: "quiet", textContent: `Añadir visión, ${number(m.eyes_gb)} GB`, title: "Descarga la parte que le permite ver imágenes", onclick: attempt(() => call("/api/modelos/descargar", {id: m.id}))}) : null;
   const more = el("details", {className: "more"}, el("summary", {ariaLabel: `Más opciones de ${m.name}`, title: "Más opciones"}, "⋯"), el("div", {},
     m.page ? el("a", {href: m.page, target: "_blank", rel: "noopener noreferrer", textContent: `Ver su página${m.license ? ` (${m.license})` : ""}`}) : null,
     m.linked ? el("button", {textContent: "Quitar de la lista", onclick: async () => { if (await confirmed(`${m.name} dejará de verse en KiboEngine. Sus archivos se quedan donde están.`, "Quitar")) await remove(); }})
     : el("button", {textContent: `Borrar y liberar ${number(m.gb)} GB`, onclick: async () => { if (await confirmed(`Se borrará ${m.name} y se liberarán ${number(m.gb)} GB. Para usarlo otra vez habrá que descargarlo.`, "Borrar")) await remove(); }})));
-  const node = el("article", {className: "model mine"}, el("div", {}, el("h3", {}, m.name, models.best === m.id ? el("span", {className: "best", textContent: "Recomendado aquí"}) : null), note ? el("p", {textContent: note}) : null,
+  const node = el("article", {className: "model mine"}, el("div", {}, el("h3", {}, m.name, models.best === m.id ? el("span", {className: "best", textContent: "Recomendado aquí"}) : null), note ? el("p", {textContent: note}) : null, m.sees ? el("p", {textContent: "Puede ver imágenes"}) : null,
     problem ? el("p", {className: "error", textContent: problem}) : m.level !== "bien" && m.reason && !m.part && !live ? el("p", {className: m.level === "no" ? "error" : "", textContent: m.reason}) : null,
     m.seconds_per_word && !live && !problem ? el("p", {textContent: speed(m.seconds_per_word)}) : null),
-  scale(m.gb, most), el("div", {className: "row"}, action, more));
+  scale(m.gb, most), el("div", {className: "row"}, action, eyes, more));
   if (live) { node.dataset.download = m.id; node.append(el("progress", {max: 1}), el("p", {className: "live"})); }
   return node;
 }
@@ -915,7 +918,7 @@ async function poll() {
     version = state.version;
   } catch (e) { $("#chat-state").textContent = e.message; return; }
   const c = state.chat, label = {cargando: "Cargando", listo: "En memoria", respondiendo: "Respondiendo", cerrado: "Cerrado"};
-  $("#chat-state").textContent = c ? `${label[c.state]}: ${c.name}` : ""; $("#chat-state").title = c?.where || "";
+  $("#chat-state").textContent = c ? c.id === $("#chat-model").value ? label[c.state] : `${label[c.state]}: ${c.name}` : ""; $("#chat-state").title = c ? `${c.name}. ${c.where || ""}` : "";
   $("#release").hidden = !c || c.state !== "listo";
   const job = state.jobs.find(j => j.status === "en marcha"), load = Object.values(state.downloads)[0], box = $("#activity");
   box.hidden = !job && !load && !state.agent && !state.bench.running && !state.micro.running && !state.twins.progress;

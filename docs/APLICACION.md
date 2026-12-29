@@ -35,6 +35,7 @@ Elige una carpeta, di qué quieres y mira los pasos. Hace falta gpt-oss, Gemma 4
 - Las herramientas de archivos no salen de la carpeta. Lo que se cambia o se borra deja una copia en `.kiboengine/copias`.
 - **Una orden o un programa sí puede tocar todo tu PC.** Léelo entero antes de permitirlo.
 - Si **Unlimited-OCR** está instalado, el agente también lee fotos, capturas y PDF escaneados. Tarda cerca de un minuto por página y puede equivocarse: revisa las cifras importantes.
+- **Imágenes.** Con un modelo que las vea, como Gemma 4 26B, puedes adjuntarlas, pegarlas o arrastrarlas al mensaje, y el agente puede mirar las de la carpeta. En Texto funciona igual. Si ya tenías Gemma, en Biblioteca pulsa «Añadir visión, 1,2 GB».
 - Las tareas se guardan en `agentes/` y se pueden continuar. Si cierras la ventana, la tarea en curso se detiene, pero lo que ya hizo no se deshace.
 - Mientras un agente trabaja no se puede conversar con el modelo.
 - Los servidores MCP todavía se usan solo desde la terminal y la librería.

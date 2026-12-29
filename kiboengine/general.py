@@ -296,7 +296,7 @@ REASONS = (
 class GeneralChat:
     """Una conversación con llama.cpp. Tiene la misma forma que las de ``dialog.py``."""
 
-    def __init__(self, root, context, tell, pace="normal", gentle=True):
+    def __init__(self, root, context, tell, pace="normal", gentle=True, eyes=None):
         import psutil
 
         program = engine()
@@ -310,7 +310,19 @@ class GeneralChat:
         pc = tuning.machine(card or {}, path.parent)
         if self.way == "ninguna":
             pc["vram"] = 0
+        seen = []
+        if eyes:
+            # La pieza que mira las imágenes ocupa cerca de 1 GB. En una tarjeta pequeña ese sitio rinde más con el modelo.
+            size, there = Path(eyes).stat().st_size / GIB, pc["vram"] >= 7
+            pc["vram" if there else "free"] -= size
+            seen = ["--mmproj", str(eyes), "--mmproj-offload" if there else "--no-mmproj-offload"]
+            if (sheet := path.parent / "chat_template.jinja").is_file() and not self.facts["tools"]:
+                self.facts["tools"] = bool(re.search(r"\btools\b", sheet.read_text(encoding="utf-8")))
+                seen += ["--chat-template-file", str(sheet)]
         args, self.setup = arrange(path, self.facts, pc, pace, context)
+        if eyes and seen[2] == "--mmproj-offload":
+            args[args.index("--fit-target") + 1] = str(int(args[args.index("--fit-target") + 1]) + int(size * 1024) + 200)
+        args += seen
         self.context, self.pace, self.key = self.setup["context"], pace, secrets.token_hex(16)
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
@@ -484,6 +496,9 @@ def wire(m):
     """Un mensaje en el formato de la API, con los datos de las herramientas como texto."""
     out = {k: m[k] for k in ("role", "content", "tool_call_id", "reasoning_content") if m.get(k) is not None}
     out.setdefault("content", "")
+    if m.get("images"):  # las imágenes, antes que la pregunta
+        parts = [dict(type="image_url", image_url=dict(url=i)) for i in m["images"]]
+        out["content"] = [*parts, dict(type="text", text=out["content"])] if out["content"] else parts
     if m.get("tool_calls"):
         out["tool_calls"] = []
         for c in m["tool_calls"]:

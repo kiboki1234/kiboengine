@@ -15,6 +15,9 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from . import mirar
+
+
 class Full(ValueError):
     """La conversación no cabe en la memoria del modelo."""
 
@@ -33,6 +36,7 @@ class Call:
     id: str = field(default_factory=lambda: f"call_{uuid.uuid4().hex[:12]}")
     result: str | None = None
     error: str | None = None
+    images: list = field(default_factory=list)  # las que enseña la herramienta al modelo
 
     def message(self):
         text = self.raw if self.arguments is None else json.dumps(self.arguments, ensure_ascii=False)
@@ -343,9 +347,19 @@ def read_messages(asked):
         role, text, calls = m["role"], m.get("content"), m.get("tool_calls")
         if text is None and role == "assistant" and calls:
             text = ""
+        images = list(m.get("images") or ())
+        if isinstance(text, list):
+            text, more = mirar.split(text)
+            images += more
         if not isinstance(text, str):
-            raise ValueError("«content» debe ser un texto")
+            raise ValueError("«content» debe ser un texto o una lista de partes")
         new = dict(role=role, content=text)
+        if images:
+            if role != "user":
+                raise ValueError("Solo los mensajes del usuario llevan imágenes")
+            if len(images) > mirar.MOST or not all(isinstance(i, str) and i.startswith(mirar.START) for i in images):
+                raise ValueError(f"Hasta {mirar.MOST} imágenes por mensaje, como data:image/…;base64,…")
+            new["images"] = images
         if role == "tool":
             if m.get("tool_call_id") not in waiting:
                 raise ValueError("Un mensaje tool necesita el «tool_call_id» de una petición anterior sin resultado")
@@ -368,7 +382,7 @@ def read_messages(asked):
         out.append(new)
     if waiting:
         raise ValueError(f"Falta el resultado de {', '.join(waiting.values())}")
-    if not out or out[-1]["role"] not in ("user", "tool") or (out[-1]["role"] == "user" and not out[-1]["content"].strip()):
+    if not out or out[-1]["role"] not in ("user", "tool") or (out[-1]["role"] == "user" and not out[-1]["content"].strip() and "images" not in out[-1]):
         raise ValueError("El último mensaje debe ser del usuario, o el resultado de una herramienta")
     return out
 

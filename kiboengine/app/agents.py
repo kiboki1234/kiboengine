@@ -17,6 +17,7 @@ from ..agent import NEVER, toolbox
 from ..api import EFFORTS, PACES, Run
 from ..kit import GUIA
 from ..kit.permiso import visible
+from ..mirar import MOST, START, eyes, picture
 from .jobs import HIDDEN
 
 STEPS, LIMIT, SHOWN = 25, 4096, 8000
@@ -107,8 +108,8 @@ class Said:
 class Task:
     """Una petición del usuario, desde que la envía hasta la respuesta."""
 
-    def __init__(self, app, talk, asked, tools, always):
-        self.app, self.talk, self.asked, self.always = app, talk, asked, always
+    def __init__(self, app, talk, asked, tools, always, images=()):
+        self.app, self.talk, self.asked, self.always, self.images = app, talk, asked, always, list(images)
         self.model, self.pace, self.effort = talk["model"], talk["pace"], talk["effort"]
         self.cards, self.functions = T.read_tools(tools)
         self.lines, self.halt, self.speeds, self.view, self.read = queue.Queue(), threading.Event(), [], [], set()
@@ -166,10 +167,10 @@ class Task:
 
     def work(self):
         rules = dict(role="system", content=f"{GUIA}\nCarpeta de trabajo: {self.talk['folder']}")
-        start = [rules, *self.talk["messages"], dict(role="user", content=self.asked)]
+        start = [rules, *self.talk["messages"], dict(role="user", content=self.asked, **(dict(images=self.images) if self.images else {}))]
         run = Run(lambda m: Said(self, m), start, self.cards, self.functions, STEPS, 8000, self.permit)
         begin, error, stopped = time.time(), None, False
-        self.view.append(dict(me=self.asked))
+        self.view.append(dict(me=self.asked, **(dict(pics=self.images) if self.images else {})))
         try:
             for kind, what in run.events():
                 self.note(kind, what)
@@ -210,13 +211,13 @@ class Task:
             self.tell(dict(call=dict(id=what.id, name=what.name, args=args)))
             self.view.append(dict(call=dict(id=what.id, name=what.name, args={k: v[:SHOWN] for k, v in args.items()}, result=None, error=None)))
         else:
-            if not what.error and what.name in ("leer_archivo", "mirar_archivos", "consultar_datos", "leer_imagen"):
+            if not what.error and what.name in ("leer_archivo", "mirar_archivos", "consultar_datos", "leer_imagen", "ver_imagen"):
                 if what.name == "mirar_archivos":  # solo los que de verdad se abrieron
                     names = re.findall(r"^=== (.+)\n(?!No se pudo leer)", what.result, re.M)
                 else:
                     names = [str(what.arguments["archivo"]).replace("\\", "/")]
                 self.read |= set(names)
-            done = dict(result=visible(what.result)[:SHOWN], error=what.error and visible(what.error)[:SHOWN])
+            done = dict(result=visible(what.result)[:SHOWN], error=what.error and visible(what.error)[:SHOWN], **(dict(pics=what.images) if what.images else {}))
             next(v["call"] for v in reversed(self.view) if v.get("call", {}).get("id") == what.id).update(done)
             self.tell(dict(result=dict(done, id=what.id)))
 
@@ -287,10 +288,11 @@ class Agents:
     def tools(self, talk):
         """Las mismas herramientas y permisos mientras no cambie lo que se le deja hacer."""
         ocr = self.app.library.reader()
-        key = talk["id"], talk["folder"], talk["can"], talk["web"], ocr
+        sees = eyes(self.app.library.real(talk["model"])) is not None
+        key = talk["id"], talk["folder"], talk["can"], talk["web"], ocr, sees
         if self.kit is None or self.kit[0] != key:
             can = talk["can"]
-            made = toolbox(talk["folder"], cambiar=can != "leer", ordenes=can == "todo", internet=talk["web"], preguntar=lambda q: self.task.question(q), ocr=ocr, detenida=lambda: self.task is None or self.task.halt.is_set())
+            made = toolbox(talk["folder"], cambiar=can != "leer", ordenes=can == "todo", internet=talk["web"], preguntar=lambda q: self.task.question(q), ocr=ocr, ver=sees, detenida=lambda: self.task is None or self.task.halt.is_set())
             self.kit = key, made, set()
         return self.kit[1:]
 
@@ -299,6 +301,9 @@ class Agents:
         asked, path = str(body["task"]).strip(), self.path(body["id"])
         if not asked:
             raise ValueError("Escribe qué quieres que haga")
+        images = [picture(i) for i in (body.get("images") or [])[:MOST] if str(i).startswith(START)]
+        if images and not eyes(self.app.library.real(str(body["model"]))):
+            raise ValueError("Este modelo no puede ver imágenes. Usa Gemma 4 26B con su pieza para verlas")
         effort, pace, can = body.get("effort", "low"), body.get("pace", "normal"), body.get("can", "leer")
         if effort not in EFFORTS or pace not in PACES or can not in ("leer", "cambiar", "todo"):
             raise ValueError("Opción no válida")
@@ -308,7 +313,7 @@ class Agents:
             if self.task:
                 raise ValueError("Ya hay un agente trabajando. Espera a que termine o detenlo")
             self.app.load(talk["model"], pace)
-            self.task = task = Task(self.app, talk, asked, *self.tools(talk))
+            self.task = task = Task(self.app, talk, asked, *self.tools(talk), images)
 
         def work():
             end = dict(note="", error="La tarea falló", saved=False)

@@ -76,10 +76,11 @@ GEMMA = "google/gemma-4-26B-A4B-it-qat-q4_0"
 CATALOG = [
     text("gpt-oss 120B", "openai/gpt-oss-120b", 65.3, "El más capaz. Razona antes de responder.", per_token_gb=1.9, shared_gb=3.2),
     {
-        **text("Gemma 4 26B", f"{GEMMA}-gguf", 14.5, "De Google. Capaz y rápido: conversa y razona en muchos idiomas.", per_token_gb=0.8, shared_gb=1.6),
+        **text("Gemma 4 26B", f"{GEMMA}-gguf", 15.7, "De Google. Capaz y rápido: conversa, razona en muchos idiomas y ve imágenes.", per_token_gb=0.8, shared_gb=1.6),
+        "eyes_gb": 1.2,
         # Los pesos de 4 bits que publica Google, entrenados para ese formato. El texto que los acompaña está en la otra página.
         "sources": [
-            dict(repo=f"{GEMMA}-gguf", allow=["gemma-4-26B_q4_0-it.gguf"]),
+            dict(repo=f"{GEMMA}-gguf", allow=["gemma-4-26B_q4_0-it.gguf", "gemma-4-26B-it-mmproj.gguf"]),
             dict(repo=f"{GEMMA}-unquantized", allow=["*.json", "*.jinja", "README.md", "LICENSE*"], ignore=["*.index.json"]),
         ],
     },
@@ -508,7 +509,12 @@ def consult_gguf(repo, info, files, wanted=None):
     facts = general.study(None, facts, sizes)
     card, data = gguf_card(chosen, facts, gb), info.card_data or {}
     card.update(license=data.get("license") or "sin indicar", repo=repo, file=chosen, page=f"https://huggingface.co/{repo}", choices=[dict(file=n, gb=round(g, 1)) for n, (_, g) in sorted(options.items(), key=lambda x: x[1][1])])
-    card["sources"] = [dict(repo=repo, allow=[*names, "LICENSE*", "README.md"])]
+    # La pieza que ve imágenes, si la publican. La de 16 bits es la habitual.
+    looks = sorted((n for n in files if n.lower().endswith(".gguf") and "mmproj" in n.lower() and "/" not in n), key=lambda n: ("f16" not in n.lower() or "bf16" in n.lower(), files[n]))[:1]
+    if looks:
+        more = files[looks[0]] / GB
+        card.update(gb=round(card["gb"] + more, 1), total_gb=round(card["total_gb"] + more, 1), sees=True, advice=card["advice"] + " Ve imágenes.")
+    card["sources"] = [dict(repo=repo, allow=[*names, *looks, "LICENSE*", "README.md"])]
     if facts["arch"] == "qwen3moe" and OWN.search(chosen) and len(names) == 1:
         card["sources"] += original(data.get("base_model"))
         if len(card["sources"]) > 1:

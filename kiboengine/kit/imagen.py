@@ -7,6 +7,7 @@ import sys
 import time
 from pathlib import Path
 
+from ..mirar import Picture
 from ..tools import tool
 from .carpeta import Folder
 
@@ -50,6 +51,23 @@ def _read(model, path, page, detail, stopped):
     if data.get("error"):
         raise ValueError(data["error"])
     return data
+
+
+def vista(carpeta):
+    """Ver las imágenes de ``carpeta``, con un modelo que las admita (``engine.accepts_images``)."""
+    folder = Folder(carpeta)
+
+    def ver_imagen(archivo: str) -> str:
+        """Mira una foto, un dibujo o una captura: qué aparece, colores, gráficos o texto corto.
+
+        archivo: el nombre tal como lo da ver_carpeta
+        """
+        path = folder.path(archivo)
+        if path.suffix.lower() not in IMAGES or not path.is_file():
+            raise ValueError("Solo mira imágenes. Para otros archivos usa leer_archivo")
+        return Picture(path, f"La imagen {folder.name(path)} está en el mensaje siguiente")
+
+    return [tool(ver_imagen, ask=False)]
 
 
 def lector(carpeta, modelo, detenida=None):

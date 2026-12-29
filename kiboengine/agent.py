@@ -15,11 +15,13 @@ from pathlib import Path
 NEVER = {"ejecutar_comando", "ejecutar_python"}  # cada orden es distinta: el permiso no vale para la siguiente
 
 
-def toolbox(carpeta, *, cambiar=True, ordenes=True, internet=True, preguntar=None, ocr=None, detenida=None):
-    """Las herramientas de un agente que trabaja en ``carpeta``, según lo que se le deje hacer. ``ocr``: carpeta de Unlimited-OCR."""
+def toolbox(carpeta, *, cambiar=True, ordenes=True, internet=True, preguntar=None, ocr=None, detenida=None, ver=False):
+    """Las herramientas de un agente que trabaja en ``carpeta``, según lo que se le deje hacer. ``ocr``: carpeta de Unlimited-OCR. ``ver``: si el modelo ve imágenes."""
     from . import kit
 
     tools = [*kit.archivos(carpeta, cambiar=cambiar), *kit.datos(carpeta), kit.calcular, kit.calcular_fecha, kit.plan(), *kit.notas(carpeta)[not cambiar :]]
+    if ver:
+        tools += kit.vista(carpeta)
     if ocr:
         tools += kit.lector(carpeta, ocr, detenida)
     if ordenes:
@@ -97,12 +99,13 @@ def main(argv=None):
     a = p.parse_args(argv)
     from . import kit
     from .api import Engine
+    from .mirar import eyes
     from .tuning import place
 
     if not a.carpeta.is_dir():
         p.error(f"No existe la carpeta {a.carpeta}")
     question = None if a.tarea else lambda q: input(f"\n\n  El agente pregunta: {q}\n  Respuesta: ")
-    tools = toolbox(a.carpeta, cambiar=not a.solo_leer, ordenes=not a.solo_leer, internet=not a.sin_internet, preguntar=question, ocr=a.ocr)
+    tools = toolbox(a.carpeta, cambiar=not a.solo_leer, ordenes=not a.solo_leer, internet=not a.sin_internet, preguntar=question, ocr=a.ocr, ver=eyes(a.model) is not None)
     servers = []
     try:
         for order in a.mcp:

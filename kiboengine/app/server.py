@@ -23,6 +23,7 @@ import psutil
 from .. import __version__, memo, sampling, tuning
 from ..dialog import accepts_tools
 from ..hilo import TITLES, Hilo
+from ..mirar import eyes
 from ..tools import read_messages, read_tools
 from ..tuning import read_gpu
 from .agents import Agents, pick
@@ -170,12 +171,20 @@ class App:
     def models(self):
         if self.machine.disk is None and not self.busy():
             self.machine.measure()
-        have = [dict(self.judge(c), tools=c["tools"] if c.get("mode") == "general" else c["kind"] == "texto" and accepts_tools(self.library.real(c["id"]))) for c in self.library.installed()]
+        have = [dict(self.judge(c), tools=c["tools"] if c.get("mode") == "general" else c["kind"] == "texto" and accepts_tools(self.library.real(c["id"])), **self.sight(c)) for c in self.library.installed()]
         listed, ids = [self.judge(c) for c in CATALOG], {c["id"] for c in have}
         best = recommend([c for c in listed if c["kind"] == "texto" and not c.get("check")])
         return dict(
             installed=have, catalog=[c for c in listed if c["id"] not in ids], best=best, machine=self.machine.view(self.gpu), places=self.library.places()
         )
+
+    def sight(self, card):
+        """Si el modelo ve imágenes y, si no, cuánto ocupa la pieza que le falta."""
+        if card.get("mode") not in ("enjambre", "general"):
+            return {}
+        listed = next((c for c in CATALOG if c["id"] == card["id"]), {})
+        sees = eyes(self.library.real(card["id"])) is not None
+        return dict(sees=sees, eyes_gb=None if sees or card.get("linked") else listed.get("eyes_gb"))
 
     def relocate(self, body):
         """Cambia la carpeta de las descargas, o deja de mirar una anterior."""
@@ -437,7 +446,7 @@ class Handler(BaseHTTPRequestHandler):
         path, app = unquote(urlsplit(self.path).path), self.app
         if path == "/":
             return self.file(WEB / "index.html")
-        if path in ("/app.js", "/agentes.js", "/voz.js", "/ajustes.js", "/tema.js", "/visor.js", "/estilo.css", "/icono.svg", "/investigacion.html", "/investigacion.js", "/investigacion.json"):
+        if path in ("/app.js", "/agentes.js", "/voz.js", "/ajustes.js", "/imagenes.js", "/tema.js", "/visor.js", "/estilo.css", "/icono.svg", "/investigacion.html", "/investigacion.js", "/investigacion.json"):
             return self.file(WEB / path[1:])
         if path == "/api/estado":
             app.seen = time.time()
@@ -639,12 +648,7 @@ class Handler(BaseHTTPRequestHandler):
         if body.get("tools") and choice == "auto":
             tools = read_tools(body["tools"])[0]
         for m in body["messages"]:
-            content = m.get("content")
-            if isinstance(content, list):  # formato por partes de la API de OpenAI
-                if any(p.get("type") != "text" for p in content):
-                    raise ValueError("Solo se admite texto")
-                content = "".join(p["text"] for p in content)
-            messages.append(dict(m, role="system" if m["role"] == "developer" else m["role"], content=content))
+            messages.append(dict(m, role="system" if m["role"] == "developer" else m["role"]))
         messages = read_messages(messages)
         limit = self.limit(body)
         effort = body.get("reasoning_effort") or body.get("effort") or "low"

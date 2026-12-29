@@ -55,6 +55,7 @@ print(engine.chat(messages))
 
 | Opción | Por defecto | Qué hace |
 |---|---|---|
+| `images` | ninguna | Imágenes para el último mensaje: rutas, bytes o imágenes de Pillow |
 | `max_tokens` | 4096 | Tokens que puede escribir, contando el razonamiento |
 | `effort` | `"low"` | Cuánto razona antes: `"low"`, `"medium"` o `"high"` |
 | `temperature` | 0 | Con 0 elige siempre la palabra más probable. Hasta 2 |
@@ -62,6 +63,16 @@ print(engine.chat(messages))
 | `seed` | al azar | Con el mismo número, la misma elección |
 
 La respuesta se recorre mientras se escribe. `reply.text` espera al final, `reply.thinking` da el razonamiento, `reply.pieces()` da los dos en orden y `reply.stats` las cifras. `engine.stop()` la detiene, también desde otro hilo.
+
+**Imágenes.** Funcionan con los modelos que tienen al lado su archivo `mmproj`, como Gemma 4 26B:
+
+```python
+with Engine("models/gemma-4-26B-A4B-it-qat-q4_0-gguf") as engine:
+    print(engine.accepts_images)
+    print(engine.chat("¿Qué dice este recibo?", images=["recibo.jpg"]))
+```
+
+`engine.run` acepta lo mismo. También valen dentro de los mensajes, en el formato de OpenAI (`image_url` con `data:image/…`), y así las recibe el servidor local. La primera imagen de una conversación vuelve a cargar el modelo, porque la parte que ve la ejecuta llama.cpp. Necesita `pip install pillow`. Las direcciones de internet no se abren: guarda antes la imagen.
 
 **Una pregunta cada vez.** Si haces otra pregunta con una respuesta a medias, la anterior se corta. Si varios hilos usan el mismo motor, ponlos en cola. Un segundo motor en el mismo equipo duplica la memoria.
 
@@ -124,6 +135,7 @@ engine.run(tarea, tools=[*archivos("D:/Notas", cambiar=True), calcular], confirm
 | Del kit | Herramientas | ¿Pide permiso? |
 |---|---|---|
 | `archivos(carpeta)` | Ver la carpeta, leer (texto, código, Word, Excel, PowerPoint y PDF) y buscar texto | No |
+| `vista(carpeta)` | Mirar las fotos y capturas de la carpeta. Solo con un modelo que vea imágenes | No |
 | `lector(carpeta, modelo)` | Leer fotos, capturas y PDF escaneados con [Unlimited-OCR](https://huggingface.co/baidu/Unlimited-OCR). `modelo` es su carpeta | No |
 | `archivos(carpeta, cambiar=True)` | Además: escribir, editar, mover y borrar | Sí |
 | `datos(carpeta)` | Consultar con SQL un CSV, un Excel o una base SQLite, sin cambiarlos | No |

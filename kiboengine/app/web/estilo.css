@@ -333,3 +333,11 @@ dialog .row{justify-content:flex-end;margin-top:16px}
 #mic-level{display:block;height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin:0 0 16px;max-width:420px}#mic-level[hidden]{display:none}#mic-level u{display:block;height:100%;width:0;background:var(--mango);transition:width .06s linear}
 #mic-fix{margin:0 0 16px;padding-left:20px;max-width:66ch}#mic-fix li{margin:6px 0}#mic-check .row{flex-wrap:wrap}#mic-check p.error{color:var(--coral)}
 .link{background:none;border:0;padding:0;color:var(--link);text-decoration:underline;cursor:pointer;font:inherit}
+
+/* Imágenes en los mensajes */
+.attached{gap:8px!important;padding:8px 10px 2px}.attached[hidden]{display:none!important}.attached span{position:relative}.attached img{display:block;width:64px;height:64px;object-fit:cover;border-radius:12px;border:1px solid var(--line)}
+.attached button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--sheet);color:var(--ink);line-height:1;font-size:14px;cursor:pointer}
+.pics{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 8px}.pics img{max-width:min(280px,100%);max-height:220px;border-radius:12px;cursor:zoom-in;display:block}.steps details .pics{margin:4px 0 12px 27px}.steps .pics img{max-height:150px}
+:is(#ask,#order).over{border-color:var(--mango);box-shadow:0 0 0 3px color-mix(in srgb,var(--mango) 25%,transparent)}
+#photo{padding:0;border:0;background:none;max-width:94vw;max-height:94vh;cursor:zoom-out}#photo img{display:block;max-width:94vw;max-height:94vh;border-radius:10px}#photo::backdrop{background:rgba(0,0,0,.75)}
+:is(#ask,#order) select{field-sizing:content}:is(#chat-state,#agent-state){flex:1 1 60px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}

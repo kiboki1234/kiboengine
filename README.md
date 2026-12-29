@@ -107,6 +107,8 @@ with Engine("models/gpt-oss-20b") as engine:
         print(text, end="", flush=True)
 ```
 
+Con un modelo que vea imágenes, como Gemma 4 26B, se le pueden enseñar: `engine.chat("¿Qué ves?", images=["foto.jpg"])`.
+
 También crea agentes: el modelo lee archivos, consulta tablas, ejecuta código o busca en Wikipedia, y pide permiso antes de cambiar algo. Admite herramientas de otros programas con MCP.
 
 ```

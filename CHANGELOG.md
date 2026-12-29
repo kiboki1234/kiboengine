@@ -2,6 +2,10 @@
 
 ## 0.31.1
 
+- **Imágenes en Texto, en Agentes y en la librería**, con los modelos que tienen su archivo `mmproj`, como Gemma 4 26B. Se adjuntan, se pegan o se arrastran, y el agente puede mirar las de su carpeta con `ver_imagen`. En la librería: `engine.chat("¿Qué ves?", images=["foto.jpg"])`, y lo mismo en `run`.
+- Quien ya tenía Gemma puede añadir solo la parte que ve, 1,2 GB, desde Biblioteca. Al pegar el enlace de un GGUF de Hugging Face también se descarga esa parte si existe.
+- **Corregido: los modelos densos que casi caben en la RAM iban hasta 11 veces más lentos que con llama.cpp de fábrica**, por el tope de memoria. Ahora el tope no se aplica si faltan menos de 5 GiB.
+- Experimento: `kiboengine.pareja` ejecuta un modelo denso original desde el disco y revisa en cada pasada varias palabras propuestas por su versión comprimida.
 - **Nuevo apartado Ajustes**, con todo en un sitio: tema, modo, razonamiento, permisos de los agentes, micrófono, voz, carpetas, motor y datos guardados. Lo que estaba en Este PC y en Biblioteca se ha movido aquí.
 - **Prueba del micrófono**: muestra si te oye, deja elegir cuál usar y, si falla, dice por qué y cómo arreglarlo.
 - Dictar ya no se rinde al primer fallo: si el micrófono no admite los ajustes pedidos, prueba con el de Windows y sin ajustes.

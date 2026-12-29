@@ -15,6 +15,7 @@ from pathlib import Path
 import psutil
 
 from ..dialog import Interrupted, SwarmChat, UniversalChat
+from ..mirar import Seeing
 from ..tools import Full
 
 MIB = 2**20
@@ -43,12 +44,16 @@ def main(argv=None):
             out.flush()
 
     try:
-        if a.mode == "enjambre":
-            chat = SwarmChat(a.model, a.context, tell, a.pace, a.memo, a.hilo)
-        elif a.mode == "general":
-            from ..general import GeneralChat
+        if a.mode in ("enjambre", "general"):
 
-            chat = GeneralChat(a.model, a.context, tell, a.pace)
+            def make():
+                if a.mode == "enjambre":
+                    return SwarmChat(a.model, a.context, tell, a.pace, a.memo, a.hilo)
+                from ..general import GeneralChat
+
+                return GeneralChat(a.model, a.context, tell, a.pace)
+
+            chat = Seeing(make, a.model, a.context, tell, a.pace)
         else:
             psutil.Process().nice(psutil.BELOW_NORMAL_PRIORITY_CLASS if os.name == "nt" else 10)
             chat = UniversalChat(a.model, a.context, tell)
@@ -101,7 +106,7 @@ def main(argv=None):
             import traceback
 
             traceback.print_exc()
-            if isinstance(chat, SwarmChat):
+            if isinstance(getattr(chat, "chat", None), SwarmChat):
                 chat.talk.clear()
                 chat.seen = chat.trail = None
             full = dict(full=True) if isinstance(exc, Full) else {}
