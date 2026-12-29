@@ -264,12 +264,3 @@ def test_a_short_window_is_not_counted_as_a_long_one():
     assert plan["context"] == 32768 and plan["eyes_card"] and "--moe-cache-fit" in args
     args, plan = general.arrange("m", s, dict(pc, vram=0), chosen={}, eyes=1139 * m)
     assert plan["context"] == 32768 and not plan["eyes_card"]
-
-
-def test_the_file_is_read_ahead(tmp_path):
-    (tmp_path / "a").write_bytes(b"x" * 40_000_000)
-    over = threading.Event()
-    for t in general.warm([tmp_path / "a"], 10**9, over):
-        t.join(20)
-        assert not t.is_alive()
-    assert len(general.warm([tmp_path / "a"], 0, over)) == 4

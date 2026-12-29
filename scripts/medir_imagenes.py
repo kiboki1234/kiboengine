@@ -19,12 +19,13 @@ from probar_imagenes import MODEL, draw, font  # noqa: E402
 from kiboengine import general, mirar  # noqa: E402
 from kiboengine.tuning import read_gpu  # noqa: E402
 
-WAYS = [  # nombre, modo, tokens de conversación, leer antes el archivo, quitar o poner argumentos
-    ("nuevo-ultra", "ultra", 32768, True, None),
-    ("nuevo-ultra-sin-lectura", "ultra", 32768, False, None),
-    ("nuevo-normal", "normal", 32768, True, None),
-    ("palabras-en-tarjeta", "ultra", 32768, True, "tabla"),
-    ("nuevo-ultra-otra-vez", "ultra", 32768, True, None),
+TABLE, SMALL = "palabras en la tarjeta", ["--ubatch-size", "320"]
+EIGHT = ["--cache-type-k", "q8_0", "--cache-type-v", "q8_0"]
+WAYS = [  # nombre, modo, tokens de conversación, qué cambia
+    ("8k-palabras-tarjeta", "ultra", 8192, [TABLE, *SMALL]),
+    ("16k-conversacion-8bits", "ultra", 16384, [TABLE, *SMALL, *EIGHT]),
+    ("16k-actual", "ultra", 16384, []),
+    ("8k-palabras-tarjeta-normal", "normal", 8192, [TABLE, *SMALL]),
 ]
 
 
@@ -60,25 +61,25 @@ def main():
     receipt(photos / "recibo.png")
     log = (out / "registro.txt").open("w", encoding="utf-8")
     sys.stderr = log
-    ours, warm, piece = general.arrange, general.warm, mirar.eyes(MODEL)
+    ours, piece = general.arrange, mirar.eyes(MODEL)
     if piece is None:
         return print("Falta la parte que ve imágenes: ejecuta antes GEMMA-IMAGENES.cmd")
     asks = [
         ("figuras", "¿Cuántos círculos y cuántos cuadrados hay, y de qué color?", "figuras.png"),
         ("recibo", "¿Cuál es el número de factura, la fecha y el total?", "recibo.png"),
+        ("largo", (ROOT / "README.md").read_text(encoding="utf-8")[:8000] + "\n\nResume este texto en tres oraciones.", None),
         ("texto", "¿Por qué cambia la duración del día a lo largo del año? Explícalo en tres oraciones.", None),
     ]
-    for name, pace, context, first_read, change in WAYS:
+    for name, pace, context, change in WAYS:
         print(f"\n=== {name} ===", flush=True)
         print(f"\n=== {name} ===", file=log, flush=True)
-        general.warm = warm if first_read else lambda *_: []
 
         def arrange(*a, change=change, **k):
             args, setup = ours(*a, **k)
-            if change == "tabla" and "--override-tensor" in args:
+            if TABLE in change and "--override-tensor" in args:
                 at = args.index("--override-tensor")
                 del args[at : at + 2]
-            return args, setup
+            return [*args, *(x for x in change if x != TABLE)], setup
 
         general.arrange = arrange
         before, low, over = read_gpu(), [1e9], threading.Event()

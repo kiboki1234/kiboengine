@@ -322,40 +322,6 @@ REASONS = (
 )
 
 
-def warm(paths, room, over):
-    """Lee los archivos seguidos mientras llama.cpp arranca, hasta ``room`` bytes. Quedan en la memoria que Windows usa para el disco,
-    que puede dar a otro programa en cualquier momento. Sin esto, la primera pregunta los va leyendo a saltos."""
-    jobs, step = [], 16 * MIB
-    for path in paths:
-        size = Path(path).stat().st_size
-        jobs += [(path, at) for at in range(0, size, step)]
-    jobs = iter(jobs[: max(0, int(room // step))])
-    lock = threading.Lock()
-
-    def read():
-        files, box = {}, bytearray(step)
-        try:
-            while not over.is_set():
-                with lock:
-                    job = next(jobs, None)
-                if job is None:
-                    return
-                if job[0] not in files:
-                    files[job[0]] = open(job[0], "rb", buffering=0)  # noqa: SIM115
-                files[job[0]].seek(job[1])
-                files[job[0]].readinto(box)
-        except OSError:  # es solo una ayuda
-            pass
-        finally:
-            for f in files.values():
-                f.close()
-
-    out = [threading.Thread(target=read, daemon=True) for _ in range(4)]
-    for t in out:
-        t.start()
-    return out
-
-
 class GeneralChat:
     """Una conversación con llama.cpp. Tiene la misma forma que las de ``dialog.py``."""
 
@@ -384,9 +350,7 @@ class GeneralChat:
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
-        calm, self.over = gentle and pace != "ultra", threading.Event()
-        if self.facts["experts"] and not self.setup["fits"]:
-            warm([*([eyes] if eyes else ()), *parts(path)], (pc["free"] - 2) * GIB, self.over)
+        calm = gentle and pace != "ultra"
         self.process = subprocess.Popen(
             [str(program), *args, "--host", "127.0.0.1", "--port", str(self.port)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, encoding="utf-8", errors="replace", cwd=program.parent, env={**os.environ, **WAYS[self.way], "LLAMA_ARG_OFFLINE": "1", "LLAMA_API_KEY": self.key}, **hidden(),
@@ -526,7 +490,6 @@ class GeneralChat:
                 pass
 
     def close(self):
-        self.over.set()
         atexit.unregister(self.close)
         if self.process.poll() is None:
             self.process.terminate()
