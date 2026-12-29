@@ -1,6 +1,7 @@
 """Modelos instalados, catálogo y comprobación de modelos de Hugging Face. No carga PyTorch."""
 
 import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -170,11 +171,19 @@ for entry in CATALOG:
 KINDS = {"general": "texto", "lector": "lector", "enjambre": "texto", "universal": "texto", "video-grande": "video", "video-imagen": "video", "imagen": "imagen", "3d": "3d", "video": "video"}
 
 
-def folder_bytes(folder):
+def target(entry):
+    """La carpeta con los archivos de un modelo, si está fuera de la biblioteca."""
+    try:
+        return Path(json.loads((entry / LINK).read_text(encoding="utf-8"))["carpeta"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return entry
+
+
+def folder_bytes(folder, links=False):
     total = 0
     for p in Path(folder).rglob("*"):
         try:
-            if p.is_file() and not p.is_symlink():
+            if p.is_file() and (links or not p.is_symlink()):
                 total += p.stat().st_size
         except OSError:
             pass
@@ -196,21 +205,96 @@ def missing(folder):
 
 
 class Library:
-    def __init__(self, models):
-        self.models = Path(models)
-        self.models.mkdir(parents=True, exist_ok=True)
+    """Los modelos de este PC. Los nuevos van a ``models``; los que haya en ``others`` se siguen viendo."""
+
+    def __init__(self, models, settings=None):
+        self.usual, self.settings, self.lost = Path(models), settings and Path(settings), None
         self.known = {}  # carpeta -> (huella, ficha)
+        try:
+            saved = json.loads(self.settings.read_text(encoding="utf-8")) if self.settings else {}
+        except (OSError, ValueError):
+            saved = {}
+        self.models, self.others = Path(saved.get("descargas") or models), [Path(p) for p in saved.get("otras") or ()]
+        try:
+            self.models.mkdir(parents=True, exist_ok=True)
+        except OSError:  # un disco que hoy no está conectado
+            self.lost, self.models = self.models, self.usual
+            self.models.mkdir(parents=True, exist_ok=True)
+
+    def roots(self):
+        """Carpetas que se miran, sin repetir. La primera recibe las descargas."""
+        out = {}
+        for p in (self.models, self.usual, *self.others):
+            if p.is_dir():
+                out.setdefault(os.path.normcase(p.resolve()), p)
+        return list(out.values())
 
     def path(self, name):
         """Carpeta de un modelo. Rechaza cualquier nombre que salga de la biblioteca."""
         if not re.fullmatch(r"[\w][\w.-]*", name or ""):
             raise ValueError("Nombre de modelo no válido")
-        return self.models / name
+        return next((r / name for r in self.roots() if (r / name).is_dir()), self.models / name)
 
-    def describe(self, folder):
-        stamp = tuple(
+    def real(self, name):
+        """Dónde están de verdad los archivos: en la biblioteca o en otra carpeta del usuario."""
+        return target(self.path(name))
+
+    def known_places(self):
+        """Los archivos y carpetas de fuera que ya se añadieron."""
+        out = set()
+        for link in (link for r in self.roots() for link in r.glob(f"*/{LINK}")):
+            try:
+                out |= {os.path.normcase(Path(v).resolve()) for v in json.loads(link.read_text(encoding="utf-8")).values()}
+            except (OSError, ValueError, TypeError, AttributeError):
+                continue
+        return out
+
+    def store(self, models, others):
+        self.settings.parent.mkdir(parents=True, exist_ok=True)
+        self.settings.write_text(json.dumps(dict(descargas=str(models), otras=[str(p) for p in others]), ensure_ascii=False, indent=1), encoding="utf-8")
+        self.models, self.others, self.lost, self.known = models, others, None, {}
+
+    def move(self, folder):
+        """Cambia dónde se guardan las próximas descargas. Lo ya descargado no se toca y se sigue viendo."""
+        folder = Path(str(folder).strip().strip('"')).expanduser()
+        if not folder.is_absolute():
+            raise ValueError("Escribe la ruta completa, por ejemplo D:\\Modelos")
+        if folder == Path(folder.anchor):  # no dejar los modelos sueltos en la raíz del disco
+            folder = folder / "KiboEngine" / "models"
+        elif (folder / "models").is_dir():  # la carpeta de otra instalación de KiboEngine
+            folder = folder / "models"
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            probe = folder / ".kibo-prueba"
+            probe.write_bytes(b"1")
+            probe.unlink()
+        except OSError as exc:
+            raise ValueError(f"No se puede escribir en {folder}. Elige otra carpeta") from exc
+        folder = folder.resolve()
+        self.store(folder, [p for p in dict.fromkeys([self.models, *self.others]) if p.resolve() != folder])
+        return folder
+
+    def forget(self, folder):
+        """Deja de mirar una carpeta anterior. No borra nada."""
+        if Path(folder) == self.usual:
+            raise ValueError("Esa es la carpeta principal de KiboEngine")
+        self.store(self.models, [p for p in self.others if p != Path(folder)])
+
+    def places(self):
+        def count(root):
+            return sum(p.is_dir() and not p.name.startswith(".") for p in root.iterdir())
+
+        rest = [r for r in self.roots() if r.resolve() != self.models.resolve()]
+        return dict(current=str(self.models), lost=str(self.lost) if self.lost else None, others=[dict(path=str(r), models=count(r), fixed=r == self.usual) for r in rest if count(r)])
+
+    def describe(self, entry):
+        folder = target(entry)
+        there = folder.is_dir()
+        stamp = str(entry), there, tuple(
             (p.name, p.stat().st_mtime_ns) for p in sorted(folder.iterdir()) if p.name != ".cache" and p.name != MARK
-        ), (folder / MARK).exists()
+        ) if there else (), (folder / MARK).exists()  # fmt: skip
+        if folder != entry:  # la ficha lleva el nombre con el que se añadió, no el de su carpeta
+            return self.outside(entry, folder, stamp)
         if self.known.get(folder.name, (None,))[0] == stamp:
             return self.known[folder.name][1]
         listed = next((c for c in CATALOG if c["id"] == folder.name), None)
@@ -232,7 +316,7 @@ class Library:
             card["problem"] = f"Faltan {len(absent)} archivos de pesos"
         elif card["mode"] == "imagen" and not (folder / DRAWING).exists():
             card["problem"] = "Falta el adaptador de cuatro pasos"
-        elif card["mode"] in ("video-grande", "video-imagen") and not (self.models / WAN5 / "text_encoder").is_dir():
+        elif card["mode"] in ("video-grande", "video-imagen") and not (self.path(WAN5) / "text_encoder").is_dir():
             card["problem"] = "Falta el codificador de texto"
         elif card["mode"] == "video" or folder.name == WAN5:
             card.update(kind="video", name="Wan 2.2 5B", part=True, problem=None)
@@ -244,17 +328,39 @@ class Library:
             card["kind"] = "texto"
         card["gb"] = round(folder_bytes(folder) / GB, 1)
         if (folder / LINK).is_file():
-            card.update(gb=card.get("total_gb", 0), linked=True, note=card["note"] or "Está en otra carpeta de este PC. Borrarlo aquí no borra el archivo.")
+            card.update(gb=card.get("total_gb", 0), linked=True, note=card["note"] or "Está en otra carpeta de este PC. Quitarlo aquí no borra el archivo.")
         if card["problem"] == general.MISSING:  # puede instalarse en cualquier momento
             return card
         self.known[folder.name] = stamp, card
         return card
 
+    def outside(self, entry, folder, stamp):
+        """Ficha de un modelo que está en otra carpeta de este PC, con sus archivos completos."""
+        if self.known.get(entry.name, (None,))[0] == stamp:
+            return self.known[entry.name][1]
+        card = dict(id=entry.name, name=entry.name, note="Está en otra carpeta de este PC. Quitarlo aquí no borra sus archivos.", license="", linked=True, incomplete=False, problem=None, gb=0)
+        try:
+            if not folder.is_dir():
+                raise ValueError(f"Ya no está la carpeta {folder}")
+            plan = inspect(folder)
+            card.update(plan, kind=KINDS[plan["mode"]], gb=round(folder_bytes(folder, links=True) / GB, 1))
+            if plan["mode"] == "enjambre":
+                from ..swarm import weight_sizes
+
+                card["shared_gb"] = round(weight_sizes(folder)[1] / GB, 1)
+        except (ValueError, OSError, KeyError) as exc:
+            card.update(mode=None, kind="texto", problem=str(exc))
+        self.known[entry.name] = stamp, card
+        return card
+
     def installed(self):
-        out = []
-        for folder in sorted(self.models.iterdir()):
+        out, seen = [], set()
+        for folder in sorted((p for r in self.roots() for p in r.iterdir()), key=lambda p: p.name):
+            if folder.name in seen:
+                continue
             signs = ("config.json", "model_index.json", MARK, LINK, "text_encoder", "split_files")
             if folder.is_dir() and (any((folder / s).exists() for s in signs) or any(any(folder.glob(p)) for p in ("hunyuan3d-dit*", "*.gguf", "*/*.gguf"))):
+                seen.add(folder.name)
                 out.append(self.describe(folder))
         return out
 
@@ -267,30 +373,31 @@ class Library:
             raise ValueError(f"{card['name']}: {card['problem']}")
         if card["mode"] not in modes:
             raise ValueError(f"{card['name']} no sirve para esto")
-        return folder, card
+        return target(folder), card
 
     def link(self, card):
-        """Añade un GGUF que ya está en este PC, sin copiarlo."""
-        folder = self.path(card["id"])
+        """Añade un modelo que ya está en este PC, sin copiarlo."""
+        folder = self.models / self.path(card["id"]).name
         folder.mkdir()
-        (folder / LINK).write_text(json.dumps(dict(archivo=card["local"]), ensure_ascii=False), encoding="utf-8")
+        where = dict(archivo=card["local"]) if card.get("local") else dict(carpeta=card["folder"])
+        (folder / LINK).write_text(json.dumps(where, ensure_ascii=False), encoding="utf-8")
 
     def reader(self):
         """La carpeta del modelo que lee imágenes, si está instalado y completo."""
-        return next((self.models / c["id"] for c in self.installed() if c["mode"] == "lector" and not c["problem"]), None)
+        return next((self.real(c["id"]) for c in self.installed() if c["mode"] == "lector" and not c["problem"]), None)
 
     def continuer(self):
         """Modelo que arranca desde una imagen, si está instalado y completo."""
         card = next((c for c in self.installed() if c["mode"] == "video-imagen" and not c["problem"]), None)
         if card is None:
             raise ValueError("Para seguir la misma toma o partir de una imagen hace falta «Wan 2.2 A14B desde imagen». Descárgalo en Modelos")
-        return self.models / card["id"], card
+        return self.real(card["id"]), card
 
     def remove(self, name):
         folder = self.path(name)
         if folder.is_symlink() or not folder.is_dir():
             raise ValueError(f"{name} no está instalado")
-        if name == WAN5 and any((self.models / n).is_dir() for n in (WAN14, WAN_IMAGE)):
+        if name == WAN5 and any(self.path(n).is_dir() for n in (WAN14, WAN_IMAGE)):
             raise ValueError("Wan 2.2 A14B usa este codificador de texto. Borra antes Wan 2.2 A14B")
         shutil.rmtree(folder)
         self.known.pop(name, None)
@@ -364,7 +471,7 @@ def consult_local(path):
         path = path.with_name(f"{m[1]}-00001-of-{m[2]}.gguf")
     facts = general.study(path)
     card = gguf_card(m[1] if m else path.stem, facts, sum(p.stat().st_size for p in general.parts(path)) / GB)
-    return {**card, "license": "archivo de este PC", "local": str(path.resolve())}
+    return {**card, "license": "archivo de este PC", "local": os.path.abspath(path)}
 
 
 def consult_gguf(repo, info, files, wanted=None):

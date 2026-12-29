@@ -153,6 +153,16 @@
     <h2 id="models-title">Tus modelos, a escala de tu memoria</h2>
     <p class="hint" id="scale-text"></p>
     <div id="library"></div>
+    <div id="places">
+      <h2>Dónde están tus modelos</h2>
+      <p id="places-now"></p>
+      <div id="places-old"></div>
+      <div class="row"><button type="button" id="places-change" class="quiet">Cambiar carpeta de descargas</button><button type="button" id="search-all" class="main">Buscar modelos en este PC</button><button type="button" id="search-pick" class="quiet">Buscar en una carpeta</button></div>
+      <form id="places-type" class="row" hidden><input placeholder="D:\Modelos" aria-label="Ruta de la carpeta"><button class="main">Usar esta carpeta</button></form>
+      <p class="error" role="alert"></p>
+      <div id="search-live" hidden><p class="hint" role="status"></p><button type="button" id="search-stop" class="quiet">Detener</button></div>
+      <div id="search-found"></div>
+    </div>
     <h2>Biblioteca</h2>
     <p class="hint">Modelos que KiboEngine sabe ejecutar. Se descargan de la página de quien los publica. Los de 4 bits ocupan mucho menos y pierden algo de precisión.</p>
     <div id="shelf-tools"><input id="shelf-text" type="search" placeholder="Buscar en la biblioteca" aria-label="Buscar en la biblioteca"><select id="shelf-use" aria-label="Para qué"><option value="">Para todo</option><option value="conversar">Conversar</option><option value="razonar">Razonar</option><option value="programar">Programar</option><option value="imagen">Crear imágenes</option><option value="video">Crear vídeo</option><option value="3d">Crear 3D</option><option value="lector">Leer imágenes</option></select></div>

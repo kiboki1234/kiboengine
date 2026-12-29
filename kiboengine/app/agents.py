@@ -23,7 +23,7 @@ STEPS, LIMIT, SHOWN = 25, 4096, 8000
 PICK = (  # la ventana de Windows para elegir una carpeta, por delante de las demás
     "[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Windows.Forms;"
     "$o=New-Object System.Windows.Forms.Form -Property @{TopMost=$true;ShowInTaskbar=$false};"
-    "$d=New-Object System.Windows.Forms.FolderBrowserDialog;$d.Description='Carpeta en la que trabajará el agente';"
+    "$d=New-Object System.Windows.Forms.FolderBrowserDialog;$d.Description='TITULO';"
     "if($d.ShowDialog($o) -eq 'OK'){[Console]::Write($d.SelectedPath)}"
 )
 
@@ -46,11 +46,11 @@ def workplace(text):
     return path
 
 
-def pick():
+def pick(title="Carpeta en la que trabajará el agente"):
     """Abre la ventana de Windows para elegir una carpeta. Vacío si se cancela."""
     if os.name != "nt":
         raise ValueError("Escribe la ruta de la carpeta")
-    done = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", PICK], capture_output=True, encoding="utf-8", errors="replace", timeout=600, check=False, **HIDDEN)
+    done = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", PICK.replace("TITULO", title)], capture_output=True, encoding="utf-8", errors="replace", timeout=600, check=False, **HIDDEN)
     if done.returncode:
         raise ValueError("No se pudo abrir la ventana. Escribe la ruta de la carpeta")
     return done.stdout.strip()

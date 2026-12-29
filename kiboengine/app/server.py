@@ -28,6 +28,7 @@ from ..tuning import read_gpu
 from .agents import Agents, pick
 from .bench import Bench
 from .components import Graphics, driver
+from .finder import Finder
 from .gauge import Gauge
 from .jobs import IDLE, Chat, Downloads, Runner
 from .library import CATALOG, Library, consult
@@ -55,7 +56,8 @@ class App:
         self.hilo = Hilo(self.home / "memoria" / "hilo.sqlite")  # lo resumido de las conversaciones largas
         self.log_path = self.home / "app.log"
         self.log = open(self.log_path, "a", encoding="utf-8")  # noqa: SIM115
-        self.library = Library(models or self.home / "models")
+        self.library = Library(models or self.home / "models", self.home / "carpetas.json")
+        self.finder = Finder(self.library)
         self.lock, self.chat, self.seen = threading.RLock(), None, time.time()
         self.runner = Runner(self.data, self.library, self.unload, self.log)
         self.downloads = Downloads(self.library, self.log)
@@ -159,17 +161,48 @@ class App:
             jobs=[j.view() for j in sorted(self.runner.jobs.values(), key=lambda j: -j["created"])],
             downloads=self.downloads.view(),
             download_errors=self.downloads.errors,
+            search=self.finder.view(),
         )
 
     def models(self):
         if self.machine.disk is None and not self.busy():
             self.machine.measure()
-        have = [dict(self.judge(c), tools=c["tools"] if c.get("mode") == "general" else c["kind"] == "texto" and accepts_tools(self.library.path(c["id"]))) for c in self.library.installed()]
+        have = [dict(self.judge(c), tools=c["tools"] if c.get("mode") == "general" else c["kind"] == "texto" and accepts_tools(self.library.real(c["id"]))) for c in self.library.installed()]
         listed, ids = [self.judge(c) for c in CATALOG], {c["id"] for c in have}
         best = recommend([c for c in listed if c["kind"] == "texto" and not c.get("check")])
         return dict(
-            installed=have, catalog=[c for c in listed if c["id"] not in ids], best=best, machine=self.machine.view(self.gpu)
+            installed=have, catalog=[c for c in listed if c["id"] not in ids], best=best, machine=self.machine.view(self.gpu), places=self.library.places()
         )
+
+    def relocate(self, body):
+        """Cambia la carpeta de las descargas, o deja de mirar una anterior."""
+        if self.downloads.active:
+            raise ValueError("Hay una descarga en marcha. Espera a que termine o ponla en pausa")
+        if self.busy():
+            raise ValueError("Espera a que termine el trabajo en curso para cambiar de carpeta")
+        if body.get("forget"):
+            self.library.forget(body["forget"])
+        else:
+            folder = body.get("folder") or pick("Carpeta donde se guardarán los modelos que descargues")
+            if not folder:  # se cerró la ventana sin elegir
+                return self.library.places()
+            self.unload()
+            self.library.move(folder)
+            self.machine = Machine(self.home, self.library.models)
+            self.machine.disk = None  # puede ser otro disco: se mide otra vez
+            self.gauge = Gauge(self.library.models)
+        return self.library.places()
+
+    def search(self, body):
+        """Busca modelos en todo el PC, o en la carpeta que se elija."""
+        if body.get("stop"):
+            self.finder.stop()
+        elif body.get("pick"):
+            if folder := body.get("folder") or pick("Carpeta donde buscar modelos"):
+                self.finder.start(folder)
+        else:
+            self.finder.start()
+        return self.finder.view()
 
     def download(self, body):
         name = body.get("id")
@@ -270,6 +303,7 @@ class App:
 
     def close(self):
         self.closed.set()
+        self.finder.stop()
         self.agents.stop()
         self.twins.stop()
         self.bench.stop()
@@ -408,6 +442,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(app.gauge.read())
         if path == "/api/modelos":
             return self.reply(app.models())
+        if path == "/api/buscar":
+            return self.reply(dict(app.finder.view(), found=[app.judge(c) for c in list(app.finder.found.values())]))
         if path == "/api/conversaciones":
             return self.reply(app.conversations())
         if path == "/api/agentes":
@@ -506,6 +542,13 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Espera a que termine el trabajo en curso: la medida saldría mal")
             app.machine.measure()
             return self.reply(app.machine.view(app.gpu))
+        if path == "/api/carpetas":
+            return self.reply(app.relocate(body))
+        if path == "/api/buscar":
+            return self.reply(app.search(body))
+        if path == "/api/buscar/anadir":
+            app.finder.take([str(n) for n in body["ids"]])
+            return self.reply(dict(ok=True))
         if path == "/api/modelos/descargar":
             return self.reply(app.download(body))
         if path == "/api/modelos/pausar":

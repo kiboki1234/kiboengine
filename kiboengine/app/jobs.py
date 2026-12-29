@@ -408,19 +408,20 @@ class Downloads:
 
     def start(self, card):
         folder = self.library.path(card["id"])
+        root = folder.parent  # una descarga a medias sigue en la carpeta donde empezó
         if card["id"] in self.active:
             raise ValueError("Ya se está descargando")
-        free = shutil.disk_usage(self.library.models).free / 1e9
+        free = shutil.disk_usage(root).free / 1e9
         need = card["gb"] - (folder_bytes(folder) / 1e9 if folder.exists() else 0)
         shared = {s["to"] for s in card["sources"] if s.get("to")}
-        need -= sum(min(11.4, folder_bytes(self.library.path(t) / "text_encoder") / 1e9) for t in shared)
+        need -= sum(min(11.4, folder_bytes(root / t / "text_encoder") / 1e9) for t in shared)
         if free - need < 10:
             raise ValueError(f"Hacen falta {need:.0f} GB más 10 GB de margen, y quedan {free:.0f} GB libres")
         folder.mkdir(exist_ok=True)
         (folder / MARK).write_text(json.dumps(dict(sources=card["sources"], id=card["id"], gb=card["gb"])), encoding="utf-8")
         self.errors.pop(card["id"], None)
-        process = python("kiboengine.app.fetch", self.library.models, card["id"], stdout=self.log, stderr=self.log)
-        self.active[card["id"]] = dict(process=process, card=card, folders=[folder, *(self.library.path(t) for t in shared)], seen=[])
+        process = python("kiboengine.app.fetch", root, card["id"], stdout=self.log, stderr=self.log)
+        self.active[card["id"]] = dict(process=process, card=card, folders=[folder, *(root / t for t in shared)], seen=[])
         threading.Thread(target=self.follow, args=(card["id"],), daemon=True).start()
 
     def again(self, name):

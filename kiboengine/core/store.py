@@ -25,7 +25,10 @@ def gguf_file(root):
     if root.is_file():
         return root if root.suffix == ".gguf" else None
     if (link := root / LINK).is_file():  # el archivo está en otra carpeta del usuario
-        path = Path(json.loads(link.read_text(encoding="utf-8"))["archivo"])
+        where = json.loads(link.read_text(encoding="utf-8"))
+        if "carpeta" in where:  # el modelo entero está en otra carpeta
+            return gguf_file(where["carpeta"]) if Path(where["carpeta"]).is_dir() else None
+        path = Path(where["archivo"])
         if not path.is_file():
             raise ValueError(f"Ya no está el archivo {path}")
         return path

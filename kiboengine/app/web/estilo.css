@@ -184,6 +184,7 @@ progress::-webkit-progress-value{background:var(--mango)}
 .model p.slow{color:var(--ink)}
 .best{font:500 12.5px var(--body);border:1px solid var(--mango);color:var(--ink);padding:1px 9px;border-radius:10px;margin-left:8px;white-space:nowrap}
 #library,#catalog{margin:14px 0 40px}
+#places p{margin:8px 0;overflow-wrap:anywhere}#places .row{flex-wrap:wrap;margin:8px 0}#places .model .row{margin:0}#places-type input{flex:1;max-width:520px}#search-found{margin-top:12px}
 #find{padding-top:4px;max-width:760px}
 #find input{flex:1}
 #found{margin-top:14px}

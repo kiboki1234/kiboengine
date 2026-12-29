@@ -582,11 +582,52 @@ function drawModels() {
     const failed = state?.download_errors[m.id];
     return row(failed ? {...m, problem: failed} : m, most,
       m.incomplete ? el("button", {className: "main", textContent: "Continuar", onclick: attempt(() => call("/api/modelos/descargar", {id: m.id}))}) : null,
-      quiet("Borrar", async () => { if (await confirmed(`Se borrará ${m.name} y se liberarán ${number(m.gb)} GB. Para usarlo otra vez habrá que descargarlo.`, "Borrar")) await attempt(() => call(`/api/modelos/${m.id}`, undefined, "DELETE"))(); }));
+      m.linked ? quiet("Quitar", async () => { if (await confirmed(`${m.name} dejará de verse en KiboEngine. Sus archivos se quedan donde están.`, "Quitar")) await attempt(() => call(`/api/modelos/${m.id}`, undefined, "DELETE"))(); })
+      : quiet("Borrar", async () => { if (await confirmed(`Se borrará ${m.name} y se liberarán ${number(m.gb)} GB. Para usarlo otra vez habrá que descargarlo.`, "Borrar")) await attempt(() => call(`/api/modelos/${m.id}`, undefined, "DELETE"))(); }));
   }));
-  if (!mine.length) $("#library").append(el("p", {className: "hint", textContent: "Todavía no tienes modelos. Elige uno de la lista de abajo."}));
-  drawShelf();
+  if (!mine.length) $("#library").append(el("p", {className: "hint", textContent: "Todavía no tienes modelos aquí. Busca los que ya estén en este PC o elige uno de la lista de abajo."}));
+  drawShelf(); drawPlaces();
   drawDownloads(); for (const kind in PICK) drawPicker(kind);
+}
+function drawPlaces() {
+  const p = models.places, free = state ? `, con ${number(state.disk_free_gb, 0)} GB libres` : "";
+  $("#places-now").textContent = `Las descargas se guardan en ${p.current}${free}.`;
+  $("#places-old").replaceChildren(...(p.lost ? [el("p", {className: "error", textContent: `No encuentro ${p.lost}. ¿Está conectado ese disco? Mientras tanto se usa la carpeta principal.`})] : []),
+    ...p.others.map(o => el("div", {className: "row"}, el("p", {className: "hint", textContent: `También se ven los modelos de ${o.path}.`}),
+      o.fixed ? null : el("button", {type: "button", className: "quiet", textContent: "Dejar de mirar", onclick: attempt(() => call("/api/carpetas", {forget: o.path}))}))));
+}
+const places = {typing: null, timer: 0};
+async function choose(path, extra) {  // abre la ventana de Windows; si no se puede, deja escribir la ruta
+  const box = $("#places"), error = box.querySelector(":scope > .error"), buttons = box.querySelectorAll("#places > .row button");
+  error.textContent = ""; $("#places-type").hidden = true;
+  for (const b of buttons) b.disabled = true;
+  try { await call(path, extra); }
+  catch (e) {
+    error.textContent = e.message;
+    if (!extra.folder && e.message.includes("Escribe la ruta")) { places.typing = {path, extra}; $("#places-type").hidden = false; $("#places-type input").focus(); }
+  }
+  for (const b of buttons) b.disabled = false;
+  await poll();
+  if (path === "/api/buscar") watchSearch(); else await refreshModels();
+}
+$("#places-change").onclick = () => choose("/api/carpetas", {});
+$("#search-all").onclick = () => choose("/api/buscar", {});
+$("#search-pick").onclick = () => choose("/api/buscar", {pick: true});
+$("#search-stop").onclick = () => call("/api/buscar", {stop: true}).catch(() => {});
+$("#places-type").onsubmit = e => { e.preventDefault(); const {path, extra} = places.typing; choose(path, {...extra, folder: $("#places-type input").value}); };
+async function watchSearch() {
+  clearTimeout(places.timer);
+  let s;
+  try { s = await call("/api/buscar"); } catch { return; }
+  const note = $("#search-live p"), many = s.found.length, short = s.place.length > 70 ? `…${s.place.slice(-68)}` : s.place;
+  $("#search-live").hidden = !s.running && !s.ended; $("#search-stop").hidden = !s.running;
+  note.textContent = s.running ? `Buscando en ${short}. ${many ? `Encontrados: ${many}.` : ""}`
+    : many ? `${many === 1 ? "Encontré un modelo que no tenías" : `Encontré ${many} modelos que no tenías`} en KiboEngine. Al añadirlos no se copian ni se mueven.` : s.added ? "Añadido. Ya puedes elegirlo en Texto." : "No encontré modelos de texto que no tuvieras ya en KiboEngine.";
+  const add = ids => async e => { e.target.disabled = true; await attempt(() => call("/api/buscar/anadir", {ids}))(); await watchSearch(); };
+  const most = Math.max(0, ...s.found.map(m => m.gb)), good = s.found.filter(m => m.level !== "no");
+  $("#search-found").replaceChildren(...(good.length > 1 && !s.running ? [el("button", {type: "button", className: "main", textContent: `Añadir los ${good.length}`, onclick: add(good.map(m => m.id))})] : []),
+    ...s.found.sort((a, b) => b.gb - a.gb).map(m => row(m, most, el("button", {type: "button", className: "quiet", textContent: "Añadir", disabled: m.level === "no", onclick: add([m.id])}))));
+  if (s.running) places.timer = setTimeout(watchSearch, 1000);
 }
 const plainText = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 function drawShelf() {
