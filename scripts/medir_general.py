@@ -51,6 +51,8 @@ for name in a.solo:
     pace = "ultra" if name.endswith("ultra") or name in OTHERS else "normal"
     general.arrange = ours
     general.ceiling = (lambda *a: None) if name == "sin-tope" else cap
+    if name.startswith("tope-"):  # tope-6: como mucho 6 GiB ocupados
+        general.ceiling = lambda process, most, gib=float(name[5:]): cap(process, int(gib * 2**30))
     if name == "fabrica":
         general.arrange = lambda path, s, pc, pace, context: (["--model", str(path), "--ctx-size", str(context)], dict(context=context, where="", fits=True))
     if name in OTHERS:
