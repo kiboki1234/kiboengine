@@ -79,6 +79,10 @@ def inspect(root):
     packed = bool(files.facts)
     files.close()
     kind = cfg.get("model_type")
+    if kind == "whisper":
+        if not (root / "tokenizer.json").exists():
+            raise ValueError("Falta tokenizer.json")
+        return dict(mode="oido", reason="Whisper: pasa la voz a texto en el núcleo propio", total_gb=round(total / 1e9, 1))
     if kind == "qwen3_5" and packed:
         try:
             family(cfg)

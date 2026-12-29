@@ -81,7 +81,7 @@ def pointers(items):
 
 
 class Whisper:
-    """``threads``: hilos de cálculo; sin él, los núcleos físicos menos uno."""
+    """``threads``: hilos de cálculo; sin él, la mitad de los núcleos: con más no va antes y el PC queda libre."""
 
     def __init__(self, root, threads=None):
         root = Path(root)
@@ -98,7 +98,7 @@ class Whisper:
         if threads is None:
             import psutil
 
-            threads = max(1, (psutil.cpu_count(logical=False) or 2) - 1)
+            threads = max(2, (psutil.cpu_count(logical=False) or 2) // 2)
         self.files = Reader(root, 1, threads)
         self.lib, self.engine = self.files.engine
         try:
@@ -309,10 +309,17 @@ class Whisper:
             self.tokenizer = Tokenizer.from_file(str(self.root / "tokenizer.json"))
         return self.tokenizer.decode(ids).strip()
 
-    def transcribe(self, audio, language=None, progress=None):
-        """(idioma, [(inicio, fin, texto)]) de un audio a 16 kHz en FP32. ``progress(hecho, total)`` en segundos."""
+    def transcribe(self, audio, language=None):
+        """(idioma, [(inicio, fin, texto)]) de un audio a 16 kHz en FP32."""
+        out = []
+        for language, _, parts in self.hear(audio, language):  # noqa: B020 - el último es el detectado
+            out += parts
+        return language, out
+
+    def hear(self, audio, language=None):
+        """Como ``transcribe``, según va: (idioma, segundos ya oídos, [(inicio, fin, texto)])."""
         audio = np.ascontiguousarray(audio, F)
-        pieces, out = cut(audio), []
+        pieces = cut(audio)
         if language and self.languages and language not in self.languages:
             raise ValueError(f"Whisper no conoce el idioma «{language}»")
         for i in range(0, len(pieces), TOGETHER):
@@ -328,10 +335,7 @@ class Whisper:
                 whole = [self.listen(spectrum(audio[slice(*group[j])], self.filters, WHOLE)) for j in again]
                 for j, fixed in zip(again, self.write(whole, start, [20 + long[j] * 0.12 for j in again])[0], strict=True):
                     ids[j] = fixed
-            out += [(a / RATE, b / RATE, text) for (a, b), t in zip(group, ids, strict=True) if (text := self.decode(t))]
-            if progress:
-                progress(group[-1][1] / RATE, len(audio) / RATE)
-        return language, out
+            yield language, group[-1][1] / RATE, [(a / RATE, b / RATE, text) for (a, b), t in zip(group, ids, strict=True) if (text := self.decode(t))]
 
 
 def load_wav(path):

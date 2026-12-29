@@ -145,6 +145,10 @@ def verdict(card, pc, seconds=None):
     elif card["kind"] == "lector":
         if spare < 2:
             return "no", "Necesita al menos 6 GB de RAM"
+    elif card["kind"] == "audio":
+        need = card["gb"] * 1.1 + 0.3
+        if spare < need:
+            return "no", f"Necesita unos {need + WINDOWS_GB:.0f} GB de RAM y este PC tiene {pc['ram_gb']:.0f}"
     elif card["kind"] == "3d":
         if spare < 3.5:
             return "no", "El 3D necesita al menos 8 GB de RAM"

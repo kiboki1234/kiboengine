@@ -18,6 +18,7 @@ dist/
 /mediciones/
 /equipo.json
 /carpetas.json
+/.voz/
 /.ventana/
 /.componente/
 /instalador/

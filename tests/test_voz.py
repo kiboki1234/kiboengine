@@ -93,3 +93,48 @@ def test_wav_of_any_rate(tmp_path):
         f.writeframes(np.repeat((0.5 * np.sin(2 * np.pi * 300 * t) * 32767).astype("<i2"), 2).tobytes())
     x = voz.load_wav(tmp_path / "a.wav")
     assert len(x) == voz.RATE and np.abs(x[100:-100] - 0.5 * np.sin(2 * np.pi * 300 * np.arange(voz.RATE) / voz.RATE)[100:-100]).max() < 0.03
+
+
+def test_the_window_sends_audio_and_gets_text(tiny, tmp_path, monkeypatch):
+    import http.client
+    import shutil
+    import threading
+
+    pytest.importorskip("PIL")
+    from tokenizers import Tokenizer, models, pre_tokenizers
+
+    from kiboengine.app import server as web
+
+    shutil.copytree(tiny[0], tmp_path / "models/whisper-mini")
+    tok = Tokenizer(models.WordLevel({f"p{i}": i for i in range(300)}, unk_token="p0"))
+    tok.pre_tokenizer = pre_tokenizers.Whitespace()
+    tok.save(str(tmp_path / "models/whisper-mini/tokenizer.json"))
+    server = web.serve(tmp_path, 0)
+    app, port = server.RequestHandlerClass.app, server.server_address[1]
+    app.machine.fixed.update(ram_gb=16.5, avx2=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def send(path, body, **headers):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+        c.request("POST", path, body, {"Content-Type": "application/octet-stream", **headers})
+        r = c.getresponse()
+        return r.status, r.read().decode()
+
+    try:
+        card = app.library.installed()[0]
+        assert card["mode"] == "oido" and card["kind"] == "audio" and not card["problem"]
+        t = np.arange(voz.RATE * 2)
+        audio = (0.3 * np.sin(t * 0.1) * 32767).astype("<i2").tobytes()
+        status, text = send("/api/voz?modelo=whisper-mini&idioma=es", audio)
+        events = [json.loads(e[6:]) for e in text.split("\n\n") if e]
+        assert status == 200 and events[-1]["end"]["total"] == 2 and any(e.get("parts") for e in events)
+        assert send("/api/voz?modelo=whisper-mini&idioma=es", b"")[0] == 400
+        assert send("/api/voz?modelo=../x&idioma=es", audio)[0] == 400
+        assert send("/api/voz?modelo=whisper-mini", audio, **{"Content-Type": "text/plain"})[0] == 400
+        assert send("/api/voz?modelo=whisper-mini", audio, Origin="http://otra.com")[0] == 403
+        assert "xx" in send("/api/voz?modelo=whisper-mini&idioma=xx", audio)[1]
+        assert not list((tmp_path / ".voz").iterdir()) and not app.busy()  # no queda ninguna grabación
+    finally:
+        app.close()
+        server.shutdown()
+        server.server_close()

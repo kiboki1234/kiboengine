@@ -49,7 +49,7 @@ const MODULES = {
   agent: [["tarea", "Tareas", "agent"]],
   image: create("image", "Tus imágenes", "imagen"),
   video: create("video", "Tus vídeos", "video"),
-  audio: [["inicio", "Audio", "audio"]],
+  audio: [["transcribir", "Voz a texto", "audio"], ["modelos", "Modelos", "models", "audio"]],
   shape: create("shape", "Tus modelos 3D", "3d"),
   models: [["mios", "Mis modelos", "models", ""], ["anadir", "Añadir modelos", "models", ""], ["carpetas", "Carpetas", "models", ""]],
   pc: [["equipo", "Equipo", "pc"], ["ajustes", "Ajustes del motor", "pc"], ["medir", "Medir velocidad", "pc"], ["micro", "Experimental", "lab"]],
@@ -330,7 +330,7 @@ $("#add-scene").onclick = () => { drawScenes([...scenes(), ""], links()); $("#sc
 $("#video-size").onchange = $("#video-frames").onchange = guess;
 
 /* Selector de modelo de vídeo y 3D: los instalados y, aparte, los del catálogo que aún no se han descargado. */
-const PICK = {imagen: {box: "#image-model", fits: m => m.kind === "imagen"}, video: {box: "#video-model", fits: m => m.mode === "video-grande" || !m.mode && m.id === "Wan2.2-T2V-A14B"}, "3d": {box: "#shape-model", fits: m => m.kind === "3d"}};
+const PICK = {imagen: {box: "#image-model", fits: m => m.kind === "imagen"}, video: {box: "#video-model", fits: m => m.mode === "video-grande" || !m.mode && m.id === "Wan2.2-T2V-A14B"}, "3d": {box: "#shape-model", fits: m => m.kind === "3d"}, audio: {box: "#audio-model", fits: m => m.kind === "audio"}};
 const options = kind => [...models.installed, ...models.catalog].filter(m => PICK[kind].fits(m) && !m.part);
 const picked = kind => options(kind).find(m => m.id === $(`${PICK[kind].box} select`).value);
 const here = m => models.installed.some(i => i.id === m.id);
@@ -534,7 +534,7 @@ function drawWorks(kind, box) {
 }
 
 /* Biblioteca */
-const KIND = {texto: "Texto", lector: "Lee imágenes", imagen: "Imagen", video: "Vídeo", "3d": "3D", otro: "Sin modo"};
+const KIND = {texto: "Texto", lector: "Lee imágenes", imagen: "Imagen", video: "Vídeo", "3d": "3D", audio: "Audio", otro: "Sin modo"};
 function speed(s) { return s ? (s < 1 ? `Unas ${number(1 / s, 1)} palabras por segundo, estimado` : `Una palabra cada ${number(s, 1)} s, estimado`) : ""; }
 function scale(gb, most) {
   const ram = state ? state.ram.total * 1.0737 : 16, top = Math.max(most, ram) * 1.02;
@@ -566,7 +566,7 @@ async function refreshModels() {
   if (!$("#scenes").contains(document.activeElement)) drawScenes(scenes().length ? scenes() : [""], links());
 }
 const attempt = work => async () => { try { await work(); } catch (e) { alert(e.message); } await poll(); await refreshModels(); };
-const HOME = {texto: ["text", "conversar"], imagen: ["image", "crear"], video: ["video", "crear"], "3d": ["shape", "crear"]};
+const HOME = {texto: ["text", "conversar"], imagen: ["image", "crear"], video: ["video", "crear"], "3d": ["shape", "crear"], audio: ["audio", "transcribir"]};
 function use(m) {  // abre el módulo del modelo con él ya elegido
   if (m.kind === "texto") { $("#chat-model").value = m.id; store.set("model", m.id); }
   else { $(`${PICK[m.kind].box} select`).value = m.id; store.set(`model-${m.kind}`, m.id); drawPicked(m.kind); }
@@ -595,8 +595,8 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") for (const d
 function drawModels() {
   const mine = models.installed.filter(m => !shelfKind || m.kind === shelfKind), most = Math.max(0, ...mine.map(m => m.gb));
   $("#scale-text").textContent = state && mine.length ? `La línea naranja marca los ${number(state.ram.total)} GB de RAM de este PC. Lo que pasa de ella se lee del SSD mientras el modelo trabaja.` : "";
-  $("#models-title").textContent = shelfKind ? `Mis modelos de ${{texto: "texto", imagen: "imágenes", video: "vídeo", "3d": "3D", lector: "lectura"}[shelfKind]}` : "Mis modelos";
-  const kinds = [["texto", "Texto"], ["lector", "Lectura de documentos"], ["imagen", "Imágenes"], ["video", "Vídeo"], ["3d", "3D"], ["otro", "Otros"]].map(([k, title]) => [title, mine.filter(m => (KIND[m.kind] ? m.kind : "otro") === k)]).filter(g => g[1].length);
+  $("#models-title").textContent = shelfKind ? `Mis modelos de ${{texto: "texto", imagen: "imágenes", video: "vídeo", "3d": "3D", lector: "lectura", audio: "voz"}[shelfKind]}` : "Mis modelos";
+  const kinds = [["texto", "Texto"], ["lector", "Lectura de documentos"], ["imagen", "Imágenes"], ["video", "Vídeo"], ["3d", "3D"], ["audio", "Audio"], ["otro", "Otros"]].map(([k, title]) => [title, mine.filter(m => (KIND[m.kind] ? m.kind : "otro") === k)]).filter(g => g[1].length);
   $("#library").replaceChildren(...kinds.flatMap(([title, list]) => [kinds.length > 1 ? el("h3", {className: "shelf", textContent: title}) : null, ...list.map(m => mineRow(m, most))]).filter(Boolean));
   if (!mine.length) $("#library").append(el("p", {className: "hint", textContent: "Todavía no tienes ninguno. En «Añadir modelos» puedes buscar los que ya estén en este PC o descargar uno."}));
   drawShelf(); drawPlaces();

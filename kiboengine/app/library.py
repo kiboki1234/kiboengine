@@ -66,6 +66,11 @@ def packed(name, weights, origin, gb, note, **plan):
     return {**card, "sources": [dict(repo=weights, allow=[file]), dict(repo=origin, allow=["*.json", "*.jinja", "*.txt", "LICENSE*", "README.md"], ignore=["*.index.json"])]}
 
 
+def heard(name, repo, gb, note, license):
+    sources = [dict(repo=repo, allow=["model.safetensors", "config.json", "generation_config.json", "tokenizer.json", "README.md"])]
+    return dict(id=repo.split("/")[1], name=name, kind="audio", mode="oido", gb=gb, total_gb=gb, license=license, note=note, sources=sources)
+
+
 DRAWING = "Qwen-Image-2512-Lightning-4steps-V1.0-bf16.safetensors"
 GEMMA = "google/gemma-4-26B-A4B-it-qat-q4_0"
 CATALOG = [
@@ -90,6 +95,9 @@ CATALOG = [
         **text("Unlimited-OCR", "baidu/Unlimited-OCR", 6.7, "Lee fotos, capturas y PDF escaneados, con sus tablas. Lo usan los agentes cuando está instalado."),
         **dict(kind="lector", mode="lector", license="MIT"),
     },
+    heard("Whisper pequeño", "openai/whisper-small", 1.0, "Pasa voz a texto. Buen equilibrio entre aciertos y velocidad.", "Apache 2.0"),
+    heard("Whisper grande v3 turbo", "openai/whisper-large-v3-turbo", 1.6, "Pasa voz a texto. El que menos se equivoca, y más lento.", "MIT"),
+    heard("Whisper básico", "openai/whisper-base", 0.3, "Pasa voz a texto. Muy rápido. Se equivoca más con nombres y palabras poco claras.", "Apache 2.0"),
     packed("Qwen3 30B, 4 bits", "unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF", "Qwen/Qwen3-30B-A3B-Instruct-2507", 18.6, "De expertos, comprimido a 4 bits. Conversa y redacta bien en español."),
     packed("Qwen3 Coder 30B, 4 bits", "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF", "Qwen/Qwen3-Coder-30B-A3B-Instruct", 18.6, "De expertos, comprimido a 4 bits. Para programar.", use="programar"),
     text("OLMoE 7B", "allenai/OLMoE-1B-7B-0924-Instruct", 13.8, "Ligero. Respuestas sencillas y mejor en inglés.", per_token_gb=1.61, shared_gb=0.7),
@@ -168,7 +176,7 @@ CATALOG += SHELF
 for entry in CATALOG:
     entry.setdefault("use", "conversar" if entry["kind"] == "texto" else entry["kind"])
     entry["page"] = f"https://huggingface.co/{entry['sources'][0]['repo']}"
-KINDS = {"general": "texto", "lector": "lector", "enjambre": "texto", "universal": "texto", "video-grande": "video", "video-imagen": "video", "imagen": "imagen", "3d": "3d", "video": "video"}
+KINDS = {"oido": "audio", "general": "texto", "lector": "lector", "enjambre": "texto", "universal": "texto", "video-grande": "video", "video-imagen": "video", "imagen": "imagen", "3d": "3d", "video": "video"}
 
 
 def target(entry):
@@ -338,7 +346,8 @@ class Library:
         """Ficha de un modelo que está en otra carpeta de este PC, con sus archivos completos."""
         if self.known.get(entry.name, (None,))[0] == stamp:
             return self.known[entry.name][1]
-        card = dict(id=entry.name, name=entry.name, note="Está en otra carpeta de este PC. Quitarlo aquí no borra sus archivos.", license="", linked=True, incomplete=False, problem=None, gb=0)
+        listed = next((c for c in CATALOG if c["id"] == entry.name), {})
+        card = dict(id=entry.name, name=listed.get("name", entry.name), note="Está en otra carpeta de este PC. Quitarlo aquí no borra sus archivos.", license="", linked=True, incomplete=False, problem=None, gb=0)
         try:
             if not folder.is_dir():
                 raise ValueError(f"Ya no está la carpeta {folder}")

@@ -2,7 +2,9 @@
 
 ## Sin publicar
 
-- **Voz a texto con Whisper en el núcleo propio**, sin PyTorch: `python -m kiboengine voz MODELO audio.wav`. Mira solo el audio que hay en vez de 30 segundos fijos, corta los audios largos en los silencios y escribe varios trozos a la vez. Todavía no está en la aplicación.
+- **Voz a texto con Whisper en el núcleo propio**, sin PyTorch: `python -m kiboengine voz MODELO audio.wav`. Mira solo el audio que hay en vez de 30 segundos fijos, corta los audios largos en los silencios y escribe varios trozos a la vez.
+- Sección Audio: dictar con el micrófono o soltar un audio o un vídeo, con tiempos, copia, texto y subtítulos. También hay un botón para dictar en Texto y en Agentes.
+- La Biblioteca ofrece Whisper básico, pequeño y grande v3 turbo. Los dos últimos no se han probado en este núcleo.
 - Con whisper-base en un Ryzen 7 5800U (máquina virtual, 4 hilos), entre 2,6 y 4,8 veces más rápido que faster-whisper en 8 bits.
 - La función GELU ya no deja números casi cero, que hacían el producto siguiente hasta 30 veces más lento.
 - Biblioteca más clara, en tres pestañas: Mis modelos, Añadir modelos y Carpetas. Cada modelo tiene un botón «Usar» que lo abre ya elegido, y borrar pasa a un menú.

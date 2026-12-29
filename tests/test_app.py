@@ -490,7 +490,7 @@ def test_each_computer_gets_its_own_answer():
     assert small[library.WAN14] == "no" and small["TripoSG"] == "lento" and small["OLMoE-1B-7B-0924-Instruct"] == "bien"
     assert best in ("gemma-4-26B-A4B-it-qat-q4_0-gguf", "gpt-oss-20b", "OLMoE-1B-7B-0924-Instruct")
     tiny, best = look(pc(4.2), 1.5)
-    assert set(tiny.values()) == {"no"} and best is None
+    assert tiny.pop("whisper-base") == "bien" and set(tiny.values()) == {"no"} and best is None
     slow, _ = look(pc(16.5, 4, disk=0.15), 8)  # disco mecánico
     assert slow["gpt-oss-120b"] == slow[library.WAN14] == "lento"
     old, _ = look(pc(32, 12, avx2=False), 20)
@@ -504,7 +504,7 @@ def test_limits_are_enforced_by_the_server(client, monkeypatch):
     status, answer = client("/api/modelos/descargar", dict(id="gpt-oss-120b"))
     assert status == 400 and "RAM" in answer["error"]
     data = client("/api/modelos")[1]
-    assert data["best"] is None and {c["level"] for c in data["catalog"]} == {"no"} and data["machine"]["disk_gb_s"] is None
+    assert data["best"] is None and {c["level"] for c in data["catalog"] if c["id"] != "whisper-base"} == {"no"} and data["machine"]["disk_gb_s"] is None
 
 
 def test_disk_is_measured_once_with_real_weights(client):

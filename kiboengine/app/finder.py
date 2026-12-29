@@ -12,7 +12,7 @@ import psutil
 from .. import general
 from ..core.gguf import layout
 from ..run import inspect
-from .library import GB, MARK, WAN5, consult_local, gguf_card, missing
+from .library import GB, KINDS, MARK, WAN5, consult_local, gguf_card, missing
 
 LEAST = 30 * 2**20  # menos que esto no es un modelo de texto
 SKIP = {
@@ -24,7 +24,6 @@ USUAL = (
     ".lmstudio/models", ".cache/lm-studio/models", ".ollama/models", ".cache/huggingface/hub", "AppData/Roaming/Jan/data", "jan", "AppData/Local/nomic.ai/GPT4All",
     ".local/share/nomic.ai/GPT4All", "Downloads", "Descargas",
 )  # fmt: skip
-TEXT = "enjambre", "universal", "general", "lector"
 
 
 def drives():
@@ -134,14 +133,14 @@ class Finder:
             plan = inspect(path)
         except (ValueError, OSError, KeyError, TypeError):
             return False
-        if plan["mode"] not in ("enjambre", "universal", "lector") or missing(path) or path.name == WAN5:
+        if plan["mode"] not in ("enjambre", "universal", "lector", "oido") or missing(path) or path.name == WAN5:
             return False
         size = sum((path / n).stat().st_size for n in weights)
         if size < self.least or os.path.normcase(path.resolve()) in have:
             return size >= self.least
         repo = re.fullmatch(r"models--.+?--(.+)", path.parent.parent.name) if path.parent.name == "snapshots" else None  # caché de Hugging Face
         card = gguf_card(repo[1] if repo else path.name, dict(word=plan.get("per_token_gb", 0) * GB, token_bytes=0, experts=0, arch=plan.get("arch", "")), size / GB)
-        self.add({**card, **plan, "kind": "lector" if plan["mode"] == "lector" else "texto", "advice": "", "folder": str(path.resolve())})
+        self.add({**card, **plan, "kind": KINDS[plan["mode"]], "advice": "", "folder": str(path.resolve())})
         return True
 
     def foreign(self, path, names):

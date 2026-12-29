@@ -66,15 +66,15 @@ def test_models_that_are_not_for_text_are_named_but_not_offered(tmp_path):
     from kiboengine.run import inspect
 
     (tmp_path / "otros").mkdir()
-    voice = tmp_path / "otros/whisper"
+    voice = tmp_path / "otros/oreja"
     fixture(voice)
-    cfg = dict(model_type="whisper", architectures=["WhisperForConditionalGeneration"])
+    cfg = dict(model_type="wav2vec2", architectures=["Wav2Vec2ForCTC"])
     (voice / "config.json").write_text(json.dumps(cfg))
     with pytest.raises(ValueError, match="no es un modelo de texto"):
         inspect(voice)
     look = finder.Finder(Library(tmp_path / "models"), least=1)
     look.run([tmp_path / "otros"])
-    assert not look.found and look.view()["others"] == ["whisper"]
+    assert not look.found and look.view()["others"] == ["oreja"]
 
 
 def test_whole_folder_outside(tmp_path):

@@ -16,7 +16,7 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import psutil
 
@@ -34,6 +34,7 @@ from .jobs import IDLE, Chat, Downloads, Runner
 from .library import CATALOG, Library, consult
 from .machine import Machine, estimate, nvidia_card, recommend, verdict
 from .micro import Micro
+from .oido import Ear
 from .twins import Twins
 
 WEB = Path(__file__).parent / "web"
@@ -69,6 +70,7 @@ class App:
         self.micro = Micro(self)
         self.twins = Twins(self)
         self.agents = Agents(self)
+        self.ear = Ear(self.home, self.log)
         self.bench, self.card = Bench(self), self.gpu is None and nvidia_card()
         threading.Thread(target=self.watch, daemon=True).start()
 
@@ -79,6 +81,7 @@ class App:
             chat = self.chat
             if chat and chat.state == "listo" and time.time() - chat.last > IDLE:
                 self.unload()
+            self.ear.tick()
             self.twins.tick()
 
     def unload(self):
@@ -141,7 +144,7 @@ class App:
         return tuning.view(pc, values, plan)
 
     def busy(self):
-        return self.agents.task is not None or self.bench.running or self.micro.running or self.runner.pending() or bool(self.downloads.active) or self.graphics.process is not None or bool(self.chat and self.chat.state == "respondiendo")
+        return self.ear.busy.locked() or self.agents.task is not None or self.bench.running or self.micro.running or self.runner.pending() or bool(self.downloads.active) or self.graphics.process is not None or bool(self.chat and self.chat.state == "respondiendo")
 
     def status(self):
         ram, chat = psutil.virtual_memory(), self.chat
@@ -304,6 +307,7 @@ class App:
     def close(self):
         self.closed.set()
         self.finder.stop()
+        self.ear.close()
         self.agents.stop()
         self.twins.stop()
         self.bench.stop()
@@ -433,7 +437,7 @@ class Handler(BaseHTTPRequestHandler):
         path, app = unquote(urlsplit(self.path).path), self.app
         if path == "/":
             return self.file(WEB / "index.html")
-        if path in ("/app.js", "/agentes.js", "/tema.js", "/visor.js", "/estilo.css", "/icono.svg", "/investigacion.html", "/investigacion.js", "/investigacion.json"):
+        if path in ("/app.js", "/agentes.js", "/voz.js", "/tema.js", "/visor.js", "/estilo.css", "/icono.svg", "/investigacion.html", "/investigacion.js", "/investigacion.json"):
             return self.file(WEB / path[1:])
         if path == "/api/estado":
             app.seen = time.time()
@@ -465,6 +469,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def post(self):
         path, app = unquote(urlsplit(self.path).path), self.app
+        if path == "/api/voz":
+            return self.hear()
         body = self.body()
         if app.bench.running and not re.fullmatch(CALM, path):
             raise ValueError("Se está midiendo el PC. Espera a que termine o detén la medición en Este PC")
@@ -591,6 +597,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Ese modelo se está usando en Experimental")
             if app.chat and app.chat.id == m[1]:
                 app.unload()
+            if app.ear.root == app.library.real(m[1]):
+                app.ear.close()
             if app.runner.pending() and any(j["options"]["model"] == m[1] for j in app.runner.jobs.values() if j["status"] in ("en marcha", "en cola")):
                 raise ValueError("Ese modelo se está usando")
             app.downloads.pause(m[1])
@@ -650,6 +658,18 @@ class Handler(BaseHTTPRequestHandler):
     def event(self, data):
         self.wfile.write(f"data: {data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)}\n\n".encode())
         self.wfile.flush()
+
+    def hear(self):
+        """Audio de la ventana, en 16 bits a 16 kHz, a texto."""
+        app, asked = self.app, parse_qs(urlsplit(self.path).query)
+        if app.bench.running:
+            raise ValueError("Se está midiendo el PC. Espera a que termine o detén la medición en Este PC")
+        if (self.headers.get("Content-Type") or "") != "application/octet-stream":
+            raise ValueError("Se esperaba audio")
+        folder, card = app.library.ready(asked.get("modelo", [""])[0], "oido")
+        app.demand(card)
+        path = app.ear.save(self.rfile, int(self.headers.get("Content-Length") or 0))
+        self.send(app.ear.hear(folder, path, asked.get("idioma", [""])[0] or None))
 
     def talk(self, body):
         self.send(self.pieces(body))
