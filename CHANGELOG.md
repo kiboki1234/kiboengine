@@ -3,6 +3,7 @@
 ## Sin publicar
 
 - Si llama.cpp se compiló para otro procesador, el error lo dice.
+- llama.cpp se abre siempre en su modo sin conexión.
 
 ## 0.30.0
 

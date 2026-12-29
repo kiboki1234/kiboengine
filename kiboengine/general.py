@@ -314,7 +314,7 @@ class GeneralChat:
         calm = gentle and pace != "ultra"
         self.process = subprocess.Popen(
             [str(program), *args, "--host", "127.0.0.1", "--port", str(self.port)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, encoding="utf-8", errors="replace", cwd=program.parent, env={**os.environ, **WAYS[self.way], "LLAMA_API_KEY": self.key}, **hidden(),
+            text=True, encoding="utf-8", errors="replace", cwd=program.parent, env={**os.environ, **WAYS[self.way], "LLAMA_ARG_OFFLINE": "1", "LLAMA_API_KEY": self.key}, **hidden(),
         )  # fmt: skip
         self.job = leash(self.process)
         ceiling(self.process, self.setup.get("most"))
