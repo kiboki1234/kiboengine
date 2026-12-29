@@ -195,8 +195,12 @@ def arrange(path, s, pc, pace="normal", context=32768, chosen=None):
     if not fits:
         # Reordenar los pesos exige una segunda copia en RAM. Sin ella, Windows suelta y vuelve a leer lo que haga falta.
         args += ["--no-repack", "--load-mode", "mmap"]
+    # Un modelo denso usa todos sus pesos en cada palabra y siempre en el mismo orden. Si el tope deja fuera aunque sea 1 GB,
+    # Windows suelta cada trozo justo antes de volver a necesitarlo y se lee casi entero del disco: Dolphin 24B pasó de 1,6 a
+    # 0,3 tokens/s (29 de diciembre de 2026). Si falta poco, mejor sin tope: los demás programas ceden ese sitio.
+    close = not s["experts"] and outside + talk - room < 3 * GIB
     where = "tarjeta" if whole else "RAM y tarjeta" if video and fits else "RAM" if fits else "RAM y disco"
-    return [str(a) for a in args], dict(context=context, where=where, fits=fits, most=None if fits else int(max(2 * GIB, min(room, SHARE[pace] * pc["ram"] * GIB))))
+    return [str(a) for a in args], dict(context=context, where=where, fits=fits, most=None if fits or close else int(max(2 * GIB, min(room, SHARE[pace] * pc["ram"] * GIB))))
 
 
 # --- El programa

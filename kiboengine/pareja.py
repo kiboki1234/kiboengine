@@ -397,7 +397,7 @@ def main(argv=None):
     p.add_argument("--new-tokens", type=int, default=128)
     p.add_argument("--context", type=int, default=2048)
     p.add_argument("--device")
-    p.add_argument("--video-libre", type=float, default=2.0, help="GB de la tarjeta que se dejan para el original")
+    p.add_argument("--video-libre", type=float, default=1.7, help="GB de la tarjeta que se dejan para el original")
     p.add_argument("--metrics", type=Path)
     a = p.parse_args(argv)
     tok = Tokenizer.from_file(str(a.original / "tokenizer.json"))

@@ -234,3 +234,12 @@ def test_models_from_hugging_face_and_from_this_machine(tmp_path, monkeypatch):
     assert path.is_file()
     with pytest.raises(ValueError, match="No encuentro"):
         library.consult(str(tmp_path / "nada.gguf"))
+
+
+def test_a_dense_model_that_almost_fits_has_no_ceiling(tmp_path):
+    """Con tope, un denso relee casi todo del disco en cada palabra. Uno que no cabe ni de lejos sí lo lleva."""
+    pc = dict(ram=15.3, free=10.0, vram=4.0, cores=8, card="x", volume="/")
+    s = dict(general.study(small(tmp_path / "a.gguf")), token_bytes=163840, total=int(12.76e9), trained=32768)
+    assert general.arrange("m.gguf", s, pc, "ultra", 6000, chosen={})[1]["most"] is None
+    assert general.arrange("m.gguf", {**s, "total": int(47e9)}, pc, "ultra", 6000, chosen={})[1]["most"]
+    assert general.arrange("m.gguf", {**s, "total": int(47e9), "experts": 64}, pc, "ultra", 6000, chosen={})[1]["most"]
