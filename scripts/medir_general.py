@@ -34,6 +34,22 @@ OTHERS = {  # todos con una conversación, los pesos leídos con mmap y el marge
     "cache-cpu-95": ["--threads", cores, "--moe-cache-fit", "--moe-cache-cpu-share", "0.95", "--no-repack", "--load-mode", "mmap"],
     "cache-cpu-50": ["--threads", cores, "--moe-cache-fit", "--moe-cache-cpu-share", "0.5", "--no-repack", "--load-mode", "mmap"],
 }
+MORE = {  # se añade al reparto de KiboEngine en modo ultra
+    "conversacion-8bits": ["--cache-type-k", "q8_0", "--cache-type-v", "q8_0"],
+    "repeticiones": ["--spec-type", "ngram-mod"],
+}
+
+
+def helper(name):
+    """borrador-gpu-6: un modelo pequeño propone 6 tokens y el grande los comprueba juntos. Tiene que estar en ``borrador``, junto al grande."""
+    if name in MORE:
+        return MORE[name]
+    _, place, many = name.split("-")
+    draft = next((a.model / "borrador").glob("*.gguf"))
+    where = ["--spec-draft-ngl", "all"] if place == "gpu" else ["--spec-draft-device", "none", "--spec-draft-ngl", "0"]
+    return ["--spec-type", "draft-simple", "--model-draft", str(draft), "--spec-draft-n-max", many, *where]
+
+
 if a.afinar:
     a.solo = [*OTHERS, "propio-ultra"]
 file = gguf_file(a.model)
@@ -48,13 +64,23 @@ log = (out / "registro.txt").open("w", encoding="utf-8")
 sys.stderr = log
 
 for name in a.solo:
-    pace = "ultra" if name.endswith("ultra") or name in OTHERS else "normal"
+    extra = name in MORE or name.startswith("borrador-")
+    pace = "ultra" if name.endswith("ultra") or name in OTHERS or extra else "normal"
     general.arrange = ours
     general.ceiling = (lambda *a: None) if name == "sin-tope" else cap
     if name.startswith("tope-"):  # tope-6: como mucho 6 GiB ocupados
         general.ceiling = lambda process, most, gib=float(name[5:]): cap(process, int(gib * 2**30))
     if name == "fabrica":
         general.arrange = lambda path, s, pc, pace, context: (["--model", str(path), "--ctx-size", str(context)], dict(context=context, where="", fits=True))
+    if extra:
+
+        def added(*x, more=helper(name), **k):
+            args, setup = ours(*x, **k)
+            if name.startswith("borrador-gpu"):  # deja sitio en la tarjeta para el pequeño
+                args[args.index("--fit-target") + 1] = str(int(args[args.index("--fit-target") + 1]) + 800)
+            return [*args, *more], setup
+
+        general.arrange = added
     if name in OTHERS:
         general.arrange = lambda path, s, pc, pace, context, more=OTHERS[name]: (["--model", str(path), "--ctx-size", str(context), "--parallel", "1", "--cache-ram", "0", *more], dict(context=context, where="", fits=True))
     ram, card = psutil.virtual_memory().available, read_gpu()
