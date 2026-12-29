@@ -293,6 +293,9 @@ REASONS = (
 )
 
 
+EYES = 7  # GB de tarjeta desde los que la pieza que ve imágenes va en ella
+
+
 class GeneralChat:
     """Una conversación con llama.cpp. Tiene la misma forma que las de ``dialog.py``."""
 
@@ -313,16 +316,15 @@ class GeneralChat:
         seen = []
         if eyes:
             # La pieza que mira las imágenes ocupa cerca de 1 GB. En una tarjeta pequeña ese sitio rinde más con el modelo.
-            size, there = Path(eyes).stat().st_size / GIB, pc["vram"] >= 7
+            size, there = Path(eyes).stat().st_size / GIB, pc["vram"] >= EYES
             pc["vram" if there else "free"] -= size
             seen = ["--mmproj", str(eyes), "--mmproj-offload" if there else "--no-mmproj-offload"]
             if (sheet := path.parent / "chat_template.jinja").is_file() and not self.facts["tools"]:
                 self.facts["tools"] = bool(re.search(r"\btools\b", sheet.read_text(encoding="utf-8")))
                 seen += ["--chat-template-file", str(sheet)]
         args, self.setup = arrange(path, self.facts, pc, pace, context)
-        if eyes and seen[2] == "--mmproj-offload":
-            args[args.index("--fit-target") + 1] = str(int(args[args.index("--fit-target") + 1]) + int(size * 1024) + 200)
-        args += seen
+        args += seen  # llama.cpp ya descuenta de la tarjeta lo que ocupa esa pieza
+        self.card = "--device" not in args and self.way != "ninguna"
         self.context, self.pace, self.key = self.setup["context"], pace, secrets.token_hex(16)
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
@@ -484,7 +486,7 @@ class GeneralChat:
             return 0
 
     def where(self):
-        place = f"{self.layers[0]} de {self.layers[1]} capas en la tarjeta" if self.layers and self.layers[0] else "CPU"
+        place = f"{self.layers[0]} de {self.layers[1]} capas en la tarjeta" if self.layers and self.layers[0] else "GPU y CPU" if self.card else "CPU"
         place += ". La tarjeta no responde a llama.cpp" if self.way == "ninguna" and tuning.read_gpu() else ""
         return f"Modo {self.pace}, motor general. {place}" + ("" if self.setup["fits"] else ". No cabe en la RAM: lee del disco")
 
