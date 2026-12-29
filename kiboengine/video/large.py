@@ -162,7 +162,7 @@ def locate(model, adapter=True):
         weights = sorted(Path(model).rglob(f"*{kind}_{level}_noise_14B_fp16.safetensors"))
         extra = sorted(Path(model).rglob(f"{name}/{level}_noise_model.safetensors"))
         if not weights or (adapter and not extra):
-            raise FileNotFoundError(f"Faltan archivos de Wan 2.2 A14B en {model}. Descárgalo en Modelos")
+            raise FileNotFoundError(f"Faltan archivos de Wan 2.2 A14B en {model}. Descárgalo en Biblioteca")
         out.append((weights[0], extra[0] if adapter else None))
     return out
 

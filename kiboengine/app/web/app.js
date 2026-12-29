@@ -51,7 +51,7 @@ const MODULES = {
   video: create("video", "Tus vídeos", "video"),
   audio: [["inicio", "Audio", "audio"]],
   shape: create("shape", "Tus modelos 3D", "3d"),
-  models: [["todos", "Todos", "models", ""], ["texto", "Texto", "models", "texto"], ["imagen", "Imágenes", "models", "imagen"], ["video", "Vídeo", "models", "video"], ["3d", "3D", "models", "3d"], ["lector", "Lectura", "models", "lector"]],
+  models: [["mios", "Mis modelos", "models", ""], ["anadir", "Añadir modelos", "models", ""], ["carpetas", "Carpetas", "models", ""]],
   pc: [["equipo", "Equipo", "pc"], ["ajustes", "Ajustes del motor", "pc"], ["medir", "Medir velocidad", "pc"], ["micro", "Experimental", "lab"]],
   paper: [["informe", "Informe", "paper"]],
 };
@@ -75,7 +75,11 @@ function go(module, tab) {
   $("#new-talk span").textContent = module === "agent" ? "Nueva tarea" : "Nueva conversación";
   if (opened && (module === "text" || module === "agent")) listTalks();
   store.set("page", `${module}/${option}`);
-  if (id === "models") { shelfKind = kind; drawModels(); }
+  if (id === "models") {
+    shelfKind = kind;
+    for (const v of document.querySelectorAll("#models > [data-view]")) v.hidden = v.dataset.view !== (module === "models" ? option : "mios");
+    drawModels();
+  }
   if (opened && (id === "models" || id === "pc" || id === "lab")) refreshModels();
   if (id === "paper") Paper.open();
   if (id === "chat") $("#prompt").focus();
@@ -294,7 +298,7 @@ $("#start-image").onchange = e => {
   const file = e.target.files[0], label = $("#start span");
   startImage = null; label.textContent = "Empezar desde una imagen (opcional)";
   if (!file) return;
-  if (!continuer()) { label.textContent = "Para esto falta «Wan 2.2 A14B desde imagen». Está en Modelos"; e.target.value = ""; return; }
+  if (!continuer()) { label.textContent = "Para esto falta «Wan 2.2 A14B desde imagen». Está en Biblioteca, en Añadir modelos"; e.target.value = ""; return; }
   const reader = new FileReader();
   reader.onload = () => { startImage = reader.result.split(",")[1]; label.textContent = `Empieza desde ${file.name}`; };
   reader.readAsDataURL(file);
@@ -332,7 +336,7 @@ const picked = kind => options(kind).find(m => m.id === $(`${PICK[kind].box} sel
 const here = m => models.installed.some(i => i.id === m.id);
 function ready(kind) {
   const m = picked(kind);
-  if (!m) throw Error("Falta un modelo. Descárgalo en Modelos");
+  if (!m) throw Error("Falta un modelo. Descárgalo en Biblioteca");
   if (!here(m)) throw Error(`${m.name} aún no está descargado. Pulsa Descargar junto al nombre o elige otro`);
   if (m.problem) throw Error(state?.downloads[m.id] ? `${m.name} todavía se está descargando` : `${m.name}: ${m.problem}`);
   return m;
@@ -562,89 +566,107 @@ async function refreshModels() {
   if (!$("#scenes").contains(document.activeElement)) drawScenes(scenes().length ? scenes() : [""], links());
 }
 const attempt = work => async () => { try { await work(); } catch (e) { alert(e.message); } await poll(); await refreshModels(); };
+const HOME = {texto: ["text", "conversar"], imagen: ["image", "crear"], video: ["video", "crear"], "3d": ["shape", "crear"]};
+function use(m) {  // abre el módulo del modelo con él ya elegido
+  if (m.kind === "texto") { $("#chat-model").value = m.id; store.set("model", m.id); }
+  else { $(`${PICK[m.kind].box} select`).value = m.id; store.set(`model-${m.kind}`, m.id); drawPicked(m.kind); }
+  go(...HOME[m.kind]);
+}
+function mineRow(m, most) {
+  const live = state?.downloads[m.id], problem = live ? null : state?.download_errors[m.id] || m.problem, remove = attempt(() => call(`/api/modelos/${m.id}`, undefined, "DELETE"));
+  const note = live ? "Descargando" : m.linked ? "Está en otra carpeta de este PC" : m.note;
+  const usable = !live && !problem && !m.part && m.level !== "no" && (m.kind === "texto" || PICK[m.kind]?.fits(m));
+  const action = live ? el("button", {className: "quiet", textContent: "Pausar", onclick: attempt(() => call("/api/modelos/pausar", {id: m.id}))})
+    : m.incomplete ? el("button", {className: "main", textContent: "Continuar", onclick: attempt(() => call("/api/modelos/descargar", {id: m.id}))})
+    : usable ? el("button", {className: "main", textContent: "Usar", ariaLabel: `Usar ${m.name}`, onclick: () => use(m)}) : null;
+  const more = el("details", {className: "more"}, el("summary", {ariaLabel: `Más opciones de ${m.name}`, title: "Más opciones"}, "⋯"), el("div", {},
+    m.page ? el("a", {href: m.page, target: "_blank", rel: "noopener noreferrer", textContent: `Ver su página${m.license ? ` (${m.license})` : ""}`}) : null,
+    m.linked ? el("button", {textContent: "Quitar de la lista", onclick: async () => { if (await confirmed(`${m.name} dejará de verse en KiboEngine. Sus archivos se quedan donde están.`, "Quitar")) await remove(); }})
+    : el("button", {textContent: `Borrar y liberar ${number(m.gb)} GB`, onclick: async () => { if (await confirmed(`Se borrará ${m.name} y se liberarán ${number(m.gb)} GB. Para usarlo otra vez habrá que descargarlo.`, "Borrar")) await remove(); }})));
+  const node = el("article", {className: "model mine"}, el("div", {}, el("h3", {}, m.name, models.best === m.id ? el("span", {className: "best", textContent: "Recomendado aquí"}) : null), note ? el("p", {textContent: note}) : null,
+    problem ? el("p", {className: "error", textContent: problem}) : m.level !== "bien" && m.reason && !m.part && !live ? el("p", {className: m.level === "no" ? "error" : "", textContent: m.reason}) : null,
+    m.seconds_per_word && !live && !problem ? el("p", {textContent: speed(m.seconds_per_word)}) : null),
+  scale(m.gb, most), el("div", {className: "row"}, action, more));
+  if (live) { node.dataset.download = m.id; node.append(el("progress", {max: 1}), el("p", {className: "live"})); }
+  return node;
+}
+document.addEventListener("click", e => { for (const d of document.querySelectorAll("details.more[open]")) if (!d.contains(e.target) || e.target.closest(".more > div")) d.open = false; });
+document.addEventListener("keydown", e => { if (e.key === "Escape") for (const d of document.querySelectorAll("details.more[open]")) { d.open = false; d.firstChild.focus(); } });
 function drawModels() {
-  const most = Math.max(0, ...models.installed.map(m => m.gb), ...models.catalog.map(m => m.gb));
-  const quiet = (text, onclick) => el("button", {className: "quiet", textContent: text, onclick});
-  $("#scale-text").textContent = state ? `La línea marca los ${number(state.ram.total)} GB de RAM de este PC. Lo que pasa de ella se lee del SSD mientras el modelo trabaja. Quedan ${number(state.disk_free_gb, 0)} GB libres en el disco.` : "";
-  const mine = models.installed.filter(m => !shelfKind || m.kind === shelfKind), texts = !shelfKind || shelfKind === "texto";
-  $("#models-title").textContent = shelfKind ? `Tus modelos de ${{texto: "texto", imagen: "imágenes", video: "vídeo", "3d": "3D", lector: "lectura"}[shelfKind]}` : "Tus modelos, a escala de tu memoria";
-  $("#find").hidden = $("#shelf-use").hidden = !texts;
-  for (const o of $("#shelf-use").options) o.hidden = shelfKind === "texto" && ["imagen", "video", "3d", "lector"].includes(o.value);
-  $("#library").replaceChildren(...mine.map(m => {
-    const live = state?.downloads[m.id];
-    if (live) {
-      const node = row({...m, problem: null, note: "Descargando"}, most, quiet("Pausar", attempt(() => call("/api/modelos/pausar", {id: m.id}))));
-      node.dataset.download = m.id;
-      node.append(el("progress", {max: 1}), el("p", {className: "live"}));
-      node.querySelector("progress").style.gridColumn = node.querySelector(".live").style.gridColumn = "1 / 4";
-      return node;
-    }
-    const failed = state?.download_errors[m.id];
-    return row(failed ? {...m, problem: failed} : m, most,
-      m.incomplete ? el("button", {className: "main", textContent: "Continuar", onclick: attempt(() => call("/api/modelos/descargar", {id: m.id}))}) : null,
-      m.linked ? quiet("Quitar", async () => { if (await confirmed(`${m.name} dejará de verse en KiboEngine. Sus archivos se quedan donde están.`, "Quitar")) await attempt(() => call(`/api/modelos/${m.id}`, undefined, "DELETE"))(); })
-      : quiet("Borrar", async () => { if (await confirmed(`Se borrará ${m.name} y se liberarán ${number(m.gb)} GB. Para usarlo otra vez habrá que descargarlo.`, "Borrar")) await attempt(() => call(`/api/modelos/${m.id}`, undefined, "DELETE"))(); }));
-  }));
-  if (!mine.length) $("#library").append(el("p", {className: "hint", textContent: "Todavía no tienes modelos aquí. Busca los que ya estén en este PC o elige uno de la lista de abajo."}));
+  const mine = models.installed.filter(m => !shelfKind || m.kind === shelfKind), most = Math.max(0, ...mine.map(m => m.gb));
+  $("#scale-text").textContent = state && mine.length ? `La línea naranja marca los ${number(state.ram.total)} GB de RAM de este PC. Lo que pasa de ella se lee del SSD mientras el modelo trabaja.` : "";
+  $("#models-title").textContent = shelfKind ? `Mis modelos de ${{texto: "texto", imagen: "imágenes", video: "vídeo", "3d": "3D", lector: "lectura"}[shelfKind]}` : "Mis modelos";
+  const kinds = [["texto", "Texto"], ["lector", "Lectura de documentos"], ["imagen", "Imágenes"], ["video", "Vídeo"], ["3d", "3D"], ["otro", "Otros"]].map(([k, title]) => [title, mine.filter(m => (KIND[m.kind] ? m.kind : "otro") === k)]).filter(g => g[1].length);
+  $("#library").replaceChildren(...kinds.flatMap(([title, list]) => [kinds.length > 1 ? el("h3", {className: "shelf", textContent: title}) : null, ...list.map(m => mineRow(m, most))]).filter(Boolean));
+  if (!mine.length) $("#library").append(el("p", {className: "hint", textContent: "Todavía no tienes ninguno. En «Añadir modelos» puedes buscar los que ya estén en este PC o descargar uno."}));
   drawShelf(); drawPlaces();
   drawDownloads(); for (const kind in PICK) drawPicker(kind);
 }
+$("#add-models").onclick = () => { $("#shelf-text").value = ""; $("#shelf-use").value = shelfKind; go("models", "anadir"); };
 function drawPlaces() {
-  const p = models.places, free = state ? `, con ${number(state.disk_free_gb, 0)} GB libres` : "";
-  $("#places-now").textContent = `Las descargas se guardan en ${p.current}${free}.`;
+  const p = models.places;
+  if (!p) return;
+  $("#places-now").replaceChildren(el("strong", {textContent: p.current}), state ? `${number(state.disk_free_gb, 0)} GB libres en ese disco` : "");
   $("#places-old").replaceChildren(...(p.lost ? [el("p", {className: "error", textContent: `No encuentro ${p.lost}. ¿Está conectado ese disco? Mientras tanto se usa la carpeta principal.`})] : []),
-    ...p.others.map(o => el("div", {className: "row"}, el("p", {className: "hint", textContent: `También se ven los modelos de ${o.path}.`}),
-      o.fixed ? null : el("button", {type: "button", className: "quiet", textContent: "Dejar de mirar", onclick: attempt(() => call("/api/carpetas", {forget: o.path}))}))));
+    ...(p.others.length ? [el("h2", {textContent: "También se ven los modelos de"})] : []),
+    ...p.others.map(o => el("div", {className: "place"}, el("p", {}, el("strong", {textContent: o.path}), o.models === 1 ? "1 modelo" : `${o.models} modelos`),
+      o.fixed ? null : el("button", {type: "button", className: "quiet", textContent: "Dejar de mirar", onclick: async () => { if (await confirmed(`KiboEngine dejará de mostrar los modelos de ${o.path}. No se borra nada.`, "Dejar de mirar")) await attempt(() => call("/api/carpetas", {forget: o.path}))(); }}))));
 }
 const places = {typing: null, timer: 0};
-async function choose(path, extra) {  // abre la ventana de Windows; si no se puede, deja escribir la ruta
-  const box = $("#places"), error = box.querySelector(":scope > .error"), buttons = box.querySelectorAll("#places > .row button");
-  error.textContent = ""; $("#places-type").hidden = true;
+async function choose(button, path, extra) {  // abre la ventana de Windows; si no se puede, deja escribir la ruta
+  const search = path === "/api/buscar", error = $(search ? "#search-error" : "#places-error"), form = $("#places-type"), buttons = ["#places-change", "#search-all", "#search-pick"].map($);
+  error.textContent = ""; form.hidden = true;
   for (const b of buttons) b.disabled = true;
   try { await call(path, extra); }
   catch (e) {
     error.textContent = e.message;
-    if (!extra.folder && e.message.includes("Escribe la ruta")) { places.typing = {path, extra}; $("#places-type").hidden = false; $("#places-type input").focus(); }
+    if (e.message.includes("Escribe la ruta")) { places.typing = {button, path, extra}; error.after(form); form.hidden = false; form.querySelector("input").focus(); }
   }
   for (const b of buttons) b.disabled = false;
   await poll();
-  if (path === "/api/buscar") watchSearch(); else await refreshModels();
+  if (search) watchSearch(); else await refreshModels();
 }
-$("#places-change").onclick = () => choose("/api/carpetas", {});
-$("#search-all").onclick = () => choose("/api/buscar", {});
-$("#search-pick").onclick = () => choose("/api/buscar", {pick: true});
+$("#places-change").onclick = e => choose(e.target, "/api/carpetas", {});
+$("#search-all").onclick = e => choose(e.target, "/api/buscar", {});
+$("#search-pick").onclick = e => choose(e.target, "/api/buscar", {pick: true});
 $("#search-stop").onclick = () => call("/api/buscar", {stop: true}).catch(() => {});
-$("#places-type").onsubmit = e => { e.preventDefault(); const {path, extra} = places.typing; choose(path, {...extra, folder: $("#places-type input").value}); };
+$("#places-type").onsubmit = e => { e.preventDefault(); const {button, path, extra} = places.typing; choose(button, path, {...extra, folder: $("#places-type input").value}); };
 async function watchSearch() {
   clearTimeout(places.timer);
   let s;
   try { s = await call("/api/buscar"); } catch { return; }
-  const note = $("#search-live p"), many = s.found.length, short = s.place.length > 70 ? `…${s.place.slice(-68)}` : s.place;
-  $("#search-live").hidden = !s.running && !s.ended; $("#search-stop").hidden = !s.running;
-  note.textContent = s.running ? `Buscando en ${short}. ${many ? `Encontrados: ${many}.` : ""}`
-    : many ? `${many === 1 ? "Encontré un modelo que no tenías" : `Encontré ${many} modelos que no tenías`} en KiboEngine. Al añadirlos no se copian ni se mueven.` : s.added ? "Añadido. Ya puedes elegirlo en Texto." : "No encontré modelos de texto que no tuvieras ya en KiboEngine.";
-  const add = ids => async e => { e.target.disabled = true; await attempt(() => call("/api/buscar/anadir", {ids}))(); await watchSearch(); };
+  const many = s.found.length, short = s.place.length > 60 ? `…${s.place.slice(-58)}` : s.place, all = $("#search-add");
+  const add = ids => async e => {
+    e.target.disabled = true;
+    await attempt(() => call("/api/buscar/anadir", {ids}))();
+    e.target.disabled = false; await watchSearch();
+    if (ids.length === many && page === "models") { $("#search-live").hidden = true; go("models", "mios"); }
+  };
   const most = Math.max(0, ...s.found.map(m => m.gb)), good = s.found.filter(m => m.level !== "no");
-  $("#search-found").replaceChildren(...(good.length > 1 && !s.running ? [el("button", {type: "button", className: "main", textContent: `Añadir los ${good.length}`, onclick: add(good.map(m => m.id))})] : []),
-    ...s.found.sort((a, b) => b.gb - a.gb).map(m => row(m, most, el("button", {type: "button", className: "quiet", textContent: "Añadir", disabled: m.level === "no", onclick: add([m.id])}))));
+  $("#search-live").hidden = !s.running && !s.ended; $("#search-stop").hidden = !s.running;
+  $("#search-live p").textContent = s.running ? `Buscando en ${short}${many ? `. Encontrados: ${many}` : ""}`
+    : many ? (many === 1 ? "Encontré un modelo que aún no tienes aquí." : `Encontré ${many} modelos que aún no tienes aquí.`) : s.added ? "Añadido. Ya está en Mis modelos." : "No encontré más modelos de texto que los que ya tienes aquí.";
+  all.hidden = s.running || good.length < 2; all.textContent = `Añadir los ${good.length}`; all.onclick = add(good.map(m => m.id));
+  $("#search-found").replaceChildren(...s.found.sort((a, b) => b.gb - a.gb).map(m => row(m, most, el("button", {type: "button", className: "quiet", textContent: "Añadir", disabled: m.level === "no", onclick: add([m.id])}))));
   if (s.running) places.timer = setTimeout(watchSearch, 1000);
 }
 const plainText = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 function drawShelf() {
-  const words = plainText($("#shelf-text").value).split(/\s+/).filter(Boolean), use = $("#shelf-use").hidden ? "" : $("#shelf-use").value;
-  const list = models.catalog.filter(m => (!shelfKind || m.kind === shelfKind) && (!use || m.use === use) && words.every(w => plainText(`${m.name} ${m.id} ${m.note} ${m.license} ${m.use}`).includes(w)));
+  const words = plainText($("#shelf-text").value).split(/\s+/).filter(Boolean), use = $("#shelf-use").value;
+  const list = models.catalog.filter(m => (!use || m.use === use || m.kind === use) && words.every(w => plainText(`${m.name} ${m.id} ${m.note} ${m.license} ${m.use}`).includes(w)));
   const most = Math.max(0, ...models.installed.map(m => m.gb), ...models.catalog.map(m => m.gb));
   // La descarga deja 10 GB de margen. En vídeo lo calcula el servidor: los modelos comparten archivos.
   const lack = m => state && m.kind !== "video" ? Math.max(0, Math.ceil(m.gb + 10 - state.disk_free_gb)) : 0;
   const item = m => {
     const short = lack(m);
-    const node = row(m, most, el("button", {className: "main", textContent: "Descargar", disabled: m.level === "no" || short > 0, onclick: download(m)}));
+    const node = row(m, most, el("button", {className: "main", textContent: "Descargar", disabled: m.level === "no" || short > 0, onclick: async () => { await download(m)(); if (state.downloads[m.id]) go("models", "mios"); }}));
     if (short > 0 && m.level !== "no") node.firstChild.append(el("p", {className: "slow", textContent: `Libera ${short} GB en el disco para poder descargarlo`}));
     return node;
   };
   const group = (title, level) => { const some = list.filter(m => m.level === level).sort((a, b) => (lack(a) > 0) - (lack(b) > 0)); return some.length ? [el("h3", {className: "shelf", textContent: title}), ...some.map(item)] : []; };
+  $("#shelf-room").textContent = state ? `Quedan ${number(state.disk_free_gb, 0)} GB libres` : "";
   $("#catalog").replaceChildren(...group("Van bien en este PC", "bien"), ...group("Funcionan, con esperas", "lento"), ...group("Este PC no llega", "no"));
-  if (!list.length) $("#catalog").append(el("p", {className: "hint", textContent: words.length || use ? `Nada coincide con la búsqueda.${$("#find").hidden ? "" : " Más abajo puedes pegar el enlace de otro modelo."}` : "Ya tienes todos los modelos de esta lista."}));
+  if (!list.length) $("#catalog").append(el("p", {className: "hint", textContent: words.length || use ? "Nada coincide con la búsqueda. Arriba puedes pegar el enlace de otro modelo." : "Ya tienes todos los modelos de esta lista."}));
 }
 $("#shelf-text").oninput = $("#shelf-use").onchange = drawShelf;
 function drawDownloads() {
@@ -667,7 +689,7 @@ $("#find").onsubmit = e => {
       if (pick) pick.value = m.file;
       $("#found").replaceChildren(row({...m, note: `${m.level === "no" ? "" : "Puede funcionar. "}${m.advice}`}, m.gb, el("button", {type: "button", className: "main", textContent: m.local ? "Añadir" : "Descargar", disabled: m.level === "no", onclick: async ev => {
         ev.target.disabled = true;
-        await attempt(async () => { await call("/api/modelos/descargar", {repo, file: m.file}); $("#found").replaceChildren(); $("#repo").value = ""; })();
+        await attempt(async () => { await call("/api/modelos/descargar", {repo, file: m.file}); $("#found").replaceChildren(); $("#repo").value = ""; go("models", "mios"); })();
       }})), ...(pick ? [el("p", {className: "hint", textContent: "Versiones de este modelo. He elegido la que mejor va en este PC: las más grandes responden mejor y van más lentas."}), pick] : []));
     };
     show(await call("/api/modelos/consultar", {repo}));
@@ -833,7 +855,7 @@ function drawMicro() {
   const m = state.micro, none = !$("#micro-model").options.length, box = $("#micro-out"), wait = m.total + m.count - 1;
   $("#micro .main").hidden = m.running; $("#micro .main").disabled = none; $("#micro-stop").hidden = !m.running;
   for (const f of ["#micro-text", "#micro-model", "#micro-count"]) $(f).disabled = m.running;
-  if (none) $("#micro .error").textContent = "Descarga antes gpt-oss 20B o 120B en Modelos.";
+  if (none) $("#micro .error").textContent = "Descarga antes gpt-oss 20B o 120B en Biblioteca.";
   else if (m.error) $("#micro .error").textContent = m.error;
   box.hidden = !m.model;
   if (box.hidden) return;
@@ -894,7 +916,7 @@ async function poll() {
   box.hidden = !job && !load && !state.agent && !state.bench.running && !state.micro.running && !state.twins.progress;
   if (state.agent) { box.textContent = state.agent.waiting ? "Un agente espera tu permiso" : `Agente trabajando: ${state.agent.title}`; box.onclick = () => go("agent"); }
   else if (job) { box.textContent = `${job.title}: ${Math.round(100 * job.progress)} %${job.left_s ? `, faltan unos ${duration(job.left_s)}` : ""}`; box.onclick = () => go({video: "video", imagen: "image"}[job.kind] || "shape", "crear"); }
-  else if (load) { box.textContent = `Descargando ${load.name}: ${Math.floor(100 * load.done)} %`; box.onclick = () => go("models", "todos"); }
+  else if (load) { box.textContent = `Descargando ${load.name}: ${Math.floor(100 * load.done)} %`; box.onclick = () => go("models", "mios"); }
   else if (state.bench.running) { box.textContent = `Midiendo el PC: ${Math.round(100 * state.bench.progress)} %`; box.onclick = () => go("pc", "medir"); }
   else if (state.micro.running) { box.textContent = "KiboMicro está escribiendo"; box.onclick = () => go("pc", "micro"); }
   else if (state.twins.progress) { box.textContent = `Preparando el segundo disco: ${state.twins.progress}`; box.onclick = () => go("pc", "equipo"); }

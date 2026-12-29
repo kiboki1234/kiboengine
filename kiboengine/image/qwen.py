@@ -247,7 +247,7 @@ def draw(a, x, text, device, info, save, start, ram, pause):
 def adapter(model):
     path = Path(model) / ADAPTER
     if not path.exists():
-        raise FileNotFoundError(f"Falta {ADAPTER} en {model}. Descarga el modelo en Modelos")
+        raise FileNotFoundError(f"Falta {ADAPTER} en {model}. Descarga el modelo en Biblioteca")
     return path
 
 

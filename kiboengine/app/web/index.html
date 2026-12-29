@@ -150,30 +150,41 @@
   </section>
 
   <section id="models" class="page" hidden>
-    <h2 id="models-title">Tus modelos, a escala de tu memoria</h2>
-    <p class="hint" id="scale-text"></p>
-    <div id="library"></div>
-    <div id="places">
-      <h2>Dónde están tus modelos</h2>
-      <p id="places-now"></p>
-      <div id="places-old"></div>
-      <div class="row"><button type="button" id="places-change" class="quiet">Cambiar carpeta de descargas</button><button type="button" id="search-all" class="main">Buscar modelos en este PC</button><button type="button" id="search-pick" class="quiet">Buscar en una carpeta</button></div>
-      <form id="places-type" class="row" hidden><input placeholder="D:\Modelos" aria-label="Ruta de la carpeta"><button class="main">Usar esta carpeta</button></form>
-      <p class="error" role="alert"></p>
-      <div id="search-live" hidden><p class="hint" role="status"></p><button type="button" id="search-stop" class="quiet">Detener</button></div>
-      <div id="search-found"></div>
+    <div data-view="mios">
+      <div class="top"><h2 id="models-title">Mis modelos</h2><button type="button" id="add-models" class="main">Añadir modelos</button></div>
+      <div id="library"></div>
+      <p class="hint" id="scale-text"></p>
     </div>
-    <h2>Biblioteca</h2>
-    <p class="hint">Modelos que KiboEngine sabe ejecutar. Se descargan de la página de quien los publica. Los de 4 bits ocupan mucho menos y pierden algo de precisión.</p>
-    <div id="shelf-tools"><input id="shelf-text" type="search" placeholder="Buscar en la biblioteca" aria-label="Buscar en la biblioteca"><select id="shelf-use" aria-label="Para qué"><option value="">Para todo</option><option value="conversar">Conversar</option><option value="razonar">Razonar</option><option value="programar">Programar</option><option value="imagen">Crear imágenes</option><option value="video">Crear vídeo</option><option value="3d">Crear 3D</option><option value="lector">Leer imágenes</option></select></div>
-    <div id="catalog"></div>
-    <form id="find">
-      <h2>¿No está en la biblioteca?</h2>
-      <p class="hint">Pega el enlace de un modelo de texto de Hugging Face, en GGUF o en su versión original. También la ruta de un archivo .gguf que ya tengas en este PC. Antes de descargar nada compruebo si puede funcionar aquí.</p>
-      <div class="row"><input id="repo" placeholder="unsloth/GLM-4.7-Flash-GGUF" aria-label="Enlace de Hugging Face o archivo GGUF"><button class="main">Comprobar</button></div>
-      <p class="error" role="alert"></p>
+    <div data-view="anadir">
+      <div id="ways">
+        <section>
+          <h2>Ya lo tengo en este PC</h2>
+          <p class="hint">Encuentra los modelos de LM Studio, Ollama y otros programas, y los archivos .gguf sueltos. Los usa donde están, sin copiarlos.</p>
+          <div class="row"><button type="button" id="search-all" class="main">Buscar en todo el PC</button><button type="button" id="search-pick" class="quiet">Buscar en una carpeta</button></div>
+        </section>
+        <form id="find">
+          <h2>Tengo un enlace o un archivo</h2>
+          <p class="hint">Pega el enlace de un modelo de texto de Hugging Face o la ruta de un archivo .gguf. Antes de descargar te digo si funcionará aquí.</p>
+          <div class="row"><input id="repo" placeholder="unsloth/GLM-4.7-Flash-GGUF" aria-label="Enlace de Hugging Face o archivo GGUF"><button class="main">Comprobar</button></div>
+          <p class="error" role="alert"></p>
+        </form>
+      </div>
+      <p class="error" id="search-error" role="alert"></p>
       <div id="found"></div>
-    </form>
+      <div id="search-live" hidden><p role="status"></p><button type="button" id="search-add" class="main" hidden></button><button type="button" id="search-stop" class="quiet">Detener</button></div>
+      <div id="search-found"></div>
+      <h2>Descargar de la lista</h2>
+      <div id="shelf-tools"><input id="shelf-text" type="search" placeholder="Buscar por nombre" aria-label="Buscar en la lista"><select id="shelf-use" aria-label="Para qué"><option value="">Para todo</option><option value="texto">Cualquiera de texto</option><option value="conversar">Conversar</option><option value="razonar">Razonar</option><option value="programar">Programar</option><option value="imagen">Crear imágenes</option><option value="video">Crear vídeo</option><option value="3d">Crear 3D</option><option value="lector">Leer imágenes</option></select><span class="hint" id="shelf-room"></span></div>
+      <div id="catalog"></div>
+    </div>
+    <div data-view="carpetas">
+      <h2>Carpeta de descargas</h2>
+      <p class="hint">Aquí se guardan los modelos que descargues. Si la cambias, los que ya tienes se quedan donde están y los seguirás viendo.</p>
+      <div class="place"><p id="places-now"></p><button type="button" id="places-change" class="main">Cambiar carpeta</button></div>
+      <p class="error" id="places-error" role="alert"></p>
+      <div id="places-old"></div>
+    </div>
+    <form id="places-type" class="row" hidden><input placeholder="D:\Modelos" aria-label="Ruta de la carpeta"><button class="main">Usar esta carpeta</button></form>
   </section>
 
   <section id="pc" class="page" hidden>

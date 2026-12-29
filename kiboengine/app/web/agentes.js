@@ -51,7 +51,7 @@ const Agent = (() => {
     box.replaceChildren(el("div", {className: "empty"}, el("h2", {textContent: any ? "¿Qué quieres que haga?" : "Falta un modelo que sepa usar herramientas"}),
       el("p", {className: "hint", textContent: any ? "Trabaja en la carpeta que elijas y te pide permiso antes de cambiar algo. Una tarea suele tardar entre medio minuto y varios minutos." : "Descarga gpt-oss 20B o Gemma 4 26B."}),
       any ? el("div", {className: "ideas"}, ...ideas.map(t => el("button", {type: "button", textContent: t, onclick: () => { $("#job").value = t; grow(); $("#job").focus(); }})))
-        : el("button", {className: "main", textContent: "Elegir un modelo", onclick: () => go("models", "texto")})));
+        : el("button", {className: "main", textContent: "Elegir un modelo", onclick: () => go("models", "anadir")})));
   }
   function folder(path) {
     places = path; $("#folder").value = path; $("#folder-pick").title = path;
@@ -97,7 +97,7 @@ const Agent = (() => {
 
   async function ask(text) {
     const model = $("#agent-model").value, where = $("#folder").value.trim();
-    if (!model) return go("models", "texto");
+    if (!model) return go("models", "anadir");
     if (!where) { $("#agent-state").textContent = "Elige una carpeta"; return $("#folder-pick").focus(); }
     folder(where);
     const mine = task, before = task.view.length, wait = el("p", {className: "wait", textContent: "Preparando…"}), begin = performance.now();

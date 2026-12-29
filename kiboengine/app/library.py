@@ -390,7 +390,7 @@ class Library:
         """Modelo que arranca desde una imagen, si está instalado y completo."""
         card = next((c for c in self.installed() if c["mode"] == "video-imagen" and not c["problem"]), None)
         if card is None:
-            raise ValueError("Para seguir la misma toma o partir de una imagen hace falta «Wan 2.2 A14B desde imagen». Descárgalo en Modelos")
+            raise ValueError("Para seguir la misma toma o partir de una imagen hace falta «Wan 2.2 A14B desde imagen». Descárgalo en Biblioteca")
         return self.real(card["id"]), card
 
     def remove(self, name):
