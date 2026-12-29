@@ -16,7 +16,9 @@ El motor deja los pesos en el SSD y lee en cada palabra solo los que esa palabra
 | Gemma 4 26B, modo ultra | Entre 10,8 y 12,2 tokens/s con unos 7,4 GiB de RAM |
 | Loyal 6GB (Qwen3.8 27B con pesos de tres valores), modo ultra | 6,9 tokens/s con 3,9 GiB de RAM y 2,9 GiB de vídeo. llama.cpp, 3,4 |
 | gpt-oss-20b, modo ultra | 6,5 tokens/s con 6,9 GiB de RAM |
-| Qwen3 30B en GGUF de 4 bits, 18,6 GB | Entre 4,7 y 5,1 tokens/s con 2,2 a 2,9 GiB de RAM. En modo ultra, 5,7 o 5,8 con 3,5 a 4,1 GiB |
+| Qwen3 30B en GGUF de 4 bits, 18,6 GB | Entre 4 y 6,6 tokens/s con 1,7 a 6 GiB de RAM, según la que haya libre. En modo ultra, entre 5,7 y 7,6 |
+| Qwen3-Next 80B en GGUF de 4 bits, 48 GB, con llama.cpp repartido por KiboEngine | Unos 3 tokens/s en modo ultra |
+| Qwen 3.6 35B, 21 GB, y GLM-4.7-Flash, 18 GB, también con llama.cpp | Entre 5 y 8 tokens/s |
 | OLMoE 1B-7B | 5,9 tokens/s con 6,3 GiB de RAM |
 | Leer una página fotografiada o escaneada con Unlimited-OCR | Entre 47 y 52 s una factura con una tabla |
 | Leer un texto de 4.000 tokens | 50 s con Gemma, 28 con gpt-oss-20b, 54 con gpt-oss-120b. Entre 7 y 22 s si ya se había leído |
@@ -26,6 +28,22 @@ El motor deja los pesos en el SSD y lee en cada palabra solo los que esa palabra
 La velocidad depende de la RAM libre: con menos memoria disponible, gpt-oss-120b escribió entre 1,9 y 2 tokens/s, y Gemma, 7,8. Dentro de un agente, con conversaciones más largas, Gemma dio entre 5,1 y 5,9. Las conversaciones que ya no caben se resumen solas en un grafo de datos, sin borrar el texto original.
 
 Son medidas de una o dos ejecuciones en un solo equipo. Más abajo están los [requisitos](#qué-necesitas-para-usarlo) y la [investigación](#investigación).
+
+## Qué motor ejecuta cada modelo
+
+KiboEngine no lo calcula todo con código propio. Usa tres caminos:
+
+| Modelos | Quién calcula | Qué pone KiboEngine |
+|---|---|---|
+| Gemma 4, gpt-oss, Qwen3 con expertos, OLMoE, Loyal y Unlimited-OCR | Su motor propio | Todo |
+| Las demás familias de texto en GGUF | [llama.cpp](https://github.com/ggml-org/llama.cpp), de licencia MIT | El reparto entre tarjeta, RAM y disco, los límites de memoria y la aplicación |
+| Modelos sin expertos y sin comprimir, imágenes, vídeo y 3D | PyTorch | La carga por bloques, para que quepan en poca memoria |
+
+**Por qué dos motores de texto.** llama.cpp rinde mejor cuando el modelo cabe en la memoria. KiboEngine parte de lo contrario: el modelo no cabe. Por eso su motor lee del disco varios expertos a la vez, guarda en la RAM los que más se usan y se adelanta a los que harán falta. Escribir una ficha propia lleva trabajo y solo compensa donde gana. En lo demás, llama.cpp conoce casi todas las familias y es excelente.
+
+**Qué está probado.** Con llama.cpp se han medido tres familias en un PC real: GLM-4.7-Flash, Qwen 3.6 y Qwen3-Next. La versión que usamos reconoce unas 190 arquitecturas, no todas para conversar, y no se han probado una a una.
+
+**Quién gana.** Depende. Con Qwen3 30B, el motor propio contesta antes las preguntas cortas, y llama.cpp bien repartido lee mejor los textos largos. Las cifras están en [la comparación](#velocidad-al-escribir).
 
 ## Qué necesitas para usarlo
 
@@ -41,7 +59,7 @@ Para la versión 0.30.0, en un PC con Windows:
 | Programa | 0,4 GB | |
 | Internet | Solo para descargar modelos y componentes | |
 
-No hacen falta Python, CUDA ni permisos de administrador. Las tarjetas AMD e Intel no se usan todavía. Todo se ha probado en un solo equipo de 16 GB: los mínimos son los que comprueba la aplicación, no equipos medidos.
+No hacen falta Python, CUDA ni permisos de administrador. Las tarjetas AMD e Intel solo se usan con los modelos que ejecuta llama.cpp, y no se han probado. Todo se ha probado en un solo equipo de 16 GB: los mínimos son los que comprueba la aplicación, no equipos medidos.
 
 **Qué pide cada modelo:**
 
@@ -66,7 +84,7 @@ Hunyuan3D-2mv tiene una licencia propia que no permite usarlo en la Unión Europ
 
 ## Instalar y empezar
 
-1. Descarga `KiboEngine-Instalador-0.30.0.exe` desde [Releases](https://github.com/kiboki1234/kiboengine/releases) y ábrelo. El programa no está firmado, así que Windows puede mostrar un aviso.
+1. Descarga el instalador más reciente desde [Releases](https://github.com/kiboki1234/kiboengine/releases) y ábrelo. Si el último es el 0.29.2, todavía no incluye lo nuevo de la 0.30. El programa no está firmado, así que Windows puede mostrar un aviso.
 2. Elige en qué carpeta guardar los modelos. Mejor en el SSD más rápido.
 3. En **Biblioteca**, descarga un modelo. La aplicación dice cuáles van bien en tu PC. Gemma 4 26B es un buen comienzo.
 4. En **Texto**, escribe tu primera pregunta. Con un portátil, conecta el cargador.
