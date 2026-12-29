@@ -59,11 +59,12 @@ def tiny(tmp_path_factory):
     return root, m
 
 
-def test_matches_the_official_model(tiny):
+def test_matches_the_official_model(tiny, tmp_path, monkeypatch):
     import torch
     from transformers import WhisperFeatureExtractor
 
     root, m = tiny
+    monkeypatch.setenv("KIBO_DATOS", str(tmp_path / "datos"))
     audio = (0.2 * np.sin(np.arange(voz.RATE * 4) * np.linspace(0.05, 0.4, voz.RATE * 4))).astype(np.float32)
     want = WhisperFeatureExtractor()(audio, sampling_rate=voz.RATE, return_tensors="pt").input_features
     with voz.Whisper(root, 2) as v, torch.no_grad():
@@ -79,6 +80,11 @@ def test_matches_the_official_model(tiny):
         other = v.listen(voz.spectrum(audio[: voz.RATE], v.filters, 300))
         together, alone = v.write([heard, other], ids, [30, 30])[0], [v.write([x], ids, [30])[0][0] for x in (heard, other)]
         assert together == alone and not {1, 2} & {t for row in alone for t in row} and alone[0][0] != 3
+        # Lo que se oye tras el audio es lo mismo que oiría en silencio, y se guarda para la próxima vez.
+        assert v.silence().shape == (1500, 64) and len(v.attend(audio)) == 300 + 300
+        with voz.Whisper(root, 1) as again:
+            again.listen = None
+            assert np.abs(again.silence() - v.silence()).max() < 0.01
         with pytest.raises(ValueError, match="idioma"):
             v.transcribe(audio, "xx")
         assert v.transcribe(np.zeros(voz.RATE, np.float32), "es") == ("es", [])
@@ -101,6 +107,7 @@ def test_the_window_sends_audio_and_gets_text(tiny, tmp_path, monkeypatch):
     import threading
 
     pytest.importorskip("PIL")
+    monkeypatch.setenv("KIBO_DATOS", str(tmp_path / "datos"))
     from tokenizers import Tokenizer, models, pre_tokenizers
 
     from kiboengine.app import server as web

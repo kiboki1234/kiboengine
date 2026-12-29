@@ -36,6 +36,7 @@ const Voz = (() => {
         for (const p of pieces) {
           const d = JSON.parse(p.slice(6));
           if (d.error) throw Error(d.error);
+          if (d.note) each([], 0, d.note);
           if (d.parts) each(d.parts, d.done / total);
           if (d.end) end = d.end;
         }
@@ -118,7 +119,7 @@ const Voz = (() => {
     const node = el("article", {className: "work"}, el("h3", {textContent: title}), info, bar, words, el("div", {className: "row"}, halt), tools);
     empty.hidden = true; list.querySelector("article") ? list.querySelector("article").before(node) : list.append(node);
     return {
-      add(more, done) { parts.push(...more); words.append(...more.map(p => el("p", {}, el("time", {textContent: clock(p[0])}), p[2]))); bar.value = done; info.textContent = `${Math.floor(100 * done)} %`; },
+      add(more, done, note) { if (note) { info.textContent = note; return; } parts.push(...more); words.append(...more.map(p => el("p", {}, el("time", {textContent: clock(p[0])}), p[2]))); bar.value = done; info.textContent = `${Math.floor(100 * done)} %`; },
       say(t) { info.textContent = t; },
       finish(end, problem) {
         bar.remove(); halt.parentElement.remove(); tools.hidden = !parts.length;

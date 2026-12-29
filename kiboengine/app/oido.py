@@ -92,17 +92,25 @@ class Ear:
 
 def main():
     import numpy as np
+    import psutil
 
     from ..voz import RATE, Whisper
 
     def tell(**data):
         print(json.dumps(data, ensure_ascii=True), flush=True)
 
+    try:  # que dictar no frene lo demás
+        psutil.Process().nice(psutil.BELOW_NORMAL_PRIORITY_CLASS if sys.platform == "win32" else 5)
+    except (OSError, psutil.Error):
+        pass
     model = None
     for line in sys.stdin:
         ask = json.loads(line)
         try:
-            model = model or Whisper(sys.argv[1])
+            if model is None:
+                tell(note="Abriendo el modelo. La primera vez tarda más")
+                model = Whisper(sys.argv[1])
+                model.silence()
             audio = np.fromfile(ask["audio"], "<i2").astype(np.float32) / 32768
             t = time.perf_counter()
             tell(total=len(audio) / RATE)

@@ -1,7 +1,8 @@
 """Voz a texto con los modelos Whisper de OpenAI, en el núcleo de KiboEngine y sin PyTorch.
 
-Whisper mira siempre 30 segundos, aunque el audio dure 4. Aquí mira solo el audio que hay. Un audio largo se
-corta en los silencios y sus trozos se escriben a la vez: cada peso se lee de la memoria una vez para todos.
+Whisper mira siempre 30 segundos, aunque el audio dure 4. Aquí mira solo el audio que hay y pone detrás el
+resultado de escuchar silencio, que se calcula una vez por modelo y se guarda. Un audio largo se corta en los
+silencios y sus trozos se escriben a la vez: cada peso se lee de la memoria una vez para todos.
 Los pesos van en un byte, con la entrada en 16 bits. Si un trozo recortado entra en bucle, se repite entero.
 
     python -m kiboengine voz MODELO audio.wav
@@ -13,6 +14,7 @@ import json
 import math
 import sys
 import time
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -81,7 +83,7 @@ def pointers(items):
 
 
 class Whisper:
-    """``threads``: hilos de cálculo; sin él, la mitad de los núcleos: con más no va antes y el PC queda libre."""
+    """``threads``: hilos de cálculo; sin él, los núcleos físicos menos uno."""
 
     def __init__(self, root, threads=None):
         root = Path(root)
@@ -98,7 +100,7 @@ class Whisper:
         if threads is None:
             import psutil
 
-            threads = max(2, (psutil.cpu_count(logical=False) or 2) // 2)
+            threads = max(1, (psutil.cpu_count(logical=False) or 2) - 1)
         self.files = Reader(root, 1, threads)
         self.lib, self.engine = self.files.engine
         try:
@@ -106,7 +108,10 @@ class Whisper:
         except BaseException:
             self.close()
             raise
-        self.root = root
+        self.root, self.hush = root, None
+        # Un escritor recortado, como el del turbo, se repite o se inventa «Gracias» si no ve los 30 s: necesita más contexto.
+        cropped = self.cfg["decoder_layers"] < self.cfg["encoder_layers"]
+        self.least, self.tail = (1000, WHOLE // 2) if cropped else (600, 300)
 
     def close(self):
         self.files.close()
@@ -193,6 +198,32 @@ class Whisper:
             self.lib.kibo_look(self.engine, asks.ctypes.data, 1, len(x), self.heads, self.each, 0, None, None, out.ctypes.data)
             x = self.feed(x + self.product(out, p + "self_attn.out_proj"), p)
         return self.norm(x, "encoder.layer_norm")
+
+    def silence(self):
+        """Lo que se oye cuando nadie habla, [1500, ancho]. Se calcula una vez por modelo y se guarda."""
+        if self.hush is None:
+            from . import tuning
+
+            sign = zlib.crc32(self.w["encoder.layer_norm.weight"].tobytes() + self.w["encoder.conv1.bias"].tobytes())
+            path, shape = tuning.place().parent / "voz" / f"silencio-{sign:08x}.npy", (WHOLE // 2, self.wide)
+            try:
+                self.hush = np.load(path).astype(F)
+                if self.hush.shape != shape:
+                    raise ValueError("de otro modelo")
+            except (OSError, ValueError, EOFError):
+                self.hush = self.listen(np.full((WHOLE, len(self.filters[0])), -0.75, F))
+                try:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    np.save(path, self.hush.astype(np.float16))
+                except OSError:  # sin permiso o sin sitio: se vuelve a calcular la próxima vez
+                    pass
+        return self.hush
+
+    def attend(self, audio):
+        """Escucha un trozo y le pone silencio detrás."""
+        columns = min(WHOLE, (max(self.least, math.ceil(len(audio) / HOP) + SPARE) + 1) // 2 * 2)
+        heard = self.listen(spectrum(audio, self.filters, columns))
+        return np.concatenate([heard, self.silence()[len(heard) : len(heard) + self.tail]])
 
     # ----- Escribir -----
 
@@ -325,7 +356,7 @@ class Whisper:
         for i in range(0, len(pieces), TOGETHER):
             group = pieces[i : i + TOGETHER]
             long = [math.ceil((b - a) / HOP) for a, b in group]
-            heard = [self.listen(spectrum(audio[a:b], self.filters, min(WHOLE, (n + SPARE + 1) // 2 * 2))) for (a, b), n in zip(group, long, strict=True)]
+            heard = [self.attend(audio[a:b]) for a, b in group]
             if language is None and self.languages:
                 language = self.guess(max(heard, key=len))
             start = self.prompt(language)
