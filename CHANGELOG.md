@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- Si llama.cpp se compiló para otro procesador, el error lo dice.
+
 ## 0.30.0
 
 - **Modo general: modelos de texto en GGUF de casi cualquier familia y compresión.** Si KiboEngine no tiene ficha para un archivo, lo ejecuta llama.cpp y KiboEngine decide el reparto entre tarjeta, RAM y disco. Usa tarjetas NVIDIA, AMD e Intel. Las AMD e Intel no se han probado.

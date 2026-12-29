@@ -361,6 +361,8 @@ class GeneralChat:
         for pattern, say in REASONS:
             if m := re.search(pattern, text, re.IGNORECASE):
                 return say.format(*m.groups())
+        if self.process.poll() in (-4, 132, 0xC000001D):  # instrucción que el procesador no conoce
+            return "Esta copia de llama.cpp se compiló para otro procesador. Instala la oficial"
         last = next((x.strip() for x in reversed(self.tail) if re.search(r"error|failed", x, re.IGNORECASE)), "")
         return "llama.cpp se cerró" + (f": {last[:300]}" if last else ". Puede faltar memoria")
 

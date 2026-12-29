@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "kiboengine"
 version = "0.30.0"
-description = "Modelos de IA más grandes que la memoria, en un PC corriente y con sus pesos originales"
+description = "Modelos de IA más grandes que la memoria, en un PC corriente y sin enviar nada a internet"
 readme = "docs/LIBRERIA.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
