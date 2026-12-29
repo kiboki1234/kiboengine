@@ -222,7 +222,7 @@ progress::-webkit-progress-value{background:var(--mango)}
 .notice p{margin:4px 0 14px;color:var(--soft)}
 #bench-live{max-width:560px}#report{max-width:760px;margin-top:8px}
 #report pre{background:var(--sheet);color:var(--ink);white-space:pre-wrap}
-#pc .row span{color:var(--soft)}#about{margin-bottom:12px}
+#settings .row span{color:var(--soft)}#about{margin-bottom:12px}
 
 dialog{border:1px solid var(--line);border-radius:18px;padding:24px;background:var(--paper);color:var(--ink);max-width:min(92vw,520px)}
 dialog::backdrop{background:rgb(0 0 0/.6)}
@@ -325,3 +325,11 @@ dialog .row{justify-content:flex-end;margin-top:16px}
 #audio-drop:hover{border-color:var(--soft)}#audio-drop.over{border-color:var(--mango)}#audio-drop:focus-within{outline:2px solid var(--mango)}#audio-drop input{position:absolute;opacity:0;width:1px;height:1px}
 .heard{max-height:60vh;overflow:auto;margin:10px 0;max-width:70ch}.work .heard p{color:var(--ink);font-size:15.5px;margin:0 0 10px;line-height:1.6}
 .heard time{display:none;color:var(--soft);font-size:13px;margin-right:10px;font-variant-numeric:tabular-nums}.heard.timed time{display:inline}
+
+/* Ajustes */
+#settings h2:not(:first-child){margin-top:36px}#settings .notice{margin-top:18px}
+.opts{max-width:760px;margin-top:10px}.opts label{display:flex;justify-content:space-between;align-items:center;gap:28px;min-height:52px;padding:9px 0;border-top:1px solid var(--line)}.opts label:first-child{border-top:0}
+.opts label[hidden]{display:none}.opts small{display:block;color:var(--soft);font-size:13.5px;max-width:56ch;margin-top:2px}.opts small:empty{display:none}.opts select{flex:none;max-width:320px}.opts input[type=checkbox]{flex:none;width:20px;height:20px;accent-color:var(--mango)}
+#mic-level{display:block;height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin:0 0 16px;max-width:420px}#mic-level[hidden]{display:none}#mic-level u{display:block;height:100%;width:0;background:var(--mango);transition:width .06s linear}
+#mic-fix{margin:0 0 16px;padding-left:20px;max-width:66ch}#mic-fix li{margin:6px 0}#mic-check .row{flex-wrap:wrap}#mic-check p.error{color:var(--coral)}
+.link{background:none;border:0;padding:0;color:var(--link);text-decoration:underline;cursor:pointer;font:inherit}

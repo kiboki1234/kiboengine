@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
 HERE = ROOT / "scripts" / "instalador"
-VERSION = "0.31.0"
+VERSION = "0.31.1"
 WHEELS = [
     "numpy==2.2.6", "psutil==7.2.2", "tokenizers==0.22.2", "jinja2", "huggingface_hub==1.9.0", "hf_xet", "pillow",
     "safetensors", "transformers==5.5.0", "diffusers==0.37.1", "ftfy", "imageio==2.37.3", "imageio-ffmpeg==0.6.0",

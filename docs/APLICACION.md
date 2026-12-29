@@ -12,11 +12,12 @@ Al abrirse muestra una ventana de carga hasta que los modelos y las conversacion
 | Agentes | | El modelo trabaja en una carpeta: lee, cambia archivos, consulta tablas o ejecuta programas, con tu permiso |
 | Imágenes | Crear, Tus imágenes, Modelos | Qwen-Image 2512, 20.000 millones de parámetros. Lee 41 GB del disco en cada uno de sus cuatro pasos |
 | Vídeo | Crear, Tus vídeos, Modelos | Wan 2.2 A14B. Una o varias escenas que se unen en un solo vídeo |
-| Audio | | Todavía sin modelos |
+| Audio | Voz a texto, Modelos | Dictar o pasar a texto un audio o un vídeo, con Whisper |
 | Modelos 3D | Crear, Tus modelos 3D, Modelos | A partir de fotos, con visor. Con TripoSG la forma sale de la foto de frente y las demás dan color. Con Hunyuan3D-2mv todas dan forma |
 | Biblioteca | Todos y por tipo | Modelos comprobados, con buscador y orden según el PC, y cualquier modelo de texto compatible de Hugging Face. Las descargas continúan donde quedaron tras una pausa o un corte |
 | Este PC | Equipo, Medir velocidad, Experimental | Ficha del equipo, controlador de NVIDIA, componente de imágenes, vídeo y 3D, **Medir mi PC** y KiboMicro |
 | Investigación | | Informe con el método, la arquitectura, las medidas y las referencias. Se guarda como PDF |
+| Ajustes | General, Voz y micrófono, Carpetas, Motor, Datos y espacio | Todos los ajustes del programa. Incluye una prueba del micrófono que dice qué falla y cómo arreglarlo |
 
 Abajo a la izquierda, **Uso del PC** muestra cada segundo el procesador, la RAM, la tarjeta y los discos de todo el equipo. Se oculta con la flecha, y oculto no mide nada.
 
@@ -98,7 +99,7 @@ No tiene expertos: usa sus 6,2 GB en cada palabra. Las últimas capas van a la t
 
 ## Ajustes del motor
 
-KiboEngine elige cuánto usar de cada equipo. En Este PC, Ajustes del motor, cada valor dice qué hace, qué pasa al subirlo o bajarlo y qué significa en ese PC. «Medir este equipo» prueba unos segundos el disco y el procesador para afinar la elección y las estimaciones. Sin la ventana, lo mismo con:
+KiboEngine elige cuánto usar de cada equipo. En Ajustes, Motor, cada valor dice qué hace, qué pasa al subirlo o bajarlo y qué significa en ese PC. «Medir este equipo» prueba unos segundos el disco y el procesador para afinar la elección y las estimaciones. Sin la ventana, lo mismo con:
 
     python -m kiboengine.tuning --medir models/gpt-oss-20b --modelo models/gpt-oss-120b
     python -m kiboengine.tuning --poner lecturas=8 ram_libre=3
@@ -128,14 +129,14 @@ Arriba del chat, «Lo que el modelo recuerda de la parte resumida» enseña el g
 
 ## Textos largos
 
-La tarjeta calcula la lectura de textos largos por bloques, y la comparación de cada token con los anteriores también va en ella. La primera vez que un modelo de expertos lee un texto, guarda lo calculado en `lecturas`, por tramos de 256 tokens. Si otro mensaje empieza igual, recupera esos tramos del disco en vez de calcularlos. El resultado es el mismo. Ocupa 8 GB como máximo, deja al menos 20 GB libres en el disco y se borra al borrar una conversación. Se puede vaciar o desactivar en Este PC.
+La tarjeta calcula la lectura de textos largos por bloques, y la comparación de cada token con los anteriores también va en ella. La primera vez que un modelo de expertos lee un texto, guarda lo calculado en `lecturas`, por tramos de 256 tokens. Si otro mensaje empieza igual, recupera esos tramos del disco en vez de calcularlos. El resultado es el mismo. Ocupa 8 GB como máximo, deja al menos 20 GB libres en el disco y se borra al borrar una conversación. Se puede vaciar o desactivar en Ajustes, Datos y espacio.
 
 ## Segundo disco
 
 Los modelos de expertos que no caben en la RAM van más rápido si se leen de dos discos a la vez. Si el equipo tiene otro SSD interno, KiboEngine mide los dos y, si compensa, copia en él los expertos que más se leen. Lo hace solo, enchufado y sin conversación en marcha.
 
 * Deja libres al menos 10 GB, o un 2,5 % del disco si es más. Si el disco baja de 5 GB, reduce la copia o la quita.
-* La copia está en la carpeta `KiboEngine-copia` de ese disco. Se quita en **Este PC**, al borrar el modelo o al desinstalar.
+* La copia está en la carpeta `KiboEngine-copia` de ese disco. Se quita en **Ajustes**, Datos y espacio, al borrar el modelo o al desinstalar.
 * Si el segundo disco falla, tarda más de 1,5 segundos en una lectura o frena, se sigue solo con el primero.
 
 ## Cómo se adapta a cada equipo

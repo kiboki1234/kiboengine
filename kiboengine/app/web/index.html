@@ -23,6 +23,7 @@
     <button data-go="models"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5"/></svg>Biblioteca</button>
     <button data-go="pc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zM8 20h8M12 16v4"/></svg>Este PC<i id="pc-mark" hidden></i></button>
     <button data-go="paper"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7"/></svg>Investigación</button>
+    <button data-go="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Ajustes</button>
   </nav>
   <section id="talks" aria-label="Conversaciones guardadas">
     <button id="new-talk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Nueva conversación</span></button>
@@ -191,13 +192,6 @@
       <div id="shelf-tools"><input id="shelf-text" type="search" placeholder="Buscar por nombre" aria-label="Buscar en la lista"><select id="shelf-use" aria-label="Para qué"><option value="">Para todo</option><option value="texto">Cualquiera de texto</option><option value="conversar">Conversar</option><option value="razonar">Razonar</option><option value="programar">Programar</option><option value="imagen">Crear imágenes</option><option value="video">Crear vídeo</option><option value="3d">Crear 3D</option><option value="lector">Leer imágenes</option><option value="audio">Pasar voz a texto</option></select><span class="hint" id="shelf-room"></span></div>
       <div id="catalog"></div>
     </div>
-    <div data-view="carpetas">
-      <h2>Carpeta de descargas</h2>
-      <p class="hint">Aquí se guardan los modelos que descargues. Si la cambias, los que ya tienes se quedan donde están y los seguirás viendo.</p>
-      <div class="place"><p id="places-now"></p><button type="button" id="places-change" class="main">Cambiar carpeta</button></div>
-      <p class="error" id="places-error" role="alert"></p>
-      <div id="places-old"></div>
-    </div>
     <form id="places-type" class="row" hidden><input placeholder="D:\Modelos" aria-label="Ruta de la carpeta"><button class="main">Usar esta carpeta</button></form>
   </section>
 
@@ -207,18 +201,6 @@
     <div id="driver" class="notice" hidden></div>
     <dl id="facts"></dl>
     <div id="graphics" class="notice" hidden></div>
-    <div id="twins" class="notice" hidden></div>
-    <div id="memo" class="notice" hidden></div>
-    </div>
-    <div data-part="ajustes">
-    <h2>Ajustes del motor</h2>
-    <p class="hint">KiboEngine elige estos valores según tu equipo. Puedes cambiarlos: las respuestas son las mismas, solo cambian la velocidad y lo que usa del PC. Valen para los modelos de texto de expertos, como gpt-oss, Gemma u OLMoE.</p>
-    <div class="row"><label>Ver el efecto en <select id="tune-model"></select></label><button type="button" id="tune-measure" class="quiet">Medir este equipo</button><span id="tune-measured" class="hint"></span></div>
-    <p id="tune-effect" class="notice" role="status" hidden></p>
-    <form id="tune"><div id="knobs"></div>
-      <div class="row"><button class="main">Guardar</button><button type="button" id="tune-auto" class="quiet">Todo en automático</button><span role="status"></span></div>
-      <p class="error" role="alert"></p>
-    </form>
     </div>
     <div data-part="medir">
     <h2>Medir este PC</h2>
@@ -230,10 +212,73 @@
     </form>
     <div id="report" hidden><pre></pre><div class="row"><button id="report-copy" class="main">Copiar informe</button><a id="report-file" class="quiet" download>Guardar como archivo</a><span role="status"></span></div></div>
     </div>
-    <div data-part="equipo">
+  </section>
+
+  <section id="settings" class="page" hidden>
+    <div data-part="general">
+    <h2>General</h2>
+    <div class="opts">
+      <label><span>Tema</span><select id="set-theme"><option value="oscuro">Oscuro</option><option value="claro">Claro</option></select></label>
+      <label><span>Cuánto usa del PC<small>Para conversar y para los agentes. Tranquilo deja más memoria libre. Ultra usa todo lo que puede y lo demás puede ir lento.</small></span><select id="set-pace"></select></label>
+      <label><span>Mostrar el uso del PC<small>Procesador, RAM, tarjeta y discos, en el menú de la izquierda.</small></span><input type="checkbox" id="set-meters"></label>
+    </div>
+    <h2>Conversaciones</h2>
+    <div class="opts">
+      <label id="set-model-row"><span>Modelo</span><select id="set-model"></select></label>
+      <label><span>Razonamiento<small>Más profundo responde mejor lo difícil y tarda más.</small></span><select id="set-effort"></select></label>
+    </div>
+    <h2>Agentes</h2>
+    <div class="opts">
+      <label><span>Qué pueden hacer</span><select id="set-can"></select></label>
+      <label><span>Buscar en internet</span><input type="checkbox" id="set-web"></label>
+      <label><span>Razonamiento</span><select id="set-agent-effort"></select></label>
+    </div>
     <h2>La aplicación</h2>
     <p class="hint" id="about"></p>
     <div class="row"><button id="shortcut" class="quiet">Crear acceso directo en el escritorio</button><button id="quit" class="quiet">Cerrar KiboEngine del todo</button><span id="shortcut-text"></span></div>
+    </div>
+    <div data-part="voz" hidden>
+    <h2>Micrófono</h2>
+    <div class="opts">
+      <label><span>Micrófono<small id="mic-hint"></small></span><select id="set-mic"></select></label>
+      <label><span>Quitar el ruido de fondo</span><input type="checkbox" id="set-noise"></label>
+    </div>
+    <div class="notice" id="mic-check">
+      <h3>Probar el micrófono</h3>
+      <p id="mic-say" role="status">Pulsa Probar y habla. La barra se mueve si te oigo. No se guarda nada.</p>
+      <i id="mic-level" hidden><u></u></i>
+      <ul id="mic-fix" hidden></ul>
+      <div class="row"><button type="button" id="mic-test" class="main">Probar</button><button type="button" id="mic-windows" class="quiet" hidden>Abrir los permisos de Windows</button></div>
+    </div>
+    <h2>Voz a texto</h2>
+    <div class="opts">
+      <label id="set-voice-row"><span>Modelo</span><select id="set-voice"></select></label>
+      <label><span>Idioma en que hablas</span><select id="set-tongue"></select></label>
+    </div>
+    <p class="hint" id="set-voice-none" hidden>Todavía no tienes un modelo de voz. <button type="button" class="quiet">Elegir uno</button></p>
+    </div>
+    <div data-part="carpetas" hidden>
+      <h2>Carpeta de descargas</h2>
+      <p class="hint">Aquí se guardan los modelos que descargues. Si la cambias, los que ya tienes se quedan donde están y los seguirás viendo.</p>
+      <div class="place"><p id="places-now"></p><button type="button" id="places-change" class="main">Cambiar carpeta</button></div>
+      <p class="error" id="places-error" role="alert"></p>
+      <div id="places-old"></div>
+    </div>
+    <div data-part="motor" hidden>
+    <h2>Ajustes del motor</h2>
+    <p class="hint">KiboEngine elige estos valores según tu equipo. Puedes cambiarlos: las respuestas son las mismas, solo cambian la velocidad y lo que usa del PC. Valen para los modelos de texto de expertos, como gpt-oss, Gemma u OLMoE.</p>
+    <div class="row"><label>Ver el efecto en <select id="tune-model"></select></label><button type="button" id="tune-measure" class="quiet">Medir este equipo</button><span id="tune-measured" class="hint"></span></div>
+    <p id="tune-effect" class="notice" role="status" hidden></p>
+    <form id="tune"><div id="knobs"></div>
+      <div class="row"><button class="main">Guardar</button><button type="button" id="tune-auto" class="quiet">Todo en automático</button><span role="status"></span></div>
+      <p class="error" role="alert"></p>
+    </form>
+    </div>
+    <div data-part="datos" hidden>
+    <h2>Datos y espacio</h2>
+    <p class="hint">Copias que KiboEngine hace para ir más rápido. Puedes borrarlas: tus modelos y conversaciones no se tocan.</p>
+    <div id="memo" class="notice" hidden></div>
+    <div id="twins" class="notice" hidden></div>
     </div>
   </section>
 
@@ -269,5 +314,6 @@
 <script src="/app.js"></script>
 <script src="/agentes.js"></script>
 <script src="/voz.js"></script>
+<script src="/ajustes.js"></script>
 </body>
 </html>

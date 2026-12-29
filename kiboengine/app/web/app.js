@@ -36,10 +36,11 @@ let opened = false, state = null, models = {installed: [], catalog: []}, page = 
 /* Tema */
 const light = () => document.documentElement.dataset.theme === "claro";
 const nameTheme = () => { $("#theme").title = $("#theme").ariaLabel = light() ? "Usar tema oscuro" : "Usar tema claro"; };
-$("#theme").onclick = () => {
-  if (light()) delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = "claro";
-  store.set("tema", light() ? "claro" : "oscuro"); nameTheme();
+const setTheme = name => {
+  if (name === "claro") document.documentElement.dataset.theme = "claro"; else delete document.documentElement.dataset.theme;
+  store.set("tema", name); nameTheme(); $("#set-theme").value = name;
 };
+$("#theme").onclick = () => setTheme(light() ? "oscuro" : "claro");
 nameTheme();
 
 /* Módulos. Cada uno tiene su submenú: [opción, nombre, página, parte o tipo de modelo]. */
@@ -51,9 +52,10 @@ const MODULES = {
   video: create("video", "Tus vídeos", "video"),
   audio: [["transcribir", "Voz a texto", "audio"], ["modelos", "Modelos", "models", "audio"]],
   shape: create("shape", "Tus modelos 3D", "3d"),
-  models: [["mios", "Mis modelos", "models", ""], ["anadir", "Añadir modelos", "models", ""], ["carpetas", "Carpetas", "models", ""]],
-  pc: [["equipo", "Equipo", "pc"], ["ajustes", "Ajustes del motor", "pc"], ["medir", "Medir velocidad", "pc"], ["micro", "Experimental", "lab"]],
+  models: [["mios", "Mis modelos", "models", ""], ["anadir", "Añadir modelos", "models", ""]],
+  pc: [["equipo", "Equipo", "pc"], ["medir", "Medir velocidad", "pc"], ["micro", "Experimental", "lab"]],
   paper: [["informe", "Informe", "paper"]],
+  settings: [["general", "General", "settings"], ["voz", "Voz y micrófono", "settings"], ["carpetas", "Carpetas", "settings"], ["motor", "Motor", "settings"], ["datos", "Datos y espacio", "settings"]],
 };
 const lately = {};
 let shelfKind = "";
@@ -62,8 +64,9 @@ function go(module, tab) {
   const list = MODULES[module], [option, , id, kind] = list.find(t => t[0] === (tab || lately[module])) || list[0];
   lately[module] = option; page = id;
   for (const p of document.querySelectorAll(".page")) { p.hidden = p.id !== id; if (p.id === id) p.dataset.tab = option; }
-  for (const p of document.querySelectorAll("#pc [data-part]")) p.hidden = p.dataset.part !== option;
-  if (module === "pc" && option === "ajustes") openTune();
+  for (const p of document.querySelectorAll(`#${id} [data-part]`)) p.hidden = p.dataset.part !== option;
+  if (module === "settings" && option === "motor") openTune();
+  Settings.open(id === "settings" ? option : "");
   for (const b of document.querySelectorAll("aside nav button")) b.dataset.go === module ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
   $("#tabs").hidden = list.length < 2;
   $("#tabs").replaceChildren(...list.map(([key, name]) => {
@@ -80,7 +83,7 @@ function go(module, tab) {
     for (const v of document.querySelectorAll("#models > [data-view]")) v.hidden = v.dataset.view !== (module === "models" ? option : "mios");
     drawModels();
   }
-  if (opened && (id === "models" || id === "pc" || id === "lab")) refreshModels();
+  if (opened && (id === "models" || id === "pc" || id === "lab" || id === "settings")) refreshModels();
   if (id === "paper") Paper.open();
   if (id === "chat") $("#prompt").focus();
   if (id === "agent") Agent.open();
@@ -562,7 +565,7 @@ async function refreshModels() {
   if (giant.some(m => m.id === picked)) $("#micro-model").value = picked;
   if (texts.some(m => m.id === (tried || chosen))) $("#bench-model").value = tried || chosen;
   if (texts.some(m => m.id === chosen)) $("#chat-model").value = chosen;
-  drawModels(); drawMachine();
+  drawModels(); drawMachine(); Settings.fill();
   if (!$("#scenes").contains(document.activeElement)) drawScenes(scenes().length ? scenes() : [""], links());
 }
 const attempt = work => async () => { try { await work(); } catch (e) { alert(e.message); } await poll(); await refreshModels(); };
@@ -730,8 +733,7 @@ function drawTwins() {
   const t = state.twins, box = $("#twins"), rows = Object.entries(t.models).filter(([, m]) => m.estado !== "no");
   const key = JSON.stringify([t.auto, t.running, t.progress, rows]);
   if (key === twinsKey) return;
-  twinsKey = key; box.hidden = t.auto && !t.progress && !rows.length;
-  if (box.hidden) return;
+  twinsKey = key; box.hidden = false;
   const name = id => models.installed?.find(m => m.id === id)?.name || id;
   const change = auto => async e => {
     if (!auto && !await confirmed("Se borrará la copia y los modelos grandes volverán a leerse de un solo disco. Tus modelos no se tocan.", "Quitar")) return;
@@ -922,7 +924,7 @@ async function poll() {
   else if (load) { box.textContent = `Descargando ${load.name}: ${Math.floor(100 * load.done)} %`; box.onclick = () => go("models", "mios"); }
   else if (state.bench.running) { box.textContent = `Midiendo el PC: ${Math.round(100 * state.bench.progress)} %`; box.onclick = () => go("pc", "medir"); }
   else if (state.micro.running) { box.textContent = "KiboMicro está escribiendo"; box.onclick = () => go("pc", "micro"); }
-  else if (state.twins.progress) { box.textContent = `Preparando el segundo disco: ${state.twins.progress}`; box.onclick = () => go("pc", "equipo"); }
+  else if (state.twins.progress) { box.textContent = `Preparando el segundo disco: ${state.twins.progress}`; box.onclick = () => go("settings", "datos"); }
   $("#version").textContent = `Versión ${state.version}`;
   $("#about").textContent = `KiboEngine ${state.version}. Todo se calcula en este PC.`;
   $("#pc-mark").hidden = !state.driver && !state.graphics.better;

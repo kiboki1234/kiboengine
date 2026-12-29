@@ -47,11 +47,30 @@ const Voz = (() => {
     finally { working = null; }
   }
 
+  /* Abre el micrófono elegido. Si falla con esos ajustes, prueba con el de Windows y luego sin pedir nada especial. */
+  const WHY = {
+    lejos: "Esta ventana no puede usar el micrófono. Abre KiboEngine con su icono, en el mismo PC en el que está instalado",
+    NotAllowedError: "No hay permiso para usar el micrófono",
+    NotFoundError: "No encuentro ningún micrófono en este PC",
+    NotReadableError: "Hay un micrófono, pero Windows no deja abrirlo",
+  };
+  async function microphone() {
+    const fail = (kind, name = kind) => Object.assign(Error(WHY[kind] || `No se pudo abrir el micrófono (${name})`), {mic: kind});
+    if (!navigator.mediaDevices?.getUserMedia) throw fail("lejos");
+    const wish = {channelCount: 1, noiseSuppression: store.get("mic-ruido") !== "no", autoGainControl: true}, id = store.get("mic");
+    let last;
+    for (const audio of [...(id ? [{...wish, deviceId: {exact: id}}] : []), wish, true]) {
+      try { return await navigator.mediaDevices.getUserMedia({audio}); }
+      catch (e) { last = e; if (e.name === "NotAllowedError") break; }
+    }
+    throw fail(last.name);
+  }
+  /* Un fallo del micrófono lleva a la prueba, que dice cómo arreglarlo. */
+  const tell = (box, e) => { box.replaceChildren(e.message, ...(e.mic ? [". ", el("button", {type: "button", className: "link", textContent: "Ver cómo arreglarlo", onclick: () => { go("settings", "voz"); Settings.explain(e); }})] : [])); };
+
   /* Micrófono. ``tick`` recibe los segundos grabados. Devuelve una función que termina y da el audio. */
   async function record(tick) {
-    let stream;
-    try { stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, noiseSuppression: true, autoGainControl: true}}); }
-    catch (e) { throw Error(e.name === "NotFoundError" ? "No encuentro ningún micrófono" : e.name === "NotAllowedError" ? "Windows o esta ventana no dan permiso para usar el micrófono" : "No se pudo usar el micrófono. Puede que otro programa lo tenga ocupado"); }
+    const stream = await microphone();
     const machine = new MediaRecorder(stream), chunks = [], begin = performance.now();
     machine.ondataavailable = e => chunks.push(e.data);
     machine.start(1000); tick(0);
@@ -86,7 +105,7 @@ const Voz = (() => {
           field.value = before + gap + said + after; field.selectionStart = field.selectionEnd = (before + gap + said).length;
           field.dispatchEvent(new Event("input")); field.focus(); note("");
         } else note("No oí a nadie hablar");
-      } catch (e) { stop = recording = null; face(false); note(e.message); }
+      } catch (e) { stop = recording = null; face(false); note(e.message, e); }
       button.disabled = false;
     };
   }
@@ -143,7 +162,7 @@ const Voz = (() => {
   main.onclick = async () => {
     error.textContent = "";
     if (ending) { const end = ending; ending = recording = null; face(null); return turn(`Dictado de las ${new Date().toLocaleTimeString("es", {hour: "2-digit", minute: "2-digit"})}`, async () => samples(await end())); }
-    try { ready("audio"); if (recording) throw Error("Ya se está grabando"); main.disabled = true; recording = ending = await record(face); } catch (e) { face(null); error.textContent = e.message; }
+    try { ready("audio"); if (recording) throw Error("Ya se está grabando"); main.disabled = true; recording = ending = await record(face); } catch (e) { face(null); tell(error, e); }
     main.disabled = false;
   };
   const open = file => { if (file) turn(file.name, () => samples(file)); };
@@ -152,7 +171,7 @@ const Voz = (() => {
   $("#audio-language").value = store.get("voz-idioma") ?? "es";
   $("#audio-language").onchange = e => store.set("voz-idioma", e.target.value);
   if (store.get("voz-idioma") === null) store.set("voz-idioma", "es");
-  dictation($("#speak"), $("#prompt"), t => { const s = $("#speak-note"); s.textContent = t; s.hidden = !t; });
-  dictation($("#agent-speak"), $("#job"), t => { const s = $("#agent-speak-note"); s.textContent = t; s.hidden = !t; });
-  return {clock};
+  dictation($("#speak"), $("#prompt"), (t, e) => { const s = $("#speak-note"); s.textContent = t; s.hidden = !t; if (e) tell(s, e); });
+  dictation($("#agent-speak"), $("#job"), (t, e) => { const s = $("#agent-speak-note"); s.textContent = t; s.hidden = !t; if (e) tell(s, e); });
+  return {clock, microphone, usable, busy: () => !!recording};
 })();

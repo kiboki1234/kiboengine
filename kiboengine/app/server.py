@@ -43,7 +43,7 @@ PICTURES = {"1024x1024": (1024, 1024), "1328x1328": (1328, 1328), "1664x928": (1
 SIZES = {"832x480": (832, 480), "480x832": (480, 832), "480x272": (480, 272), "640x640": (640, 640)}
 # Lo que se puede hacer mientras se mide el equipo sin estropear la medida.
 MODES = "tranquilo", "normal", "ultra"
-CALM = r"/api/(lista|medicion/parar|agente/parar|experimental/parar|salir|chat/parar|acceso-directo|conversaciones/[^/]+|modelos/consultar)"
+CALM = r"/api/(lista|medicion/parar|agente/parar|experimental/parar|salir|chat/parar|acceso-directo|microfono|conversaciones/[^/]+|modelos/consultar)"
 PACES = ("silencioso", "equilibrado", "maximo")
 
 
@@ -437,7 +437,7 @@ class Handler(BaseHTTPRequestHandler):
         path, app = unquote(urlsplit(self.path).path), self.app
         if path == "/":
             return self.file(WEB / "index.html")
-        if path in ("/app.js", "/agentes.js", "/voz.js", "/tema.js", "/visor.js", "/estilo.css", "/icono.svg", "/investigacion.html", "/investigacion.js", "/investigacion.json"):
+        if path in ("/app.js", "/agentes.js", "/voz.js", "/ajustes.js", "/tema.js", "/visor.js", "/estilo.css", "/icono.svg", "/investigacion.html", "/investigacion.js", "/investigacion.json"):
             return self.file(WEB / path[1:])
         if path == "/api/estado":
             app.seen = time.time()
@@ -581,6 +581,11 @@ class Handler(BaseHTTPRequestHandler):
             part = target.with_suffix(".part")
             part.write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
             part.replace(target)
+            return self.reply(dict(ok=True))
+        if path == "/api/microfono":
+            if os.name != "nt":
+                raise ValueError("Abre los permisos del micrófono en los ajustes del sistema")
+            os.startfile("ms-settings:privacy-microphone")
             return self.reply(dict(ok=True))
         if path == "/api/acceso-directo":
             from .desktop import shortcut

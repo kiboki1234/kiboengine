@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.31.1
+
+- **Nuevo apartado Ajustes**, con todo en un sitio: tema, modo, razonamiento, permisos de los agentes, micrófono, voz, carpetas, motor y datos guardados. Lo que estaba en Este PC y en Biblioteca se ha movido aquí.
+- **Prueba del micrófono**: muestra si te oye, deja elegir cuál usar y, si falla, dice por qué y cómo arreglarlo.
+- Dictar ya no se rinde al primer fallo: si el micrófono no admite los ajustes pedidos, prueba con el de Windows y sin ajustes.
+
 ## 0.31.0
 
 - **Voz a texto con Whisper en el núcleo propio**, sin PyTorch: `python -m kiboengine voz MODELO audio.wav`. Mira solo el audio que hay, seguido del resultado de escuchar silencio, en vez de 30 segundos fijos; corta los audios largos en los silencios y escribe varios trozos a la vez.

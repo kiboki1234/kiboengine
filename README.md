@@ -48,7 +48,7 @@ KiboEngine no lo calcula todo con código propio. Usa tres caminos:
 
 ## Qué necesitas para usarlo
 
-Para la versión 0.31.0, en un PC con Windows:
+Para la versión 0.31.1, en un PC con Windows:
 
 | | Mínimo | Recomendado |
 |---|---|---|
@@ -89,7 +89,7 @@ Hunyuan3D-2mv tiene una licencia propia que no permite usarlo en la Unión Europ
 2. Elige en qué carpeta guardar los modelos. Mejor en el SSD más rápido.
 3. En **Biblioteca**, descarga un modelo. La aplicación dice cuáles van bien en tu PC. Gemma 4 26B es un buen comienzo.
 4. En **Texto**, escribe tu primera pregunta. Con un portátil, conecta el cargador.
-5. Si quieres afinarlo, abre **Este PC**, **Ajustes del motor**, y pulsa **Medir este equipo**.
+5. Si quieres afinarlo, abre **Ajustes**, **Motor**, y pulsa **Medir este equipo**.
 
 ### En tu propia aplicación
 
