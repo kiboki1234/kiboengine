@@ -546,6 +546,19 @@ static void full3(Engine* e, const Dense3& l, Desk& k, ptrdiff_t n) {
 API Desk* kibo_desk() { return new Desk(); }
 API void kibo_desk_free(Desk* k) { delete k; }
 
+// Solo la atención de una capa, con las proyecciones ya hechas por quien llama. ``raw``: n filas con qkv y compuerta, o q, k y v.
+// ``plain``: la entrada normalizada; solo la usa la lineal. Deja en ``out`` lo que entra en la matriz de salida.
+API void kibo_blend3(Engine* e, const Dense3* p, Desk* desk, const float* plain, const float* raw, int64_t n, float* out) {
+    const Dense3& l = *p;
+    ptrdiff_t stride = 0;
+    for (int i = 0; i < (l.linear ? 2 : 3); i++) stride += l.ask_rows[i];
+    if (l.linear) desk->plain.assign(plain, plain + n * l.h);
+    desk->raw.assign(raw, raw + n * stride);
+    if (l.linear) linear3(e, l, *desk, n);
+    else full3(e, l, *desk, n);
+    std::copy(desk->inner.begin(), desk->inner.begin() + n * l.wide, out);
+}
+
 // ``x``: n tokens de h valores. Se actualiza en su sitio.
 API void kibo_dense3(Engine* e, const Dense3* p, Desk* desk, float* x, int64_t n) {
     const Dense3& l = *p;

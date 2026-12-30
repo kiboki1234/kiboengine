@@ -78,7 +78,7 @@ static const struct Scales {
     Scales() { for (int i = 0; i < 256; i++) half[i] = std::ldexp(0.5f, i - 127); }
 } SCALES;
 
-API int kibo_swarm_version() { return 22; }
+API int kibo_swarm_version() { return 23; }
 
 static inline __m256 sum8(const __m256* s) {
     __m256 a = _mm256_hadd_ps(_mm256_hadd_ps(s[0], s[1]), _mm256_hadd_ps(s[2], s[3]));
@@ -369,7 +369,7 @@ static inline SuperK open_k(const uint8_t* p) {
     std::copy((uint8_t*)v, (uint8_t*)v + 8, s.scale), std::copy((uint8_t*)(v + 2), (uint8_t*)(v + 2) + 8, s.low);
     return s;
 }
-static inline ptrdiff_t k_bytes(int kind) { return kind == 14 ? 210 : kind == 13 ? 176 : 144; }
+static inline ptrdiff_t k_bytes(int kind) { return kind == 14 ? 210 : kind == 13 ? 176 : kind == 8 ? 272 : 144; }
 
 // Los 64 enteros del tramo ``i`` (0 a 3), en dos grupos de 32.
 template <int BITS>
@@ -401,8 +401,16 @@ static void k_line(const uint8_t* p, ptrdiff_t cols, float* line) {
         }
     }
 }
+// Q8_0: una escala FP16 y 32 enteros de 8 bits con signo.
+static void q8_line(const uint8_t* p, ptrdiff_t cols, float* line) {
+    for (ptrdiff_t c = 0; c < cols; c += 32, p += 34) {
+        const __m256 scale = _mm256_set1_ps(fp16(p));
+        for (int k = 0; k < 4; k++) _mm256_storeu_ps(line + c + 8 * k, _mm256_mul_ps(wide8(_mm_loadl_epi64((const __m128i*)(p + 2 + 8 * k))), scale));
+    }
+}
 static void any_line(int kind, const uint8_t* p, ptrdiff_t cols, float* line) {
-    if (kind == 14) q6_line(p, cols, line);
+    if (kind == 8) q8_line(p, cols, line);
+    else if (kind == 14) q6_line(p, cols, line);
     else if (kind == 13) k_line<5>(p, cols, line);
     else k_line<4>(p, cols, line);
 }
@@ -554,8 +562,25 @@ static void k_short(const Short& x, const uint8_t* w, ptrdiff_t cols, ptrdiff_t 
     }
 }
 
+static void q8_short(const Short& x, const uint8_t* w, ptrdiff_t cols, ptrdiff_t first, ptrdiff_t last, float* y) {
+    const ptrdiff_t groups = cols / 32, size = groups * 34;
+    for (ptrdiff_t r = first; r < last; r++) {
+        const uint8_t* p = w + r * size;
+        __m256 sum[2] = {_mm256_setzero_ps(), _mm256_setzero_ps()};
+        for (ptrdiff_t g = 0; g < groups; g++, p += 34) {
+            _mm_prefetch((const char*)p + 1088, _MM_HINT_T0);
+            const __m256i* u = (const __m256i*)(x.v + g * 32);
+            __m256i s = _mm256_madd_epi16(_mm256_cvtepi8_epi16(_mm_loadu_si128((const __m128i*)(p + 2))), _mm256_load_si256(u));
+            s = _mm256_add_epi32(s, _mm256_madd_epi16(_mm256_cvtepi8_epi16(_mm_loadu_si128((const __m128i*)(p + 18))), _mm256_load_si256(u + 1)));
+            sum[g % 2] = _mm256_fmadd_ps(_mm256_cvtepi32_ps(s), times(p, x.unit[g]), sum[g % 2]);
+        }
+        y[r] = hsum(_mm256_add_ps(sum[0], sum[1]));
+    }
+}
+
 static void any_short(int kind, const Short& x, const uint8_t* w, ptrdiff_t cols, ptrdiff_t first, ptrdiff_t last, float* y) {
-    if (kind == 14) q6_short(x, w, cols, first, last, y);
+    if (kind == 8) q8_short(x, w, cols, first, last, y);
+    else if (kind == 14) q6_short(x, w, cols, first, last, y);
     else if (kind == 13) k_short<5>(x, w, cols, first, last, y);
     else if (kind == 12) k_short<4>(x, w, cols, first, last, y);
     else q4_short(x, w, cols, first, last, y);
@@ -1052,7 +1077,7 @@ static bool shared_piece(Engine* e, Guard& g) {
             g.unlock();
             if (d->brief) brief_rows(d->small, d->brief, d->cols, a, b, d->sums);
             else if (d->kind == 2) q4(d->x, d->n, (const uint8_t*)d->w, d->cols, d->rows, a, b, d->y);
-            else if (d->kind == 12 || d->kind == 13) k_many(d->kind, d->x, d->n, (const uint8_t*)d->w, d->cols, d->rows, a, b, d->y);
+            else if (d->kind == 8 || d->kind == 12 || d->kind == 13) k_many(d->kind, d->x, d->n, (const uint8_t*)d->w, d->cols, d->rows, a, b, d->y);
             else if (d->kind == 14) q6(d->x, d->n, (const uint8_t*)d->w, d->cols, d->rows, a, b, d->y);
             else kibo_bf16(d->x, d->n, d->w, d->rows, d->cols, a, b, d->y);
             g.lock();
@@ -1386,7 +1411,7 @@ struct Pieces {
     };
     std::vector<One> all;
     void add(const Short* x, const uint8_t* w, ptrdiff_t cols, ptrdiff_t rows, float* y, int kind) {
-        ptrdiff_t bytes = kind >= 12 ? cols / 256 * k_bytes(kind) : cols / 32 * 18, step = 131072 / bytes < 8 ? 8 : 131072 / bytes;
+        ptrdiff_t bytes = kind >= 8 ? cols / 256 * k_bytes(kind) : cols / 32 * 18, step = 131072 / bytes < 8 ? 8 : 131072 / bytes;
         if (step < rows / 2000) step = rows / 2000;
         for (ptrdiff_t a = 0; a < rows; a += step) all.push_back(One{x, w, cols, a, a + step < rows ? a + step : rows, y, kind});
     }
@@ -1699,6 +1724,7 @@ API int kibo_layer_end(Engine* e, const Layer* p, int count, Ticket* const* tick
     const Layer& l = *p;
     Bench& b = bench(e);
     const ptrdiff_t h = l.h;
+    b.a.resize(h);  // la primera mitad de la capa puede haberse hecho fuera del núcleo
     if ((ptrdiff_t)b.items.size() < count + 1) b.items.resize(count + 1);
     bool away = l.board && !l.board->broken;
     if (!away && !l.form) rms(l.x, h, l.eps, l.ffn_norm, b.a.data()), b.brief.fill(b.a.data(), h);

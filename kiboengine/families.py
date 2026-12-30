@@ -301,6 +301,11 @@ class Qwen35(Family):
         rope = c["rope_parameters"]
         if c.get("num_experts") or c.get("hidden_act") != "silu" or c.get("attention_bias") or rope.get("rope_type") != "default":
             raise ValueError("Qwen3.5 con una estructura no admitida")
+        self.mixing(c)
+
+    def mixing(self, c):
+        """Qué capas usan atención lineal, sus medidas, y cómo se marca la posición en las demás."""
+        rope = c["rope_parameters"]
         self.linear = [t == "linear_attention" for t in c["layer_types"]]
         self.state, self.state_groups, self.state_heads = c["linear_value_head_dim"], c["linear_num_key_heads"], c["linear_num_value_heads"]
         if c["linear_key_head_dim"] != self.state or c["linear_conv_kernel_dim"] != 4 or self.state % 16 or self.state > 512:
@@ -315,7 +320,33 @@ class Qwen35(Family):
         return False
 
 
-FAMILIES = {"gemma4": Gemma4, "gpt_oss": GptOss, "qwen3_moe": Qwen3Moe, "olmoe": Olmoe, "qwen3_5": Qwen35, "unlimited_ocr": UnlimitedOcr}
+class Qwen35Moe(PackedQwen3Moe):
+    """Qwen3.5/3.6 con expertos, en GGUF. Tres de cada cuatro capas usan atención lineal, y un experto fijo atiende a todas las palabras."""
+
+    defaults = dict(rms_norm_eps=1e-6, max_position_embeddings=32768, num_experts_per_tok=8, num_experts=256, moe_intermediate_size=512, norm_topk_prob=True)
+
+    def __init__(self, cfg):
+        super().__init__({**cfg, **(cfg.get("text_config") or {})})
+
+    def setup(self, c):
+        super().setup(c)
+        if not c.get("gguf"):
+            raise ValueError("Qwen3.5 con expertos solo se admite en GGUF, con pesos Q4_K, Q5_K, Q6_K o Q8_0")
+        Qwen35.mixing(self, c)
+        self.shared = c.get("shared_expert_intermediate_size") or self.inner
+        if self.shared % 256 or self.state_heads * self.state % 256:
+            raise ValueError("Dimensiones no admitidas por el motor nativo")
+
+    def rooms(self):
+        return [(0 if x else self.groups, self.head, None) for x in self.linear]
+
+    def memory(self):
+        from .core.cache import Memory
+
+        return [None if x else Memory(self.groups, self.head, None) for x in self.linear]
+
+
+FAMILIES = {"qwen3_5_moe": Qwen35Moe, "qwen3_5_moe_text": Qwen35Moe, "gemma4": Gemma4, "gpt_oss": GptOss, "qwen3_moe": Qwen3Moe, "olmoe": Olmoe, "qwen3_5": Qwen35, "unlimited_ocr": UnlimitedOcr}
 
 
 def read_config(root):

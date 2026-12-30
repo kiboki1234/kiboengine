@@ -131,7 +131,7 @@ class Quant(Swarm):
     def linears(self, x, *pairs):
         """Productos con la misma entrada. Las matrices del mismo formato van en un solo reparto entre hilos."""
         x = np.ascontiguousarray(x, np.float32)
-        if len(x) >= max(self.few_dense, 2) and (crew := self.reader() if self.card else None):
+        if len(x) >= max(self.few_dense, 2) and all(w.code != 8 for w, _ in pairs) and (crew := self.reader() if self.card else None):
             try:
                 out = [crew.submit(self.timed_gpu, crew.product, w, x).result() for w, _ in pairs]
                 return [y if b is None else np.add(y, b, y) for y, (_, b) in zip(out, pairs, strict=True)]
@@ -200,15 +200,24 @@ class Quant(Swarm):
         mixed = np.ascontiguousarray(self.mix(l, self.feed, self.picked.copy(), self.shares.copy()), np.float32)
         return self.lib.kibo_layer_end(self.engine[1], ctypes.byref(step), 0, None, None, None, mixed.ctypes.data, None, 0)
 
-    def step(self, l):
-        step, memory, (lib, engine), cache = self.steps[l], self.memory[l], self.engine, self.cache
-        a = time.perf_counter()
+    def begin(self, l, step, soon):
+        """La atención y la elección de expertos. ``soon``: también lo que elegiría la capa siguiente."""
+        memory = self.memory[l]
         step.at, step.pos = memory.room(self.pos, 1), self.pos
         step.room, step.keys, step.values = memory.keys.shape[1], memory.keys.ctypes.data, memory.values.ctypes.data
         step.cos, step.sin = self.angles
-        soon = self.look is not None and l + 1 < self.n
         step.next = self.layers[l + 1]["router"].ctypes.data if soon else None
-        lib.kibo_layer_begin(engine, ctypes.byref(step))
+        self.lib.kibo_layer_begin(self.engine[1], ctypes.byref(step))
+
+    def meanwhile(self, l):
+        """Lo que la capa suma además de sus expertos, calculado mientras llegan del disco. None: nada."""
+        return None
+
+    def step(self, l):
+        step, (lib, engine), cache = self.steps[l], self.engine, self.cache
+        a = time.perf_counter()
+        soon = self.look is not None and l + 1 < self.n
+        self.begin(l, step, soon)
         self.ahead_of = l + 1 if soon else None
         b = time.perf_counter()
         ids, places = self.picked, {}
@@ -221,6 +230,7 @@ class Quant(Swarm):
             self.card.hits += len(places)
         wanted = [e for e in chosen if e not in places]
         self.hurry(l, wanted)
+        more = self.meanwhile(l)
         slots = [cache.items.get((l, e)) for e in wanted]
         if any(s is None or not (s.loading or s.state == Slot.DONE) for s in slots):
             good = self.in_turns(l, step)  # falta sitio para algún experto
@@ -257,6 +267,8 @@ class Quant(Swarm):
         if good != 1:
             self.wipe()
             raise IOError("No se pudo leer un experto del disco")
+        if more is not None:
+            self.state += more
         self.times["attention"] += b - a
         self.times["experts"] += time.perf_counter() - b
 

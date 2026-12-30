@@ -123,7 +123,7 @@ class QuantCard(Card):
             setattr(b, k, ctypes.cast(getattr(self.lib, call), ctypes.c_void_p).value)
         b.context = self.context.value
         self.expert_bytes, self.reserve = -(-m.expert_bytes // 256) * 256, reserve_mib * MIB
-        self.staging = self.alloc(max(2 * self.expert_bytes, *(w[k][0].nbytes for w in m.layers for k in "qkvo")))
+        self.staging = self.alloc(max(2 * self.expert_bytes, *(a[0].nbytes for w in m.layers for a in w.values() if isinstance(a, tuple))))
         b.ints, b.out = self.alloc(2 * m.h + m.h // 4), self.alloc(4 * m.h * (m.top + 1))
         b.wides, b.mints, b.munits, b.msums = (self.alloc(k * m.i * m.top) for k in (8, 2, 1, 1))
         if self.awake:

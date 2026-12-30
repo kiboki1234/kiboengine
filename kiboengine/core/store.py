@@ -192,7 +192,7 @@ class Slot:
 class Packed:
     """Matriz empaquetada tal como está en el archivo."""
 
-    CODES = {"Q4_0": 2, "Q2_K": 10, "Q3_K": 11, "Q4_K": 12, "Q5_K": 13, "Q6_K": 14, "TQ1_0": 34}
+    CODES = {"Q4_0": 2, "Q8_0": 8, "Q2_K": 10, "Q3_K": 11, "Q4_K": 12, "Q5_K": 13, "Q6_K": 14, "TQ1_0": 34}
 
     def __init__(self, data, shape, kind):
         if kind not in self.CODES:

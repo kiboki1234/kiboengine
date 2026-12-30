@@ -1203,6 +1203,10 @@ def open_model(root, **options):
 
         return Ocr(root, **options)
     if kind == 5:
+        if hasattr(family(read_config(root)), "linear"):
+            from .hybrid import Hybrid
+
+            return Hybrid(root, **options)
         from .quant import Quant
 
         return Quant(root, **options)
