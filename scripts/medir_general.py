@@ -102,6 +102,9 @@ for name in a.solo:
                 reply = e.chat(text, max_tokens=count)
                 said = reply.text
                 row[kind] = dict(reply.stats, read=e.info["used"], text=said)
+                if model := getattr(e._chat, "model", None) if name.startswith("propio") else None:
+                    card, cache = model.card, model.cache
+                    row[kind]["dentro"] = dict(segundos={k: round(v, 2) for k, v in {**model.times, **model.detail}.items()}, aciertos=cache.hits, fallos=cache.misses, en_tarjeta=card.hits if card else 0, copias=card.copies if card else 0, sitios=card.slots if card else 0, aviso=model.gpu_error)
                 print(f"{kind}: {reply.stats['speed']} tokens/s, primera palabra en {reply.stats['first_s']} s", flush=True)
             now = read_gpu()
             row.update(where=e.info["where"], used_gib=round((ram - low[0]) / 2**30, 2), left_gib=round(low[0] / 2**30, 2), video_gb=round(now["used"] - card["used"], 1) if now and card else None)

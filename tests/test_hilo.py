@@ -115,7 +115,7 @@ def chat(tmp_path, monkeypatch):
     from kiboengine import dialog
 
     c = object.__new__(dialog.SwarmChat)
-    model = N(context=900, pos=0, family=N(kind=1), memo=None, gpu=None, progress=None)
+    model = N(context=900, pos=0, family=N(kind=1, opens=False), memo=None, gpu=None, progress=None)
     c.model, c.tok, c.root, c.harmony = model, Tok(), tmp_path, False
     c.told, c.heard, c.halted, c.asked = [], [], False, 0
     c.tell = lambda **d: c.told.append(d)
