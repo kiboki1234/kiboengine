@@ -169,6 +169,7 @@ def main(argv=None):
     import psutil
     from tokenizers import Tokenizer
 
+    from .papers import papers
     from .tokens import stop_ids
 
     p = argparse.ArgumentParser(prog="kiboengine.swarm_chat", description=__doc__.split("\n")[0])
@@ -187,7 +188,7 @@ def main(argv=None):
     options = settings(a.model, "ultra" if a.full_speed else a.pace, a.gpu_mib)
     options.update(context=a.context, threads=a.threads or options["threads"])
     threads = options["threads"]
-    tok = Tokenizer.from_file(str(a.model / "tokenizer.json"))
+    tok = Tokenizer.from_file(str(papers(a.model) / "tokenizer.json"))
     write(f"Cargando {a.model.name}…\n")
     with open_model(a.model, look=1, **options) as model:
         where = f"GPU con {len(model.gpu.slots)} expertos y CPU" if model.gpu else "GPU y CPU" if getattr(model, "card", None) else "CPU"

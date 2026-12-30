@@ -3,6 +3,9 @@ from pathlib import Path
 
 
 def stop_ids(root):
+    from .papers import papers
+
+    root = papers(root)
     for name in ("generation_config.json", "config.json"):
         path = Path(root) / name
         if path.exists():

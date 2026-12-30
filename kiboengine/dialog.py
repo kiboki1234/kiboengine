@@ -11,7 +11,9 @@ import uuid
 import psutil
 
 from . import mirar, tuning
+from .families import read_config
 from .hilo import ASK, Hilo, compose, pieces, recent, stamp, transcript
+from .papers import papers
 from .sampling import sampler
 from .tools import Full, TagCalls, from_gemma, from_json, harmless
 
@@ -296,7 +298,7 @@ class SwarmChat:
         from .swarm_chat import Conversation
         from .tokens import stop_ids
 
-        cfg = json.loads((root / "config.json").read_text(encoding="utf-8"))
+        cfg = read_config(root)
         wished = tuning.manual().get("contexto")
         context = min(wished or context, (cfg.get("text_config") or cfg).get("max_position_embeddings") or context)
         if cfg.get("model_type") == "qwen3_5":  # la conversación ocupa memoria de la tarjeta, y cada capa que no cabe frena
@@ -528,7 +530,7 @@ class SwarmChat:
             ids = None if follows else self.talk.restart(self.opening(None))
             self.seen = None
             said, thought, gemma = [], False, self.model.family.kind == 2
-            opened = self.model.family.kind == 4 and effort != "low"  # la plantilla ya abre el razonamiento
+            opened = self.model.family.opens and effort != "low"  # la plantilla ya abre el razonamiento
             view = Channels(self.tok) if self.harmony else Thoughts(self.tok) if gemma else Tags(self.tok, "<think>" if opened else "")
             for token in self.talk.ask(messages[-1]["content"], limit, pick=sampler(sampling), ids=ids):
                 piece = view.add(token)
@@ -620,4 +622,4 @@ class UniversalChat:
 def load_tokenizer(root):
     from tokenizers import Tokenizer
 
-    return Tokenizer.from_file(str(root / "tokenizer.json"))
+    return Tokenizer.from_file(str(papers(root) / "tokenizer.json"))

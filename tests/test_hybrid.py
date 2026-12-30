@@ -44,3 +44,62 @@ def test_cache_and_threads_do_not_change_a_bit(pair):
     expected = play()
     for options in (dict(threads=4), dict(cache_mib=20), dict(look=1)):
         assert play(**options) == expected, options
+
+
+def test_a_gguf_brings_its_own_papers(pair, tmp_path, monkeypatch):
+    """Sin config.json ni tokenizer.json, todo sale del archivo. El vocabulario parte el texto igual que el original."""
+    import json
+    import shutil
+
+    import gguf
+    from tokenizers import AddedToken, Tokenizer, decoders, models, normalizers, pre_tokenizers, trainers
+
+    from kiboengine import papers
+    from kiboengine.families import family, read_config
+    from kiboengine.tokens import stop_ids
+
+    tok = Tokenizer(models.BPE())
+    tok.normalizer = normalizers.NFC()
+    tok.pre_tokenizer = pre_tokenizers.Sequence([pre_tokenizers.Split(__import__("tokenizers").Regex(papers.SPLITS["qwen35"]), "isolated"), pre_tokenizers.ByteLevel(add_prefix_space=False, use_regex=False)])
+    tok.decoder = decoders.ByteLevel()
+    text = "¿Cuánto cuesta? El camión nº 42 llegó a las 10:35.\n\n  def f(x):\r\n\treturn x's  — हिन्दी 日本語 e\u0301\n"
+    tok.train_from_iterator([text] * 3, trainers.BpeTrainer(vocab_size=290, initial_alphabet=pre_tokenizers.ByteLevel.alphabet(), show_progress=False))
+    tok.add_special_tokens([AddedToken("<|im_end|>", special=True)])
+    tok.add_tokens([AddedToken("<think>", special=False, normalized=False)])
+    raw = json.loads(tok.to_str())
+    words = sorted(tok.get_vocab(), key=tok.get_vocab().get)
+    monkeypatch.setenv("KIBO_DATOS", str(tmp_path / "datos"))
+    shutil.copy(pair[0] / "m-Q4_K_M.gguf", tmp_path / "viejo")
+    folder = tmp_path / "modelo"
+    folder.mkdir()
+    from kiboengine.core.gguf import header
+
+    facts, _ = header(tmp_path / "viejo")
+    w = gguf.GGUFWriter(folder / "m.gguf", "qwen35moe")
+    for k, v in facts.items():
+        if k.startswith("qwen35moe."):
+            (w.add_float32 if isinstance(v, float) else w.add_uint32)(k, v)
+    w.add_tokenizer_model("gpt2")
+    w.add_tokenizer_pre("qwen35")
+    w.add_token_list(words)
+    w.add_token_types([3 if t == "<|im_end|>" else 4 if t == "<think>" else 1 for t in words])
+    w.add_token_merges([" ".join(m) for m in raw["model"]["merges"]])
+    w.add_eos_token_id(words.index("<|im_end|>"))
+    w.add_chat_template("{{ messages[0]['content'] }}<|im_end|>")
+    w.add_tensor("nada", np.zeros(32, np.float32))
+    w.write_header_to_file()
+    w.write_kv_data_to_file()
+    w.write_tensors_to_file()
+    w.close()
+    from kiboengine.dialog import load_tokenizer
+    from kiboengine.swarm import render
+
+    got = load_tokenizer(folder)
+    for t in (text, text + "<|im_end|><think> hola", "e\u0301"):
+        assert got.encode(t).ids == tok.encode(t).ids
+        assert got.decode(got.encode(t).ids, skip_special_tokens=False) == tok.decode(tok.encode(t).ids, skip_special_tokens=False)
+    assert stop_ids(folder) == [words.index("<|im_end|>")] and render(folder, [dict(role="user", content="a")], "low") == "a<|im_end|>"
+    mine, theirs = family(read_config(folder)), family(read_config(pair[0]))
+    for name in ("hidden", "layers", "heads", "groups", "head", "eps", "limit", "experts", "top", "inner", "shared", "linear", "state", "state_groups", "state_heads", "turn", "theta"):
+        assert getattr(mine, name) == getattr(theirs, name), name
+    assert not (folder / "config.json").exists()

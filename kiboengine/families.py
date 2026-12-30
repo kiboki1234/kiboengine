@@ -21,6 +21,7 @@ class Family:
     needed += ("rms_norm_eps", "max_position_embeddings")
     kind = 0  # formato del experto en el motor nativo
     multiple = 8
+    opens = False  # la plantilla de conversación ya escribe la apertura del razonamiento
     harmony = False  # formato de conversación de gpt-oss
     router, router_bias = "mlp.gate.weight", None
     sinks = None
@@ -290,7 +291,7 @@ class Gemma4(Family):
 class Qwen35(Family):
     """Qwen3.5/3.8 denso con pesos de tres valores, en GGUF TQ1_0, como Loyal 6GB. Sin expertos: usa todo en cada palabra."""
 
-    kind, multiple = 4, 256
+    kind, multiple, opens = 4, 256, True
     defaults = dict(rms_norm_eps=1e-6, max_position_embeddings=262144, num_experts_per_tok=0)
 
     def __init__(self, cfg):
@@ -323,6 +324,7 @@ class Qwen35(Family):
 class Qwen35Moe(PackedQwen3Moe):
     """Qwen3.5/3.6 con expertos, en GGUF. Tres de cada cuatro capas usan atención lineal, y un experto fijo atiende a todas las palabras."""
 
+    opens = True
     defaults = dict(rms_norm_eps=1e-6, max_position_embeddings=32768, num_experts_per_tok=8, num_experts=256, moe_intermediate_size=512, norm_topk_prob=True)
 
     def __init__(self, cfg):
@@ -351,8 +353,10 @@ FAMILIES = {"qwen3_5_moe": Qwen35Moe, "qwen3_5_moe_text": Qwen35Moe, "gemma4": G
 
 def read_config(root):
     """config.json. Con pesos GGUF en la carpeta añade ``gguf``: algunas familias existen en los dos formatos."""
+    from .papers import papers
+
     root = Path(root)
-    cfg = json.loads((root / "config.json").read_text(encoding="utf-8"))
+    cfg = json.loads((papers(root) / "config.json").read_text(encoding="utf-8"))
     if any("mmproj" not in p.name.lower() for p in root.glob("*.gguf")):
         cfg["gguf"] = True
     return cfg

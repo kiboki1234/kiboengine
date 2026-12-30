@@ -40,8 +40,11 @@ def layout(path, source=None, total=None):
     return data, {name: end - at for (at, name), end in zip(order, ends)}
 
 
-def header(path, source=None, total=None, strict=True):
-    """(datos, tensores): tensores es nombre -> (posición, forma, tipo), con la forma en el orden de numpy."""
+def header(path, source=None, total=None, strict=True, whole=False):
+    """(datos, tensores): tensores es nombre -> (posición, forma, tipo), con la forma en el orden de numpy.
+
+    ``whole``: también las listas largas, como el vocabulario.
+    """
     path = Path(path)
     total = path.stat().st_size if total is None else total
     with nullcontext(source) if source else path.open("rb") as f:
@@ -67,7 +70,7 @@ def header(path, source=None, total=None, strict=True):
                 if inner in SIMPLE:
                     code = SIMPLE[inner]
                     return struct.unpack(f"<{count}{code}", read(count * struct.calcsize("<" + code)))
-                if count < 10000:
+                if whole or count < 10000:
                     return [value(inner) for _ in range(count)]
                 for _ in range(count):
                     value(inner)

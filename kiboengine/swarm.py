@@ -1224,7 +1224,10 @@ def chat(root, prompt, effort, before=()):
 
 def template(root):
     """La plantilla de conversación del modelo, como texto, y sus demás ajustes."""
-    path, extra = Path(root) / "tokenizer_config.json", {}
+    from .papers import papers
+
+    root = papers(root)
+    path, extra = root / "tokenizer_config.json", {}
     if path.exists():
         extra = json.loads(path.read_text(encoding="utf-8"))
     path = Path(root) / "chat_template.jinja"
@@ -1405,6 +1408,7 @@ def main(argv=None):
     import psutil
     from tokenizers import Tokenizer
 
+    from .papers import papers
     from .tokens import stop_ids
 
     proc = psutil.Process()
@@ -1412,7 +1416,7 @@ def main(argv=None):
     if not a.full_speed and not a.pace:
         proc.nice(psutil.BELOW_NORMAL_PRIORITY_CLASS if os.name == "nt" else 10)
     threads = a.threads or chosen.get("threads") or automatic_threads(a.gpu_mib, a.model)
-    tok = Tokenizer.from_file(str(a.model / "tokenizer.json"))
+    tok = Tokenizer.from_file(str(papers(a.model) / "tokenizer.json"))
     ids = tok.encode(chat(a.model, a.prompt, a.effort), add_special_tokens=False).ids
     total, shared = weight_sizes(a.model)
     grow = chosen.get("grow_mib", 6144) if a.cache_mib is None else 0

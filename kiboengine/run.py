@@ -21,18 +21,24 @@ from .core.gguf import header
 from .core.store import Checkpoint, gguf_file
 from .families import FAMILIES, family, read_config
 from .general import plan as general
+from .papers import papers
 
 
 def own(root, weights):
-    """Si KiboEngine tiene ficha para este GGUF. Necesita también la configuración y el tokenizador originales."""
-    if not all((root / n).is_file() for n in ("config.json", "tokenizer.json")) or "-of-" in weights.name:
+    """Si KiboEngine tiene ficha para este GGUF. La configuración y el tokenizador pueden venir aparte o dentro."""
+    if "-of-" in weights.name:
         return False
     try:
+        if not all((papers(root) / n).is_file() for n in ("config.json", "tokenizer.json")):
+            return False
         cfg = read_config(root)
         card, info = family(cfg), {k: (weights, *v) for k, v in header(weights)[1].items()}
         if card.experts:  # cada capa puede llevar su formato: tienen que servir todas
             for l in range(card.layers):
                 card.expert_table(info, l)
+        if hasattr(card, "linear") and card.experts:  # la última capa del archivo, para adelantar palabras, no se usa
+            used = {v[3] for k, v in info.items() if not k.startswith("blk.") or int(k.split(".")[1]) < card.layers}
+            return used <= {"Q4_K", "Q5_K", "Q6_K", "Q8_0", "F32"}
         return cfg.get("model_type") != "qwen3_moe" or {v[3] for v in info.values()} <= {"Q4_K", "Q5_K", "Q6_K", "F32"}
     except (ValueError, KeyError):
         return False
@@ -71,7 +77,7 @@ def inspect(root):
     weights = gguf_file(root)
     if weights and not own(root, weights):
         return general(weights)
-    if not (root / "config.json").exists():
+    if not (papers(root) / "config.json").exists():
         raise ValueError(f"{root} no tiene config.json")
     cfg = read_config(root)
     files = Checkpoint(root)
