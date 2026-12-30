@@ -131,7 +131,7 @@ class Quant(Swarm):
     def linears(self, x, *pairs):
         """Productos con la misma entrada. Las matrices del mismo formato van en un solo reparto entre hilos."""
         x = np.ascontiguousarray(x, np.float32)
-        if len(x) >= max(self.few_dense, 2) and all(w.code != 8 for w, _ in pairs) and (crew := self.reader() if self.card else None):
+        if len(x) >= max(self.few_dense, 2) and (crew := self.reader() if self.card else None):
             try:
                 out = [crew.submit(self.timed_gpu, crew.product, w, x).result() for w, _ in pairs]
                 return [y if b is None else np.add(y, b, y) for y, (_, b) in zip(out, pairs, strict=True)]

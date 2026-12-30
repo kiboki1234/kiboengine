@@ -995,11 +995,18 @@ INLINE void tile_load(int id, int kind, const float* x, const void* weights, con
 #pragma unroll
             for (int i = 0; i < 16; i++) w[i] = twice(word, i) * h;
         } else if (kind >= PACKED) {  // GGUF de formatos K: los mismos pesos que any_line en swarm.cpp
-            const int code = kind & 31, units = code == 14 ? 105 : code == 13 ? 88 : 72, in = d % 256, spot = in % 32 / 2;
+            const int code = kind & 31, units = code == 14 ? 105 : code == 13 ? 88 : code == 8 ? 136 : 72, in = d % 256, spot = in % 32 / 2;
             const long long next = kind & 32 ? rows : 1;
             const unsigned short* p = (const unsigned short*)weights + (kind & 32 ? (long long)(d / 256 * units) * rows + r : ((long long)r * (cols / 256) + d / 256) * units);
             unsigned z[8], more[8];
-            if (code == 14) {
+            if (code == 8) {
+                const int at = in / 32 * 17;
+                const float f = half_float(p[at * next]);
+#pragma unroll
+                for (int i = 0; i < 8; i++) z[i] = p[(at + 1 + spot + i) * next];
+#pragma unroll
+                for (int i = 0; i < 16; i++) w[i] = (float)(int)(signed char)(z[i / 2] >> i % 2 * 8 & 255) * f;
+            } else if (code == 14) {
                 const int half = in / 128, k = in % 128 / 32, sc = (int)(p[(96 + in / 32) * next] >> in % 32 / 16 * 8 & 255);
                 const float f = half_float(p[104 * next]) * (float)(signed char)sc;
 #pragma unroll

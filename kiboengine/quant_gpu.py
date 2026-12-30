@@ -8,6 +8,7 @@ import ctypes
 import os
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
@@ -17,8 +18,25 @@ from .swarm_gpu import MIB, ROWS, TILE, GpuError, Vigil
 from .swarm_gpu import TOKENS as WIDTH
 
 KERNELS = "flip", "crowdk", "narrowk", "vigil"
-BYTES = {12: 144, 13: 176, 14: 210}  # de cada bloque de 256 pesos
+BYTES = {8: 272, 12: 144, 13: 176, 14: 210}  # de cada bloque de 256 pesos
 GROUP = 32  # sitios que se piden juntos: la tarjeta reserva por bloques de 2 MiB y uno a uno se perdería una cuarta parte
+
+
+class Loose(NamedTuple):
+    """Una matriz de pesos empaquetados."""
+
+    data: np.ndarray
+    shape: tuple
+    code: int
+
+
+def loose(m):
+    """Las matrices del modelo que viven enteras en la RAM: las de la atención y las del experto fijo."""
+    for w in m.layers:
+        for a in w.values():
+            for one in a if isinstance(a, list) else [a]:
+                if isinstance(one, tuple) and hasattr(one[0], "code"):
+                    yield one[0]
 
 
 class QuantCrew(Crew):
@@ -32,8 +50,9 @@ class QuantCrew(Crew):
 
     @classmethod
     def sizes(cls, m, shapes, desk):
-        wide = m.q * m.d
-        return [4 * cls.BATCH * s for s in (max(wide, m.h), max(wide, 2 * m.i, m.h), m.i, m.h)] + [desk]
+        shapes = [a.shape for a in loose(m)]
+        rows, cols = (max(s[i] for s in shapes) for i in (0, 1))
+        return [4 * cls.BATCH * s for s in (max(cols, m.h), max(rows, 2 * m.i, m.h), m.i, m.h)] + [desk]
 
     def tile(self, turned, x, weight, y, rows, cols, n, code):
         self.block("tilek", TILE * -(-rows // ROWS) * -(-n // WIDTH), (x, weight, y), (rows, cols, n, 64 + code + 32 * turned))
@@ -88,6 +107,11 @@ class QuantCrew(Crew):
             if any(z.tobytes() != y.tobytes() for z in self.submit(both).result()):
                 return False
             self.parts = parts
+        for code in {a.code for a in loose(m)}:  # y una matriz suelta de cada formato
+            raw, z = self.card.weights(code, 67, m.h, r), np.empty((13, 67), np.float32)
+            many(x, raw, 67, code, z)
+            if self.submit(self.product, Loose(raw, (67, m.h), code), x).result().tobytes() != z.tobytes():
+                return False
         self.form = m.layers[0]["format"]
         self.parts = self.card.sample(self.form, r)
         return reading.exact(self, m.lib, m.engine[1])
@@ -123,7 +147,7 @@ class QuantCard(Card):
             setattr(b, k, ctypes.cast(getattr(self.lib, call), ctypes.c_void_p).value)
         b.context = self.context.value
         self.expert_bytes, self.reserve = -(-m.expert_bytes // 256) * 256, reserve_mib * MIB
-        self.staging = self.alloc(max(2 * self.expert_bytes, *(a[0].nbytes for w in m.layers for a in w.values() if isinstance(a, tuple))))
+        self.staging = self.alloc(max(2 * self.expert_bytes, *(a.nbytes for a in loose(m))))
         b.ints, b.out = self.alloc(2 * m.h + m.h // 4), self.alloc(4 * m.h * (m.top + 1))
         b.wides, b.mints, b.munits, b.msums = (self.alloc(k * m.i * m.top) for k in (8, 2, 1, 1))
         if self.awake:
@@ -182,11 +206,19 @@ class QuantCard(Card):
         """Un experto al azar con los formatos ``form``."""
         m, parts = self.model, []
         for i, rows, cols in ((1, m.i, m.h), (2, m.i, m.h), (3, m.h, m.i)):
-            code = form >> 8 * i & 255
-            raw = r.integers(0, 256, (rows * cols // 256, BYTES[code]), np.uint8)
-            raw[:, slice(208, 210) if code == 14 else slice(0, 4)] = r.uniform(1e-4, 4e-4, (len(raw), 1 if code == 14 else 2)).astype(np.float16).view(np.uint8)
-            parts.append(raw.reshape(-1))
+            parts.append(self.weights(form >> 8 * i & 255, rows, cols, r))
         return parts
+
+    @staticmethod
+    def weights(code, rows, cols, r):
+        """Una matriz al azar en uno de los formatos, con escalas de tamaño normal."""
+        raw = r.integers(0, 256, (rows * cols // 256, BYTES[code]), np.uint8)
+        if code == 8:
+            each = raw.reshape(-1, 34)
+            each[:, :2] = r.uniform(1e-4, 4e-4, (len(each), 1)).astype(np.float16).view(np.uint8)
+        else:
+            raw[:, slice(208, 210) if code == 14 else slice(0, 4)] = r.uniform(1e-4, 4e-4, (len(raw), 1 if code == 14 else 2)).astype(np.float16).view(np.uint8)
+        return raw.reshape(-1)
 
     def fill(self, use, cache):
         """De una vez, los expertos más usados que ya están en la RAM: así la respuesta empieza a toda velocidad."""

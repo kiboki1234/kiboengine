@@ -8,6 +8,7 @@ pytest.importorskip("transformers", minversion="5.5")
 torch = pytest.importorskip("torch")
 
 import tiny_hybrid  # noqa: E402
+from test_gemma import fake  # noqa: E402, F401
 from test_quant import small  # noqa: E402
 
 IDS = np.random.default_rng(3).integers(0, tiny_hybrid.VOCAB, 90).tolist()
@@ -103,3 +104,25 @@ def test_a_gguf_brings_its_own_papers(pair, tmp_path, monkeypatch):
     for name in ("hidden", "layers", "heads", "groups", "head", "eps", "limit", "experts", "top", "inner", "shared", "linear", "state", "state_groups", "state_heads", "turn", "theta"):
         assert getattr(mine, name) == getattr(theirs, name), name
     assert not (folder / "config.json").exists()
+
+
+def test_the_card_does_not_change_a_bit(pair, fake):  # noqa: F811
+    import ctypes
+
+    text = np.random.default_rng(8).integers(0, tiny_hybrid.VOCAB, 280).tolist()
+
+    def play(**options):
+        with small(pair[0], **options) as m:
+            out = [m.forward(text[:200]), *(m.forward([t]) for t in text[200:220]), m.forward(text[220:260]), m.forward(text[260:261])]
+            return np.stack(out).tobytes(), m
+
+    fake[0].fake_set(-1, ctypes.c_double(0))
+    expected, _ = play()
+    for bulk in (2, 40):
+        got, m = play(gpu_mib=None, library=fake[1], cache_mib=20, look=1, bulk=bulk)
+        assert m.gpu_error is None and got == expected, bulk
+        assert m.card is None and (bulk != 2 or m.gpu_seconds > 0)
+    fake[0].fake_set(300, ctypes.c_double(0))
+    got, m = play(gpu_mib=None, library=fake[1], cache_mib=20, look=1, bulk=2)
+    fake[0].fake_set(-1, ctypes.c_double(0))
+    assert got == expected and m.gpu_error
