@@ -14,7 +14,7 @@ from . import tuning
 from .core.gguf import header
 from .core.store import gguf_file
 
-FORMAT = 1  # cambia si cambia lo que se escribe
+FORMAT = 2  # cambia si cambia lo que se escribe
 WORDS = r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?LETRAS+|\p{N}| ?[^\s\p{L}MARCAS\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+"
 SPLITS = {  # cómo parte el texto cada vocabulario antes de buscar sus trozos
     "qwen2": WORDS.replace("LETRAS", r"\p{L}").replace("MARCAS", ""),
@@ -49,8 +49,8 @@ def vocabulary(facts):
     added = [dict(id=i, content=words[i], single_word=False, lstrip=False, rstrip=False, normalized=False, special=k == 3) for i, k in enumerate(kinds) if k in (3, 4)]
     space = dict(type="ByteLevel", add_prefix_space=False, trim_offsets=False, use_regex=False)
     model = dict(type="BPE", dropout=None, unk_token=None, continuing_subword_prefix="", end_of_word_suffix="", fuse_unk=False, byte_fallback=False, ignore_merges=False)
-    apart = {a["id"] for a in added}
-    model.update(vocab={w: i for i, w in enumerate(words) if i not in apart}, merges=[m.split(" ", 1) for m in get("merges")])
+    # Las marcas van también en el vocabulario: si no, la biblioteca les da otros números.
+    model.update(vocab={w: i for i, w in enumerate(words)}, merges=[m.split(" ", 1) for m in get("merges")])
     split = dict(type="Split", pattern=dict(Regex=SPLITS[get("pre")]), behavior="Isolated", invert=False)
     return dict(version="1.0", truncation=None, padding=None, added_tokens=added, normalizer=dict(type="NFC"), pre_tokenizer=dict(type="Sequence", pretokenizers=[split, space]), post_processor=None, decoder=space, model=model)
 

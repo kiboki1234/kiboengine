@@ -67,7 +67,7 @@ def test_a_gguf_brings_its_own_papers(pair, tmp_path, monkeypatch):
     tok.add_special_tokens([AddedToken("<|im_end|>", special=True)])
     tok.add_tokens([AddedToken("<think>", special=False, normalized=False)])
     raw = json.loads(tok.to_str())
-    words = sorted(tok.get_vocab(), key=tok.get_vocab().get)
+    words = [*sorted(tok.get_vocab(), key=tok.get_vocab().get), "[relleno 1]", "[relleno 2]"]  # detrás de las marcas puede haber más
     monkeypatch.setenv("KIBO_DATOS", str(tmp_path / "datos"))
     shutil.copy(pair[0] / "m-Q4_K_M.gguf", tmp_path / "viejo")
     folder = tmp_path / "modelo"
@@ -82,7 +82,7 @@ def test_a_gguf_brings_its_own_papers(pair, tmp_path, monkeypatch):
     w.add_tokenizer_model("gpt2")
     w.add_tokenizer_pre("qwen35")
     w.add_token_list(words)
-    w.add_token_types([3 if t == "<|im_end|>" else 4 if t == "<think>" else 1 for t in words])
+    w.add_token_types([3 if t == "<|im_end|>" else 4 if t == "<think>" else 5 if "relleno" in t else 1 for t in words])
     w.add_token_merges([" ".join(m) for m in raw["model"]["merges"]])
     w.add_eos_token_id(words.index("<|im_end|>"))
     w.add_chat_template("{{ messages[0]['content'] }}<|im_end|>")
