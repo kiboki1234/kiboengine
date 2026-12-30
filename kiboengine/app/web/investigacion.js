@@ -103,7 +103,7 @@ const Paper = (() => {
     down(380, 266, 290);
 
     band(290, 182, "3. Quién lo ejecuta, según el modelo");
-    part(s, 16, 320, 232, 140, "Núcleo de KiboEngine", ["gpt-oss, Gemma 4, Qwen3 con", "expertos, OLMoE y Loyal.", "También lee documentos", "(Unlimited-OCR) y pasa voz", "a texto (Whisper)"], "s3", "s1", "s2");
+    part(s, 16, 320, 232, 140, "Núcleo de KiboEngine", ["gpt-oss, Gemma 4, Qwen3 con", "expertos, OLMoE y Loyal.", "También ve imágenes, lee", "documentos y pasa voz", "a texto"], "s3", "s1", "s2");
     part(s, 264, 320, 232, 140, "llama.cpp", ["Los demás modelos de texto", "en GGUF: GLM, Qwen 3.6,", "Qwen3-Next y otros.", "KiboEngine decide el reparto", "y pone un tope de RAM"], "s3", "s1", "s2");
     part(s, 512, 320, 232, 140, "PyTorch, por bloques", ["Texto sin comprimir, imágenes,", "vídeo y 3D. La tarjeta calcula", "un bloque mientras se lee", "el siguiente del SSD"], "s1", "s3", "s2");
     down(132, 472, 496);
@@ -313,6 +313,11 @@ const Paper = (() => {
       "Segundos en pasar a texto tres audios con Whisper base, solo con el procesador y cuatro hilos. Mediana de tres pasadas, 29 de diciembre de 2026. Menos es mejor.", null, [["s2", "faster-whisper, 8 bits"], ["s1", "KiboEngine"]]);
     table(document.getElementById("t-voice"), ["Modelo", "Programa", ...kibo.audio.map(a => `${spoken[a.name]} de ${num(a.long)} s`), ...kibo.audio.map(a => `Errores, ${spoken[a.name].toLowerCase()}`), "RAM, MB"],
       d.voice.map(v => [sized[v.model], v.program, ...v.audio.map(a => num(a.seconds, 2, 2)), ...v.audio.map(a => `${a.wrong} de ${a.words}`), v.ram ? num(v.ram, 0) : "Sin medir"]));
+
+    const photo = d.sight;
+    figure("f-sight", bars("Tiempo en leer una foto y contestar", photo.read.map((r, i) => ({label: r.label, parts: [{value: r.seconds, kind: i ? "s1" : "s2", show: num(r.seconds, 1, 1)}]})), {unit: "segundos", max: 24, ticks: [0, 6, 12, 18, 24], left: 230}),
+      `Segundos en mirar una foto pequeña y escribir una línea con Gemma 4 26B en modo Ultra, con el modelo ya abierto. Mediana de ${photo.count.photos} fotos, 29 y 30 de diciembre de 2026. Menos es mejor.`, null, [["s2", "llama.cpp"], ["s1", "Núcleo de KiboEngine"]]);
+    table(document.getElementById("t-sight"), ["Foto, píxeles", "Casillas que lee el modelo", "Con la tarjeta, s", "Solo con el procesador, s"], photo.look.map(r => [r.size, r.cells, num(r.card, 1, 1), num(r.cpu, 1, 1)]));
 
     figure("f-energy", bars("Energía por token", d.energy.map(e => ({label: e.label, note: `${num(e.speed, 2, 2)} tokens por segundo`, parts: [{value: e.base, kind: "s2", name: "Lo que gastaría en reposo"}, {value: e.extra, kind: "s1", name: "Lo que añade el modelo"}], end: `${num(e.joules, 1, 1)} J`})), {unit: "julios por token, procesador y tarjeta", max: 80, ticks: [0, 20, 40, 60, 80], stacked: true, digits: 1, left: 220}),
       "Energía del procesador y la tarjeta por cada token generado, 24 de diciembre de 2026. No incluye pantalla, memoria, disco ni pérdidas del cargador. Tres respuestas de 64 tokens por medición.",

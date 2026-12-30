@@ -1,7 +1,7 @@
 <header>
   <h1>Modelos de lenguaje más grandes que la memoria: qué limita su velocidad y cuánta RAM necesitan de verdad</h1>
   <p class="authors">Andres Espin, Claude Opus 5.6 y GPT Astra 3.6</p>
-  <p class="by">KiboTech, 29 de diciembre de 2026. Informe técnico de KiboEngine 0.31, sin revisión por pares. Claude Opus 5.6 y GPT Astra 3.6 son modelos de inteligencia artificial.</p>
+  <p class="by">KiboTech, 30 de diciembre de 2026. Informe técnico de KiboEngine 0.32, sin revisión por pares. Claude Opus 5.6 y GPT Astra 3.6 son modelos de inteligencia artificial.</p>
   <div class="row"><button id="paper-print" class="main">Guardar como PDF</button></div>
 </header>
 
@@ -15,7 +15,7 @@
 <p><strong>Resultados.</strong> En un portátil de 16 GB, gpt-oss-120b escribió hasta 2,49 tokens por segundo con 5,9 GiB de RAM y dos discos, y hasta 1,96 con uno solo. Ahí la velocidad la fijan los bytes que se leen por token. En los modelos que caben en memoria la fija el cálculo: Gemma 4 26B llegó a 11,3 tokens por segundo, frente a 7,2 de llama.cpp en la misma sesión, y Loyal 6GB, un modelo de 27.000 millones de parámetros, a 6,9 frente a 3,4. Una versión mínima, KiboMicro, ejecutó gpt-oss-120b con 184 KB de memoria de trabajo, a cambio de decenas de segundos por token.</p>
 <p><strong>Textos y conversaciones largas.</strong> Leer un texto de unos 4.000 tokens pasó de 139 a 54 segundos con gpt-oss-120b y de 232 a 50 con Gemma. Si el texto ya se había leído, baja a 22 y 10. Una conversación de unos 1.000 tokens se resumió en 137 o 210, según el modelo, y conservó 8 y 9 de los 9 datos preguntados. Escribir va igual de rápido que antes de estos cambios.</p>
 <p><strong>Agentes.</strong> Los modelos pueden usar herramientas. En ocho tareas sencillas, gpt-oss-20b y Gemma acertaron las 16 ejecuciones, con una media de algo más de un minuto cada una. Esas pruebas descubrieron fallos que frenaban a Gemma. Al corregirlos pasó de 3,7 a 5,5 tokens por segundo dentro de un agente, y de 5,7 a 7,8 con una pregunta corta.</p>
-<p><strong>Otros modelos y voz.</strong> El núcleo propio no conoce todas las familias. Las demás que se publican en GGUF se ejecutan con llama.cpp, y KiboEngine decide qué va a la tarjeta, a la RAM y al disco. Con ese reparto, leer un texto de unos 2.800 tokens y escribir la respuesta costó entre 8 y 11 veces menos que con llama.cpp sin indicaciones, en tres modelos de 18 a 48 GB. El núcleo también pasa voz a texto con Whisper, entre 2,4 y 4,1 veces más rápido que faster-whisper con el mismo modelo.</p>
+<p><strong>Otros modelos, voz e imágenes.</strong> El núcleo propio no conoce todas las familias. Las demás que se publican en GGUF se ejecutan con llama.cpp, y KiboEngine decide qué va a la tarjeta, a la RAM y al disco. Con ese reparto, leer un texto de unos 2.800 tokens y escribir la respuesta costó entre 8 y 11 veces menos que con llama.cpp sin indicaciones, en tres modelos de 18 a 48 GB. El núcleo también pasa voz a texto con Whisper, entre 2,4 y 4,1 veces más rápido que faster-whisper con el mismo modelo. Con Gemma 4, leer una foto pequeña y contestar pasó de 21 a 6,7 segundos cuando el núcleo también se encargó de mirarla.</p>
 <p><strong>Alcance.</strong> Las técnicas principales ya eran conocidas. La aportación es de ingeniería y medición: reunirlas, medir qué limita la velocidad en cada caso y buscar el mínimo de memoria. Todo se midió en un solo equipo y casi siempre con una ejecución por cifra.</p>
 </section>
 
@@ -151,6 +151,16 @@
   <li><strong>Repite lo que sale mal.</strong> Si un trozo entra en bucle, se vuelve a hacer con los 30 segundos.</li>
 </ul>
 <p>Al programarlo apareció un freno que no era de la voz: la función GELU devolvía números casi cero, del orden de 10<sup>−40</sup>, que el procesador calcula unas 30 veces más despacio. Ahora los deja en cero.</p>
+
+<h3>3.15 Ver imágenes</h3>
+<p>Gemma 4 no lee píxeles. Una segunda red de 27 capas convierte la imagen en entre 70 y 280 casillas, y el modelo las lee en el lugar de las palabras. Esa red ocupa 1,1 GB, que no caben en una tarjeta de 4 GB junto al modelo. El núcleo la calcula así:</p>
+<ul>
+  <li><strong>Una capa cada vez.</strong> Los pesos se leen del SSD mientras se calcula la capa anterior y luego se sueltan. En la tarjeta basta con entre 78 y 128 MB, que se devuelven al terminar.</li>
+  <li><strong>La imagen no sale de la tarjeta hasta el final.</strong> En una versión anterior los datos iban y venían en cada capa, y una foto de 900 × 600 tardaba 6 segundos en vez de 2,9.</li>
+  <li><strong>La misma atención que los textos largos.</strong> En un texto, cada palabra solo ve las anteriores. En una imagen, cada trozo ve todos los demás. Se reutiliza la rutina de los textos haciendo que todos los trozos pregunten desde el último lugar.</li>
+</ul>
+<p>Además, si una conversación nueva empieza con las mismas instrucciones que la anterior, el núcleo conserva esa parte y lee solo lo que cambia. Lo hace en bloques de 64 tokens, para que el resultado sea idéntico bit a bit. También sirve sin imágenes.</p>
+<p>La vista propia se comparó con la publicada en transformers usando una red pequeña con pesos al azar: la diferencia fue menor de una diezmilésima. Los demás modelos que ven imágenes siguen usando llama.cpp.</p>
 </section>
 
 <section id="p-metodo">
@@ -210,6 +220,7 @@
 <tr><td>Agentes, y Gemma antes y después de corregirla</td><td>0.28.0, en desarrollo</td><td>28 de diciembre</td></tr>
 <tr><td>Modelos en GGUF con los dos motores</td><td>0.30.0, en desarrollo</td><td>28 de diciembre</td></tr>
 <tr><td>Voz a texto</td><td>0.31.0</td><td>29 de diciembre</td></tr>
+<tr><td>Imágenes con Gemma 4</td><td>0.32.0, en desarrollo</td><td>29 y 30 de diciembre</td></tr>
 </tbody></table></div>
 <p>La velocidad depende de la RAM libre y cambia entre días. Con batería también baja mucho: en otra sesión de la misma noche, sin cargador, Loyal 6GB escribió a 3,3 tokens por segundo, la mitad que con él. Por eso solo deben compararse cifras de una misma sesión.</p>
 </section>
@@ -369,6 +380,13 @@
 <figure id="f-voice"></figure>
 <div class="wide"><table id="t-voice"><caption>Mediana de tres pasadas, de dos en el turbo. Cuenta como error escribir «60» en vez de «sesenta». La RAM se midió aparte, en Windows.</caption></table></div>
 <p>El modelo pequeño fue el más equilibrado: sin contar los números, solo falló una tilde. El turbo no acertó más con estos audios. Recortar el audio sin más no sirve: así, el turbo repitió frases enteras y sumó 22 errores en la charla en vez de 3, y tardó 68 segundos en vez de 36 porque tuvo que repetir trozos.</p>
+
+<h3>5.9 Imágenes</h3>
+<p>Se pidió a Gemma 4 26B que leyera el precio de 48 recortes de fotos reales, muchos borrosos o cortados. Las fotos son privadas y no se publican.</p>
+<figure id="f-sight"></figure>
+<p>En la barra del medio, llama.cpp miraba con el procesador, porque su vista no cabía en la tarjeta junto al modelo: 3,7 segundos por foto. El núcleo propio tarda 0,9 con la tarjeta.</p>
+<div class="wide"><table id="t-sight"><caption>Solo mirar la foto, sin leerla ni contestar. Con la tarjeta, mediana de cuatro pasadas; con el procesador, una.</caption></table></div>
+<p>Las tres formas acertaron los 17 precios que se leían con claridad y no dieron ninguno en las 10 fotos ilegibles. En una de las 9 que no tenían precio, el modelo se inventó uno. Los precios de referencia los leyó a ojo uno de los modelos de IA que firman este informe, antes de ver las respuestas; no los ha revisado una persona.</p>
 </section>
 
 <section id="p-discusion">
@@ -397,6 +415,7 @@
   <li><strong>KiboMicro y ARM, sin placa real.</strong> KiboMicro se probó con una sola frase, y la versión ARM, solo en un emulador.</li>
   <li><strong>Consumo parcial.</strong> El del equipo entero se analizó con un solo modelo.</li>
   <li><strong>Procesador por debajo de su frecuencia.</strong> Se mantuvo cerca de 1,95 GHz con cargador, y no se ha encontrado la causa. Otro equipo igual podría dar cifras distintas.</li>
+  <li><strong>Imágenes, con un solo modelo y un solo tipo de foto.</strong> El núcleo propio solo ve con Gemma 4 26B. Las 48 fotos son parecidas entre sí, y no se ha medido la comprensión de escenas, gráficos ni documentos largos.</li>
   <li><strong>Pocas familias en GGUF.</strong> llama.cpp reconoce muchas más de las tres medidas. Las demás no se han probado, y un modelo denso que no quepa seguirá siendo lento.</li>
   <li><strong>Voz sintética.</strong> No se ha medido con grabaciones reales, con ruido de fondo ni con varias personas. Los márgenes de silencio se eligieron con los mismos audios con los que se midió.</li>
   <li><strong>Casi solo NVIDIA.</strong> El núcleo propio no usa las gráficas AMD ni Intel. llama.cpp puede usarlas, pero no se ha probado.</li>
@@ -413,6 +432,7 @@
   <li><strong>Agentes.</strong> Modelos que se ejecutan en un portátil pueden completar tareas sencillas con herramientas. Medir con conversaciones reales descubrió fallos que las preguntas cortas ocultaban.</li>
   <li><strong>El reparto importa tanto como el motor.</strong> El mismo llama.cpp, con el mismo modelo, tardó entre 8 y 11 veces menos en leer un texto y contestar cuando se le dijo qué poner en cada memoria.</li>
   <li><strong>Voz.</strong> No calcular el silencio acelera Whisper sin volver a entrenarlo, si se le muestra al modelo lo que habría oído.</li>
+  <li><strong>Imágenes.</strong> La parte de un modelo que ve puede leerse del disco capa a capa, como los expertos. Así cabe en una tarjeta que ya está ocupada por el modelo de texto.</li>
 </ol>
 <p>Los siguientes pasos son repetir cada medición varias veces, probar la memoria con conversaciones reales y largas, escribir más rápido leyendo menos por token, comparar la calidad de las respuestas de Loyal y Gemma, elegir para cada modelo el motor que gana, medir la voz con grabaciones reales, comparar con Colibri en el mismo equipo, acelerar los modelos densos, probar KiboMicro en una placa y repetir las pruebas en otros PC.</p>
 </section>
@@ -420,7 +440,7 @@
 <section id="p-autores">
 <h2>Autores y uso de IA</h2>
 <p><strong>Andres Espin</strong> planteó el problema, dirigió el trabajo y puso el equipo en el que se midió. <strong>Claude Opus 5.6</strong> y <strong>GPT Astra 3.6</strong>, dos modelos de IA, colaboraron en su desarrollo. Una IA no puede responder de lo publicado, así que la responsabilidad del contenido es del autor humano.</p>
-<p>La edición del 25 de diciembre se escribió siguiendo los cinco pasos de PaperOrchestra <a href="#r38">[38]</a>, un sistema de Google para redactar artículos: esquema, figuras, bibliografía comprobada, redacción y revisión. Se siguió el método, no se ejecutó el programa, que necesita claves de otros servicios. En un punto se hizo lo contrario: sus instrucciones de revisión piden no declarar limitaciones, y aquí se declaran. La revisión la hizo el mismo modelo que redactó, no una persona independiente. La edición actual añade a aquella los resultados del 26 al 29 de diciembre.</p>
+<p>La edición del 25 de diciembre se escribió siguiendo los cinco pasos de PaperOrchestra <a href="#r38">[38]</a>, un sistema de Google para redactar artículos: esquema, figuras, bibliografía comprobada, redacción y revisión. Se siguió el método, no se ejecutó el programa, que necesita claves de otros servicios. En un punto se hizo lo contrario: sus instrucciones de revisión piden no declarar limitaciones, y aquí se declaran. La revisión la hizo el mismo modelo que redactó, no una persona independiente. La edición actual añade a aquella los resultados del 26 al 30 de diciembre.</p>
 </section>
 
 <section id="p-mixtral">

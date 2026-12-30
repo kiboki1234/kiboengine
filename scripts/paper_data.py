@@ -306,7 +306,7 @@ def main():
     threads = [[n, disk[f"azar 2 MiB, {n} hilos"]] for n in (1, 2, 4, 8, 16)]
     fresh, later = now()
     out = dict(cost=cost(), story=story + later, versus=versus, sessions=sessions, look=look, forecasts=forecasts,
-               context=context, tree=tree, video=video, disk=threads, energy=energy(DATA / "energia"), now=fresh, reading=reading(), writing=writing(), compact=compacting(), agents=agents(), general=general(), voice=voice())
+               context=context, tree=tree, video=video, disk=threads, energy=energy(DATA / "energia"), now=fresh, reading=reading(), writing=writing(), compact=compacting(), agents=agents(), general=general(), voice=voice(), sight=load(DATA / "imagenes/resumen.json"))
     path = ROOT / "kiboengine/app/web/investigacion.json"
     path.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(path, path.stat().st_size)

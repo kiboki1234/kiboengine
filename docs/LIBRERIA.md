@@ -72,7 +72,7 @@ with Engine("models/gemma-4-26B-A4B-it-qat-q4_0-gguf") as engine:
     print(engine.chat("¿Qué dice este recibo?", images=["recibo.jpg"]))
 ```
 
-`engine.run` acepta lo mismo. También valen dentro de los mensajes, en el formato de OpenAI (`image_url` con `data:image/…`), y así las recibe el servidor local. La primera imagen de una conversación vuelve a cargar el modelo, porque la parte que ve la ejecuta llama.cpp. Necesita `pip install pillow`. Las direcciones de internet no se abren: guarda antes la imagen.
+`engine.run` acepta lo mismo. También valen dentro de los mensajes, en el formato de OpenAI (`image_url` con `data:image/…`), y así las recibe el servidor local. Con Gemma 4 26B lo hace todo el núcleo propio. Con los demás modelos, la primera imagen de una conversación vuelve a cargar el modelo, porque la parte que ve la ejecuta llama.cpp. Necesita `pip install pillow`. Las direcciones de internet no se abren: guarda antes la imagen.
 
 **Una pregunta cada vez.** Si haces otra pregunta con una respuesta a medias, la anterior se corta. Si varios hilos usan el mismo motor, ponlos en cola. Un segundo motor en el mismo equipo duplica la memoria.
 

@@ -1,0 +1,42 @@
+{
+ "read": [
+  {
+   "label": "llama.cpp, mirar y leer",
+   "seconds": 21.05,
+   "look": null
+  },
+  {
+   "label": "El núcleo lee; llama.cpp mira",
+   "seconds": 12.1,
+   "look": 3.71
+  },
+  {
+   "label": "El núcleo mira y lee",
+   "seconds": 6.7,
+   "look": 0.92
+  }
+ ],
+ "look": [
+  {
+   "size": "376 × 184",
+   "cells": 72,
+   "card": 0.85,
+   "cpu": 5.67
+  },
+  {
+   "size": "900 × 600",
+   "cells": 247,
+   "card": 2.9,
+   "cpu": 21.72
+  }
+ ],
+ "count": {
+  "photos": 48,
+  "clear": 17,
+  "right": 17,
+  "without": 9,
+  "invented": 1,
+  "blurred": 10,
+  "guessed": 0
+ }
+}

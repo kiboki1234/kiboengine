@@ -234,6 +234,17 @@ Whisper escucha siempre 30 segundos, aunque se hable cuatro. El núcleo calcula 
 
 *Mediana de tres pasadas el 29 de diciembre, con cuatro hilos en una máquina virtual. Voz sintética, sin grabaciones reales.*
 
+### Imágenes
+
+Con Gemma 4 26B, el núcleo propio mira la imagen y la lee. La parte que ve ocupa 1,1 GB; se lee del SSD capa a capa y usa entre 78 y 128 MB de la tarjeta.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="imagenes/informe/sight-oscuro.png">
+  <img alt="Segundos en leer una foto pequeña y contestar con Gemma 4 26B: llama.cpp 21,1; el núcleo lee y llama.cpp mira 12,1; el núcleo mira y lee 6,7" src="imagenes/informe/sight-claro.png" width="720">
+</picture>
+
+*Mediana de 48 fotos en modo Ultra, 29 y 30 de diciembre, con el modelo ya abierto. Las tres formas acertaron los 17 textos que se leían con claridad.*
+
 ### Conversaciones largas
 
 Cada chat dispone de hasta 32.768 tokens. Al llegar al 75 %, el modelo resume lo antiguo en un grafo de datos. El texto original queda entero, con un índice para buscar en él.
