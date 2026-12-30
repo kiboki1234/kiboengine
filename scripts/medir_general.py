@@ -87,6 +87,13 @@ if any(n.startswith("propio") for n in a.solo) and inspect(a.model)["mode"] == "
 log = (out / "registro.txt").open("w", encoding="utf-8")
 sys.stderr = log
 
+battery = getattr(psutil, "sensors_battery", lambda: None)()
+if battery and not battery.power_plugged:
+    print("\n*** EL PC ESTÁ CON BATERÍA: conecta el cargador. Así todo va más lento y la medida no sirve. ***", flush=True)
+    while (now := psutil.sensors_battery()) and not now.power_plugged:
+        time.sleep(1)
+    print("Cargador conectado. Sigo.", flush=True)
+
 for name in a.solo:
     extra = name in MORE or name.startswith("borrador-")
     pace = "ultra" if name.endswith("ultra") or name in OTHERS or extra else "normal"

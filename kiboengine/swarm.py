@@ -942,8 +942,8 @@ class Swarm(Reader):
         self.gpu_seconds += time.perf_counter() - t
         return out
 
-    def gather(self, l, x, ids, wanted, rows, results):
-        """Calcula en la CPU los expertos ``wanted``, desde la caché o desde el disco."""
+    def gather(self, l, x, ids, wanted, rows, results, between=None):
+        """Calcula en la CPU los expertos ``wanted``, desde la caché o desde el disco. ``between``: algo que hacer mientras tanto."""
         cache, layer, (lib, engine) = self.cache, self.layers[l], self.engine
         jobs, done = {}, np.empty(self.experts, np.int64)
         # Al leer, todos los expertos en FP32: así el resultado no depende de cómo se parta la entrada.
@@ -1002,6 +1002,8 @@ class Swarm(Reader):
                 pending.append(e)
             for e in present + late + pending:
                 start(e, cache.items[l, e])
+            if between:
+                between()
             if self.look is not None and len(ids) == 1:
                 self.look_ahead(l)
             if self.forecast is not None and len(ids) == 1:

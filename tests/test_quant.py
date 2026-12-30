@@ -187,6 +187,7 @@ def test_experts_in_the_card_do_not_change_a_bit(pair, fake, room):
     expected = played(root)[0]
 
     def few(m):
+        assert m.card, m.gpu_error
         m.card.free, m.card.slots = m.card.free[:room], room
 
     for options in (dict(cache_mib=0), dict(cache_mib=20, look=1), dict(cache_mib=20, look=1, awake=True)):

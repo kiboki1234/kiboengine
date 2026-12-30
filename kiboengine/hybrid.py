@@ -171,7 +171,7 @@ class Hybrid(Quant):
         if self.lost:
             raise Lost
         w = self.layers[l]
-        return self.linear(self.compare_all(l, x, np.concatenate(self.linears(x, *w["asks"]), 1), start), *w["o"])
+        return self.linear(self.compare_all(l, x, self.linears(x, *w["asks"]), start), *w["o"])
 
     def blend_there(self, l, x, start):
         """Con las matrices en la tarjeta. Una capa lineal es un solo viaje."""
@@ -185,7 +185,7 @@ class Hybrid(Quant):
             return card.errand(card.plans[l][0], x[0], self.h, card.reply, small)[None].copy()
         asks, last = card.spots[l]
         if n > 1:
-            raw = np.concatenate(crew.submit(self.timed_gpu, crew.fixed, asks, x).result(), 1)
+            raw = crew.submit(self.timed_gpu, crew.fixed, asks, x).result()
             seen = self.compare_all(l, x, raw, start)
             if self.lost:
                 raise Lost
@@ -207,12 +207,12 @@ class Hybrid(Quant):
             cos, sin = np.cos(angle), np.sin(angle)
             d.cos, d.sin = cos.ctypes.data, sin.ctypes.data
             if n > 1:  # comparar muchos con muchos también puede ir a la tarjeta
-                raw = np.ascontiguousarray(raw)
                 queries = self.pool.take((n, self.q, self.d))
-                self.lib.kibo_ask3(self.engine[1], ctypes.byref(d), raw.ctypes.data, n, queries.ctypes.data)
+                self.lib.kibo_ask3(self.engine[1], ctypes.byref(d), *(r.ctypes.data for r in raw), n, queries.ctypes.data)
                 out = self.compare_tokens(l, queries, memory, d.at, self.d**-0.5)
-                self.lib.kibo_leave3(self.engine[1], ctypes.byref(d), raw.ctypes.data, n, out.ctypes.data)
+                self.lib.kibo_leave3(self.engine[1], ctypes.byref(d), raw[0].ctypes.data, n, out.ctypes.data)
                 return out.reshape(n, -1)
+        raw = np.concatenate(raw, 1) if isinstance(raw, list) else raw
         out = np.empty((n, d.wide), np.float32)
         self.lib.kibo_blend3(self.engine[1], ctypes.byref(d), self.desk, x.ctypes.data, raw.ctypes.data, n, out.ctypes.data)
         return out

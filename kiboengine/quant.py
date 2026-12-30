@@ -82,17 +82,28 @@ class Quant(Swarm):
         busy, items = np.bincount(ids.reshape(-1), minlength=self.experts), self.card.items
         away = [e for e in wanted if (l, e) in items or busy[e] >= self.few]
         near = set(away)
-        self.gather(l, x, ids, [e for e in wanted if e not in near], rows, results)
+        here = [e for e in wanted if e not in near]
         away = self.soonest(l, away, items)
-        if away:
-            try:  # el texto entero cruza una vez; después basta decir qué filas quiere cada experto
-                self.there = self.card.crew.submit(self.card.crew.lay, x).result()
-            except GpuError as exc:
-                self.lose_card(str(exc))
-                return self.gather(l, x, ids, away, rows, results)
-        left = self.bulk(l, x, ids, away, rows, results, items) if away else ()
-        if left:
+        # La CPU hace los suyos a la vez que la tarjeta, si queda sitio de sobra en la caché para los dos.
+        left = []
+        if away and here and self.cache.limit - len(self.cache.busy) - len(here) > 64:
+            self.gather(l, x, ids, here, rows, results, lambda: left.extend(self.read_there(l, x, ids, away, rows, results, items)))
+        else:
+            self.gather(l, x, ids, here, rows, results)
+            left = self.read_there(l, x, ids, away, rows, results, items)
+        if left:  # la tarjeta falló
             self.gather(l, x, ids, left, rows, results)
+
+    def read_there(self, l, x, ids, away, rows, results, items):
+        """Los expertos que hace la tarjeta. Devuelve los que no pudo."""
+        if not away:
+            return []
+        try:  # el texto entero cruza una vez; después basta decir qué filas quiere cada experto
+            self.there = self.card.crew.submit(self.card.crew.lay, x).result()
+        except GpuError as exc:
+            self.lose_card(str(exc))
+            return away
+        return self.bulk(l, x, ids, away, rows, results, items)
 
     def portion(self, x, rows):
         return rows if self.there else x[rows]

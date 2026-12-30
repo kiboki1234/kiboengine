@@ -46,10 +46,10 @@ class Trip:
     def __init__(self, crew, start, event):
         self.crew, self.start, self.event, self.spot, self.data = crew, start, event, crew.pin.value + start, None
 
-    def go(self, data):
+    def go(self, data, lane=None):
         """``data``: a dónde va lo que llegue. None: era un envío."""
         self.data = data
-        self.crew.card.call("cuEventRecord", self.event, None)
+        self.crew.card.call("cuEventRecord", self.event, lane)
         self.crew.busy.append(self)
 
     def finish(self):
@@ -90,6 +90,21 @@ class QuantCrew(Crew):
             card.call("cuMemHostAlloc", ctypes.byref(self.pin), ctypes.c_size_t(self.PIN), 0)
         except (GpuError, AttributeError):
             self.pin.value = None
+        self.stages = []  # sitios donde llega un experto mientras se calcula el anterior, por un camino aparte
+        self.turn, self.lane = 0, ctypes.c_void_p()
+        if self.pin:
+            card.call("cuStreamCreate", ctypes.byref(self.lane), 1)  # 1: no espera a lo demás
+            self.stages = [(card.alloc(card.expert_bytes), self.mark()) for _ in range(3)]
+            for _, used in self.stages:
+                card.call("cuEventRecord", used, None)
+
+    def close(self):
+        super().close()
+        if self.pin:
+            self.enter()
+            self.card.lib.cuCtxSynchronize()
+            self.card.lib.cuMemFreeHost(self.pin)
+            self.pin = ctypes.c_void_p()
 
     def region(self, size):
         """Un tramo libre de la rueda. Si hace falta, espera a quien lo tenía."""
@@ -109,14 +124,27 @@ class QuantCrew(Crew):
         self.card.call("cuEventCreate", ctypes.byref(event), 0)
         return event
 
-    def upload(self, place, data):
+    def store(self, place, parts):
+        """Un experto que pasa por la tarjeta: se copia mientras ella calcula el anterior."""
+        if place != self.staging or not self.stages:
+            return super().store(place, parts)
+        self.turn = (self.turn + 1) % len(self.stages)
+        spot, used = self.stages[self.turn]
+        self.card.call("cuStreamWaitEvent", self.lane, used, 0)
+        for part in parts:
+            self.upload(spot, part, self.lane)
+            spot += part.nbytes
+
+    def upload(self, place, data, lane=None):
         if not self.pin or data.nbytes > self.PIN // 4:
             return super().upload(place, data)
         data = np.ascontiguousarray(data)
         trip = self.region(data.nbytes)
         ctypes.memmove(trip.spot, data.ctypes.data, data.nbytes)
-        self.card.call("cuMemcpyHtoDAsync_v2", ctypes.c_uint64(place), ctypes.c_void_p(trip.spot), ctypes.c_size_t(data.nbytes), None)
-        trip.go(None)
+        self.card.call("cuMemcpyHtoDAsync_v2", ctypes.c_uint64(place), ctypes.c_void_p(trip.spot), ctypes.c_size_t(data.nbytes), lane)
+        trip.go(None, lane)
+        if lane:  # lo que se encargue después espera a que llegue
+            self.card.call("cuStreamWaitEvent", None, trip.event, 0)
 
     def bring(self, data, place):
         """Pide ``data`` sin esperar. Devuelve el viaje: ``finish`` lo termina."""
@@ -166,7 +194,9 @@ class QuantCrew(Crew):
 
     def later(self, place, x):
         """Encarga un experto y no lo espera. ``x``: los valores, o las filas de lo que hay en la mesa."""
-        m, turned, picked = self.model, place != self.staging, x.ndim == 1
+        m, turned, picked, used = self.model, place != self.staging, x.ndim == 1, None
+        if not turned and self.stages:
+            place, used = self.stages[self.turn]
         out, trips = m.pool.take((len(x), m.h)), []
         gate, down = self.form >> 8 & 255, self.form >> 24 & 255
         after = place + 2 * m.i * m.h // 256 * BYTES[gate]
@@ -182,6 +212,8 @@ class QuantCrew(Crew):
             self.block("silu2", m.i * n, (self.wides, self.mids), (m.i * n, m.i), 128)
             self.tile(turned, self.mids, after, self.outs, m.h, m.i, n, down)
             trips.append(self.bring(out[a : a + n], self.outs))
+        if used:
+            self.card.call("cuEventRecord", used, None)
         self.card.lib.cuStreamQuery(None)  # para que empiece ya
         return Later(self, out, trips)
 

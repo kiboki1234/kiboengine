@@ -541,8 +541,18 @@ static void attend_one(Engine* e, const Attend& a) {
 }
 
 // Consultas en ``q``, y claves y valores en la memoria de la capa.
-static void full3_ask(Engine* e, const Dense3& l, const float* all, ptrdiff_t n, float* queries) {
-    const ptrdiff_t d = l.d, stride = l.ask_rows[0] + l.ask_rows[1] + l.ask_rows[2], part = l.turn / 2;
+// ``all``: [consulta, compuerta] por cabeza, claves y valores, cada cosa con sus filas a ``stride`` valores.
+struct Raw3 {
+    const float* all[3];
+    ptrdiff_t stride[3];
+    Raw3(const Dense3& l, const float* p) {
+        for (int i = 0; i < 3; p += l.ask_rows[i++]) all[i] = p, stride[i] = l.ask_rows[0] + l.ask_rows[1] + l.ask_rows[2];
+    }
+    Raw3(const Dense3& l, const float* q, const float* k, const float* v) : all{q, k, v}, stride{l.ask_rows[0], l.ask_rows[1], l.ask_rows[2]} {}
+};
+
+static void full3_ask(Engine* e, const Dense3& l, const Raw3& r, ptrdiff_t n, float* queries) {
+    const ptrdiff_t d = l.d, part = l.turn / 2;
     auto turn = [&](float* p, ptrdiff_t t) {
         const float *c = l.cos + t * part, *s = l.sin + t * part;
         for (ptrdiff_t i = 0; i < part; i++) {
@@ -551,7 +561,7 @@ static void full3_ask(Engine* e, const Dense3& l, const float* all, ptrdiff_t n,
         }
     };
     split(e, n, [&](ptrdiff_t t) {
-        const float *raw = all + t * stride, *key = raw + l.ask_rows[0], *val = key + l.ask_rows[1];
+        const float *raw = r.all[0] + t * r.stride[0], *key = r.all[1] + t * r.stride[1], *val = r.all[2] + t * r.stride[2];
         for (ptrdiff_t h = 0; h < l.heads; h++) {
             float* q = queries + (t * l.heads + h) * d;
             rms(raw + 2 * h * d, d, l.eps, l.q_norm, q), turn(q, t);
@@ -565,10 +575,10 @@ static void full3_ask(Engine* e, const Dense3& l, const float* all, ptrdiff_t n,
 }
 
 // La compuerta de cada cabeza sobre lo que trajo la atención.
-static void full3_leave(Engine* e, const Dense3& l, const float* all, ptrdiff_t n, float* out) {
-    const ptrdiff_t d = l.d, stride = l.ask_rows[0] + l.ask_rows[1] + l.ask_rows[2];
+static void full3_leave(Engine* e, const Dense3& l, const Raw3& r, ptrdiff_t n, float* out) {
+    const ptrdiff_t d = l.d;
     split(e, n, [&](ptrdiff_t t) {
-        const float* raw = all + t * stride;
+        const float* raw = r.all[0] + t * r.stride[0];
         for (ptrdiff_t h = 0; h < l.heads; h++) {
             float *o = out + (t * l.heads + h) * d;
             const float* g = raw + (2 * h + 1) * d;
@@ -584,21 +594,23 @@ static void full3_leave(Engine* e, const Dense3& l, const float* all, ptrdiff_t 
 static void full3(Engine* e, const Dense3& l, Desk& k, ptrdiff_t n) {
     const ptrdiff_t d = l.d;
     k.inner.resize(n * std::max(l.heads * d, l.mid * 2)), k.small.resize(n * l.heads * d);
-    full3_ask(e, l, k.raw.data(), n, k.small.data());
+    full3_ask(e, l, Raw3(l, k.raw.data()), n, k.small.data());
     const Attend a = {k.small.data(), l.keys, l.values, l.sinks, k.inner.data(), n, l.heads, l.groups, d, l.room, l.at, 0, 1 / std::sqrt((float)d)};
     const ptrdiff_t parts = (n + 7) / 8, each = l.heads / l.groups;
     if (n == 1) attend_one(e, a);
     else
         split(e, l.groups * parts, [&](ptrdiff_t i) { attend(a, i / parts, i % parts * 8, std::min<ptrdiff_t>(n, (i % parts + 1) * 8)); });
-    full3_leave(e, l, k.raw.data(), n, k.inner.data());
+    full3_leave(e, l, Raw3(l, k.raw.data()), n, k.inner.data());
 }
 
 API Desk* kibo_desk() { return new Desk(); }
 API void kibo_desk_free(Desk* k) { delete k; }
 
 // Lo mismo por partes, para comparar en otro sitio: antes y después.
-API void kibo_ask3(Engine* e, const Dense3* p, const float* raw, int64_t n, float* queries) { full3_ask(e, *p, raw, n, queries); }
-API void kibo_leave3(Engine* e, const Dense3* p, const float* raw, int64_t n, float* out) { full3_leave(e, *p, raw, n, out); }
+API void kibo_ask3(Engine* e, const Dense3* p, const float* q, const float* k, const float* v, int64_t n, float* queries) {
+    full3_ask(e, *p, Raw3(*p, q, k, v), n, queries);
+}
+API void kibo_leave3(Engine* e, const Dense3* p, const float* q, int64_t n, float* out) { full3_leave(e, *p, Raw3(*p, q, q, q), n, out); }
 
 API void kibo_gates3(Engine* e, const Dense3* p, const float* plain, int64_t n, float* small) { gates3(e, *p, plain, n, small); }
 

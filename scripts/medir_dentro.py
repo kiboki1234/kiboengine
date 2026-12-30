@@ -24,7 +24,7 @@ folder = ROOT / "artifacts" / "dentro"
 folder.mkdir(parents=True, exist_ok=True)
 file = folder / time.strftime("%Y%m%d-%H%M%S.json")
 options = settings(root, "ultra")
-if more:  # en las pruebas: un controlador simulado
+if "library" in more:  # en las pruebas: un controlador simulado
     options.update(library=more["library"], cache_mib=20, gpu_mib=None, awake=False)
 
 

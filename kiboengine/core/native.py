@@ -135,7 +135,7 @@ def native():
         ("desk", P),
         ("desk_free", None, P),
         ("blend3", None, P, P, P, P, P, L, P),
-        ("ask3", None, P, P, P, L, P),
+        ("ask3", None, P, P, P, P, P, L, P),
         ("leave3", None, P, P, P, L, P),
         ("guess", I, P, I, I, P, I, P, P, ctypes.c_double, P, P, P),
         ("learn", None, P, P, I, P, I, P, P),
