@@ -84,9 +84,18 @@ class Quant(Swarm):
         near = set(away)
         self.gather(l, x, ids, [e for e in wanted if e not in near], rows, results)
         away = self.soonest(l, away, items)
+        if away:
+            try:  # el texto entero cruza una vez; después basta decir qué filas quiere cada experto
+                self.there = self.card.crew.submit(self.card.crew.lay, x).result()
+            except GpuError as exc:
+                self.lose_card(str(exc))
+                return self.gather(l, x, ids, away, rows, results)
         left = self.bulk(l, x, ids, away, rows, results, items) if away else ()
         if left:
             self.gather(l, x, ids, left, rows, results)
+
+    def portion(self, x, rows):
+        return rows if self.there else x[rows]
 
     def load_layer(self, l):
         p, info, g = f"blk.{l}.", self.files.info, self.family
@@ -230,8 +239,9 @@ class Quant(Swarm):
         chosen = ids[0].tolist()
         if self.card and not self.card.board.broken:
             places = {e: self.card.items[l, e] for e in chosen if (l, e) in self.card.items}
-        step.board = ctypes.addressof(self.card.board) if places else None
-        if places:
+        busy = places or (step.g_fixed and self.card and not self.card.board.broken)
+        step.board = ctypes.addressof(self.card.board) if busy else None
+        if busy:
             lib.kibo_board_experts(engine, ctypes.byref(step), len(places), (ctypes.c_uint64 * len(places))(*places.values()))
             self.card.hits += len(places)
         wanted = [e for e in chosen if e not in places]
@@ -274,7 +284,7 @@ class Quant(Swarm):
             self.wipe()
             raise IOError("No se pudo leer un experto del disco")
         if more is not None:
-            self.state += more
+            self.finish(l, more)
         self.times["attention"] += b - a
         self.times["experts"] += time.perf_counter() - b
 

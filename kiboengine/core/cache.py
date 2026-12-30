@@ -52,6 +52,9 @@ class ExpertCache:
 
     def victim(self, layer=0):
         worth = np.where(self.items.here, self.score * self.near[layer], np.inf).ravel()
+        if self.busy:  # al leer un texto son cientos: se apartan de una vez
+            n = self.score.shape[1]
+            worth[[l * n + e for l, e in self.busy]] = np.inf
         while True:
             i = int(worth.argmin())
             if worth[i] == np.inf:

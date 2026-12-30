@@ -54,6 +54,7 @@ class HybridCrew(QuantCrew):
 class HybridCard(QuantCard):
     MORE = "slender", "stir", "recall", "level", "drift", "seal"
     CREW = HybridCrew
+    fixed = None  # por capa: dónde está su experto fijo y su formato
     note = ""  # por qué la atención no está en la tarjeta
     spots = None  # por capa: las matrices de entrada y la de salida. None: la atención sigue en la CPU
 
@@ -62,10 +63,11 @@ class HybridCard(QuantCard):
         d, hk, hv = f.state, f.state_groups, f.state_heads
         self.wide, self.both = hv * d, (2 * hk + hv) * d
         size = sum(a.nbytes for w in m.layers for a, _ in (*w["asks"], w["o"]))
+        size += sum(w[k][0].nbytes for w in m.layers for k in ("fixed_gate", "fixed_up", "fixed_down"))
         size += sum(f.linear) * 4 * (7 * self.both + hv * d * d) + 4 * BATCH * (2 * self.both + 4 * self.wide)
         free, total = ctypes.c_size_t(), ctypes.c_size_t()
         self.call("cuMemGetInfo_v2", ctypes.byref(free), ctypes.byref(total))
-        if not self.crew or d > 128 or d % 32 or free.value < size + self.reserve + 64 * self.expert_bytes:
+        if not self.crew or d not in (64, 128) or free.value < size + self.reserve + 64 * self.expert_bytes:
             self.note = f"{free.value // MIB} MiB libres y hacen falta {(size + self.reserve) // MIB + 64 * self.expert_bytes // MIB}"
             return
         raw = max(self.both, *(sum(a.shape[0] for a, _ in w["asks"]) for w in m.layers))
@@ -83,6 +85,10 @@ class HybridCard(QuantCard):
                 self.upload(small[0], w["conv"]), self.upload(small[1], w["head_norm"])
                 self.homes[l] = (*small, self.alloc(zero.nbytes), self.alloc(12 * self.both))
         self.spots = spots
+        shapes = {w[k][0].shape for w in m.layers for k in ("fixed_gate", "fixed_up", "fixed_down")}
+        if shapes == {(m.i, m.h), (m.h, m.i)}:
+            self.fixed = [self.expert(w) for w in m.layers]
+            self.board.wide, self.board.mid = self.alloc(8 * m.i), self.alloc(3 * m.i)
         self.packet, self.back = np.empty((3 * cols + 8 * hv) // 4, np.float32), np.empty(raw, np.float32)
         self.plans = [self.plan(l) for l in range(m.n)]
         self.clear()
@@ -95,6 +101,13 @@ class HybridCard(QuantCard):
             for _, _, state, past in self.homes.values():
                 self.upload(state, zero[: self.wide * self.model.family.state])
                 self.upload(past, zero[: 3 * self.both])
+
+    def expert(self, w):
+        """El experto fijo de una capa, en la misma forma que los demás."""
+        parts = [w[k][0] for k in ("fixed_gate", "fixed_up", "fixed_down")]
+        place = self.alloc(sum(p.nbytes for p in parts))
+        self.put(place, [p.data for p in parts])
+        return place, sum(p.code << 8 * (i + 1) for i, p in enumerate(parts))
 
     def matrix(self, w):
         """Una matriz girada. (dirección, filas, formato)."""
@@ -113,7 +126,7 @@ class HybridCard(QuantCard):
             ("stir", both * n, 128, (self.raw, conv, past, self.mixed), (both, n)),
             ("recall", both, 128, (self.raw, past), (both, n)),
             ("level", 2 * hk * n, 128, (self.mixed,), (2 * hk, d, both, n, eps)),
-            ("drift", wide, 64, (self.mixed, small, state, self.heads), (hk, hv, d, n)),
+            ("drift", wide, 128, (self.mixed, small, state, self.heads), (hk, hv, d, n)),
             ("seal", wide * n, 128, (self.heads, norm, self.gates, self.answer), (hk, hv, d, 0, n, eps)),
         )
 
@@ -181,3 +194,6 @@ class HybridCard(QuantCard):
             m.card = None
             m.forget()
             self.clear()
+        for step, (place, form) in zip(m.steps, self.fixed or (), strict=False):
+            if self.spots and form >> 8 & 255 == form >> 16 & 255:
+                step.g_fixed, step.fixed_form = place, form

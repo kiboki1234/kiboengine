@@ -13,10 +13,10 @@ void fake_set(int f, double s) { fail = f; launches = 0; skew = s; used = 0; roo
 int cuInit(unsigned f){return 0;} int cuDeviceGet(int*d,int i){*d=0;return 0;}
 int cuCtxCreate_v2(void**c,unsigned f,int d){*c=(void*)1;return 0;} int cuCtxDestroy_v2(void*c){return 0;}
 int cuModuleLoadData(void**m,const char*p){*m=(void*)2;return strstr(p,".entry kibo_row(")?0:218;}
-static const char* names[] = {"", "kibo_row", "kibo_lanes", "kibo_dense", "kibo_fold", "kibo_gate", "kibo_silu", "kibo_row4", "kibo_lanes4", "kibo_gelu", "kibo_flip", "kibo_flat4", "kibo_flat6", "kibo_heads", "kibo_keep", "kibo_score", "kibo_peak", "kibo_soft", "kibo_blend", "kibo_shrink", "kibo_crowd", "kibo_narrow", "kibo_tall", "kibo_lanes_tall", "kibo_vigil", "kibo_turn3", "kibo_walk1", "kibo_walk2", "kibo_bytes3", "kibo_trit4", "kibo_fold3", "kibo_add3", "kibo_slim3", "kibo_conv3", "kibo_delta3", "kibo_close3", "kibo_asks3", "kibo_leave3", "kibo_flat3", "kibo_tile0", "kibo_tile1", "kibo_tile2", "kibo_tile3", "kibo_match", "kibo_weigh", "kibo_mingle", "kibo_tile4", "kibo_crowdk", "kibo_narrowk", "kibo_tilek", "kibo_silu2", "kibo_split", "kibo_settle", "kibo_join", "kibo_slender", "kibo_stir", "kibo_recall", "kibo_level", "kibo_drift", "kibo_seal"};
+static const char* names[] = {"", "kibo_row", "kibo_lanes", "kibo_dense", "kibo_fold", "kibo_gate", "kibo_silu", "kibo_row4", "kibo_lanes4", "kibo_gelu", "kibo_flip", "kibo_flat4", "kibo_flat6", "kibo_heads", "kibo_keep", "kibo_score", "kibo_peak", "kibo_soft", "kibo_blend", "kibo_shrink", "kibo_crowd", "kibo_narrow", "kibo_tall", "kibo_lanes_tall", "kibo_vigil", "kibo_turn3", "kibo_walk1", "kibo_walk2", "kibo_bytes3", "kibo_trit4", "kibo_fold3", "kibo_add3", "kibo_slim3", "kibo_conv3", "kibo_delta3", "kibo_close3", "kibo_asks3", "kibo_leave3", "kibo_flat3", "kibo_tile0", "kibo_tile1", "kibo_tile2", "kibo_tile3", "kibo_match", "kibo_weigh", "kibo_mingle", "kibo_tile4", "kibo_crowdk", "kibo_narrowk", "kibo_tilek", "kibo_silu2", "kibo_split", "kibo_settle", "kibo_join", "kibo_slender", "kibo_stir", "kibo_recall", "kibo_level", "kibo_drift", "kibo_seal", "kibo_pick"};
 int cuCtxSynchronize(void){return 0;}
 int cuCtxSetCurrent(void*c){return 0;} int cuStreamQuery(void*s){return 0;}
-int cuModuleGetFunction(void**f,void*m,const char*n){for(int i=1;i<60;i++)if(!strcmp(n,names[i])){*f=(void*)(uintptr_t)i;return 0;}return 500;}
+int cuModuleGetFunction(void**f,void*m,const char*n){for(int i=1;i<61;i++)if(!strcmp(n,names[i])){*f=(void*)(uintptr_t)i;return 0;}return 500;}
 int cuMemGetInfo_v2(size_t*f,size_t*t){*f=room-used;*t=room;return 0;}
 // Como la de verdad: rechaza copias que se salen de lo reservado.
 static uint64_t from[65536]; static size_t many[65536]; static int spots=0;
@@ -25,6 +25,8 @@ static int inside(uint64_t p,size_t n){for(int i=spots;i--;)if(p>=from[i]&&p+n<=
 int cuMemFree_v2(uint64_t p){for(int i=0;i<spots;i++)if(from[i]==p){used-=many[i]<used?many[i]:used;many[i]=0;}free(M(p));return 0;}
 int cuMemAlloc_v2(uint64_t*p,size_t n){if(used+n>room)return 2;used+=n;*p=(uintptr_t)malloc(n);note(*p,n);return 0;}
 int cuMemcpyHtoD_v2(uint64_t d,const void*s,size_t n){if(!inside(d,n))return 1;memcpy(M(d),s,n);return 0;}
+int cuMemHostAlloc(void**p,size_t n,unsigned f){*p=malloc(n);return 0;}
+int cuMemcpyHtoDAsync_v2(uint64_t d,const void*s,size_t n,void*q){if(!inside(d,n))return 1;memcpy(M(d),s,n);return 0;}
 int cuMemcpyDtoH_v2(void*d,uint64_t s,size_t n){if(!inside(s,n))return 1;memcpy(d,M(s),n);return 0;}
 // Las fases entre barreras: todos los hilos de un grupo terminan una antes de empezar la siguiente.
 static void tiles(int kind,int blocks,const float*x,const void*w,const u8*sc,const float*bias,float*y,int rows,int cols,int n){
@@ -86,7 +88,8 @@ int cuLaunchKernel(void*f,unsigned gx,unsigned gy,unsigned gz,unsigned bx,unsign
   case 55: EACH(stir(i,P(0),P(1),P(2),P(3),N(4),N(5)))
   case 56: EACH(recall(i,P(0),P(1),N(2),N(3)))
   case 57: EACH(level(i,P(0),N(1),N(2),N(3),N(4),R(5)))
-  case 58: if(bx!=DRIFT)return 1; EACH(drift(i,P(0),P(1),P(2),P(3),N(4),N(5),N(6),N(7)))
+  case 60: EACH(pick(i,P(0),P(1),P(2),N(3),N(4)))
+  case 58: EACH(drift(i,P(0),P(1),P(2),P(3),N(4),N(5),N(6),N(7)))
   case 59: EACH(seal(i,P(0),P(1),P(2),P(3),N(4),N(5),N(6),N(7),N(8),R(9)))
   case 25: EACH(turn3(i,P(0),P(1),N(2),N(3),N(4),N(5)))
   case 26: EACH(walk1(i,P(0),P(1),P(2),P(3),P(4),N(5),N(6),N(7)))

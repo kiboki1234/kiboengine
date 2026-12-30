@@ -44,6 +44,9 @@ class Layer(ctypes.Structure):
         ("ask_form", ctypes.c_int64),
         ("next_norm", ctypes.c_void_p),
         ("third", ctypes.c_void_p),
+        ("share", ctypes.c_void_p),
+        ("g_fixed", ctypes.c_uint64),
+        ("fixed_form", ctypes.c_int64),
     ]
 
 
@@ -82,7 +85,7 @@ def native():
     if not path.exists():
         raise RuntimeError(f"Falta {name}. Ejecuta python scripts/build_swarm.py")
     lib = ctypes.CDLL(str(path))
-    if lib.kibo_swarm_version() != 24:
+    if lib.kibo_swarm_version() != 25:
         raise RuntimeError("Núcleo nativo de otra versión")
     P, N, I, L = ctypes.c_void_p, ctypes.c_ssize_t, ctypes.c_int, ctypes.c_int64
     for name, result, *args in (
@@ -132,6 +135,12 @@ def native():
         ("desk", P),
         ("desk_free", None, P),
         ("blend3", None, P, P, P, P, P, L, P),
+        ("ask3", None, P, P, P, L, P),
+        ("leave3", None, P, P, P, L, P),
+        ("share", ctypes.c_float, P, P, N),
+        ("routes", None, P, P, N, N, P, N, P),
+        ("picks", None, P, P, N, N, N, P, P),
+        ("layer_choose", None, P, P, P),
         ("gates3", None, P, P, P, L, P),
         ("errand", I, P, ctypes.c_uint64, P, L, P, L, P, ctypes.c_uint64, L),
         ("dense3", None, P, P, P, P, L),

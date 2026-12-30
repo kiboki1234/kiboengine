@@ -502,9 +502,47 @@ static void linear3(Engine* e, const Dense3& l, Desk& k, ptrdiff_t n) {
     });
 }
 
-static void full3(Engine* e, const Dense3& l, Desk& k, ptrdiff_t n) {
+// Un token con todas las claves. Los hilos se reparten las claves y no las consultas: así cada clave se trae de la RAM una vez para
+// todas las que la miran. Los mismos bits que ``attend``.
+static void attend_one(Engine* e, const Attend& a) {
+    const ptrdiff_t each = a.heads / a.groups, d = a.d, seen = a.start + 1, BLOCK = 64, parts = (seen + BLOCK - 1) / BLOCK, wide = (seen + 7) / 8 * 8, SLICE = 32;
+    float* score = (float*)_mm_malloc(a.heads * wide * sizeof(float), 32);
+    split(e, a.groups * parts, [&](ptrdiff_t i) {
+        const ptrdiff_t g = i / parts, b = i % parts * BLOCK, end = std::min(b + BLOCK, seen);
+        const float* K = a.keys + g * a.room * d;
+        for (ptrdiff_t h = g * each; h < (g + 1) * each; h++) {
+            const float* q = a.q + h * d;
+            float* row = score + h * wide;
+            ptrdiff_t t = b;
+            for (; t + 8 <= end; t += 8) _mm256_storeu_ps(row + t, dot8(q, K + t * d, d));
+            for (; t < end; t++) {
+                __m256 s = _mm256_setzero_ps();
+                for (ptrdiff_t j = 0; j < d; j += 8) s = _mm256_fmadd_ps(_mm256_loadu_ps(q + j), _mm256_loadu_ps(K + t * d + j), s);
+                row[t] = hsum(s);
+            }
+        }
+    });
+    split(e, a.heads, [&](ptrdiff_t h) { soften(score + h * wide, 0, seen, a.sinks[h], a.scale); });
+    const ptrdiff_t slices = (d + SLICE - 1) / SLICE;
+    split(e, a.groups * slices, [&](ptrdiff_t i) {
+        const ptrdiff_t g = i / slices, j0 = i % slices * SLICE, j1 = std::min(j0 + SLICE, d);
+        const float* V = a.values + g * a.room * d;
+        for (ptrdiff_t h = g * each; h < (g + 1) * each; h++) std::fill(a.out + h * d + j0, a.out + h * d + j1, 0.0f);
+        for (ptrdiff_t b = 0; b < seen; b += BLOCK)
+            for (ptrdiff_t h = g * each; h < (g + 1) * each; h++)
+                for (ptrdiff_t j = j0; j < j1; j += 8) {
+                    float* o = a.out + h * d + j;
+                    __m256 s = _mm256_loadu_ps(o);
+                    for (ptrdiff_t t = b; t < std::min(b + BLOCK, seen); t++) s = _mm256_fmadd_ps(_mm256_set1_ps(score[h * wide + t]), _mm256_loadu_ps(V + t * d + j), s);
+                    _mm256_storeu_ps(o, s);
+                }
+    });
+    _mm_free(score);
+}
+
+// Consultas en ``q``, y claves y valores en la memoria de la capa.
+static void full3_ask(Engine* e, const Dense3& l, const float* all, ptrdiff_t n, float* queries) {
     const ptrdiff_t d = l.d, stride = l.ask_rows[0] + l.ask_rows[1] + l.ask_rows[2], part = l.turn / 2;
-    k.inner.resize(n * std::max(l.heads * d, l.mid * 2)), k.small.resize(n * l.heads * d);
     auto turn = [&](float* p, ptrdiff_t t) {
         const float *c = l.cos + t * part, *s = l.sin + t * part;
         for (ptrdiff_t i = 0; i < part; i++) {
@@ -513,9 +551,9 @@ static void full3(Engine* e, const Dense3& l, Desk& k, ptrdiff_t n) {
         }
     };
     split(e, n, [&](ptrdiff_t t) {
-        const float *raw = k.raw.data() + t * stride, *key = raw + l.ask_rows[0], *val = key + l.ask_rows[1];
+        const float *raw = all + t * stride, *key = raw + l.ask_rows[0], *val = key + l.ask_rows[1];
         for (ptrdiff_t h = 0; h < l.heads; h++) {
-            float* q = k.small.data() + (t * l.heads + h) * d;
+            float* q = queries + (t * l.heads + h) * d;
             rms(raw + 2 * h * d, d, l.eps, l.q_norm, q), turn(q, t);
         }
         for (ptrdiff_t g = 0; g < l.groups; g++) {
@@ -524,21 +562,15 @@ static void full3(Engine* e, const Dense3& l, Desk& k, ptrdiff_t n) {
             std::copy(val + g * d, val + (g + 1) * d, l.values + (g * l.room + l.at + t) * d);
         }
     });
-    const Attend a = {k.small.data(), l.keys, l.values, l.sinks, k.inner.data(), n, l.heads, l.groups, d, l.room, l.at, 0, 1 / std::sqrt((float)d)};
-    const ptrdiff_t parts = (n + 7) / 8, each = l.heads / l.groups;
-    if (n == 1) {  // cada consulta por separado: son más que los hilos
-        split(e, l.heads, [&](ptrdiff_t h) {
-            Attend one = a;
-            one.q += h * d, one.out += h * d, one.heads = one.groups = 1;
-            one.keys += h / each * l.room * d, one.values += h / each * l.room * d;
-            attend(one, 0, 0, 1);
-        });
-    } else
-        split(e, l.groups * parts, [&](ptrdiff_t i) { attend(a, i / parts, i % parts * 8, std::min<ptrdiff_t>(n, (i % parts + 1) * 8)); });
+}
+
+// La compuerta de cada cabeza sobre lo que trajo la atención.
+static void full3_leave(Engine* e, const Dense3& l, const float* all, ptrdiff_t n, float* out) {
+    const ptrdiff_t d = l.d, stride = l.ask_rows[0] + l.ask_rows[1] + l.ask_rows[2];
     split(e, n, [&](ptrdiff_t t) {
-        const float* raw = k.raw.data() + t * stride;
+        const float* raw = all + t * stride;
         for (ptrdiff_t h = 0; h < l.heads; h++) {
-            float *o = k.inner.data() + (t * l.heads + h) * d;
+            float *o = out + (t * l.heads + h) * d;
             const float* g = raw + (2 * h + 1) * d;
             for (ptrdiff_t c = 0; c < d; c += 8) {
                 __m256 v = _mm256_min_ps(_mm256_max_ps(_mm256_loadu_ps(g + c), _mm256_set1_ps(-87)), _mm256_set1_ps(87));
@@ -549,8 +581,24 @@ static void full3(Engine* e, const Dense3& l, Desk& k, ptrdiff_t n) {
     });
 }
 
+static void full3(Engine* e, const Dense3& l, Desk& k, ptrdiff_t n) {
+    const ptrdiff_t d = l.d;
+    k.inner.resize(n * std::max(l.heads * d, l.mid * 2)), k.small.resize(n * l.heads * d);
+    full3_ask(e, l, k.raw.data(), n, k.small.data());
+    const Attend a = {k.small.data(), l.keys, l.values, l.sinks, k.inner.data(), n, l.heads, l.groups, d, l.room, l.at, 0, 1 / std::sqrt((float)d)};
+    const ptrdiff_t parts = (n + 7) / 8, each = l.heads / l.groups;
+    if (n == 1) attend_one(e, a);
+    else
+        split(e, l.groups * parts, [&](ptrdiff_t i) { attend(a, i / parts, i % parts * 8, std::min<ptrdiff_t>(n, (i % parts + 1) * 8)); });
+    full3_leave(e, l, k.raw.data(), n, k.inner.data());
+}
+
 API Desk* kibo_desk() { return new Desk(); }
 API void kibo_desk_free(Desk* k) { delete k; }
+
+// Lo mismo por partes, para comparar en otro sitio: antes y después.
+API void kibo_ask3(Engine* e, const Dense3* p, const float* raw, int64_t n, float* queries) { full3_ask(e, *p, raw, n, queries); }
+API void kibo_leave3(Engine* e, const Dense3* p, const float* raw, int64_t n, float* out) { full3_leave(e, *p, raw, n, out); }
 
 API void kibo_gates3(Engine* e, const Dense3* p, const float* plain, int64_t n, float* small) { gates3(e, *p, plain, n, small); }
 

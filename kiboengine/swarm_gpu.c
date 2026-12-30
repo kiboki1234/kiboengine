@@ -1069,61 +1069,70 @@ INLINE void flat3(int r, const int* y, const float* unit, const unsigned short* 
 static SHARED float box_x[TOKENS * SPAN] WIDE;
 static SHARED float box_w[2 * ROWS * SPAN] WIDE;  // el doble: al juntar carriles pasan por aquí 8.192 sumas
 
-// Cada hilo lleva una fila de la matriz de su cabeza por todos los tokens: olvida, aprende y responde. En grupos de 64 hilos,
-// con sus filas en la memoria interna. ``small``: olvido y peso de cada cabeza y token. Los mismos bits que linear3.
-#define DRIFT 64
-INLINE void drift(int id, const float* mix, const float* small, float* state, float* out, int hk, int hv, int d, int n) {
-    if (id >= hv * d) return;
-    const int v = id / d, j = id % d, both = (2 * hk + hv) * d, me = id % DRIFT;
-    const float unit = 1 / __builtin_sqrtf((float)d);
-    float* home = state + (long long)id * d;
-    for (int i = 0; i < d; i += 32) {
-        float r[32];
-        take32(home + i, r);
+// Cada hilo lleva una fila de la matriz de su cabeza por todos los tokens: olvida, aprende y responde. La fila entera va en los
+// registros del hilo: con ``D`` conocido al compilar, los bucles se deshacen y no vuelve a la memoria hasta el final.
+// ``small``: olvido y peso de cada cabeza y token. Los mismos bits que linear3.
+INLINE void drift_of(int id, const float* mix, const float* small, float* state, float* out, int hk, int hv, int n, const int D) {
+    if (id >= hv * D) return;
+    const int v = id / D, j = id % D, both = (2 * hk + hv) * D;
+    const float unit = 1 / __builtin_sqrtf((float)D);
+    four* home = (four*)(state + (long long)id * D);
+    float r[128];
 #pragma unroll
-        for (int k = 0; k < 32; k++) box_w[(i + k) * DRIFT + me] = r[k];
+    for (int i = 0; i < D / 4; i++) {
+        four o = home[i];
+#pragma unroll
+        for (int k = 0; k < 4; k++) r[4 * i + k] = o[k];
     }
-    for (int t = 0; t < n; t++) {
-        const float *q = mix + (long long)t * both + v % hk * d, *key = q + hk * d;
-        const float fade = small[2 * ((long long)t * hv + v)], rate = small[2 * ((long long)t * hv + v) + 1], value = mix[(long long)t * both + (2 * hk + v) * d + j];
+    const float *q = mix + v % hk * D, *key = q + hk * D, *value = mix + (2 * hk + v) * D + j, *g = small + 2 * v;
+    for (int t = 0; t < n; t++, q += both, key += both, value += both, g += 2 * hv) {
+        const float fade = g[0], rate = g[1], now = *value;
         float a[16], s[8];
 #pragma unroll
         for (int i = 0; i < 16; i++) a[i] = 0;
-        for (int i = 0; i < d; i += 32) {
-            float c[32];
-            take32(key + i, c);
 #pragma unroll
-            for (int k = 0; k < 32; k++) a[k % 16] = __builtin_fmaf(box_w[(i + k) * DRIFT + me], c[k], a[k % 16]);
+        for (int i = 0; i < D / 16; i++) {
+            four c[4];
+#pragma unroll
+            for (int k = 0; k < 4; k++) c[k] = ((const four*)key)[4 * i + k];
+#pragma unroll
+            for (int k = 0; k < 16; k++) a[k] = __builtin_fmaf(r[16 * i + k], c[k / 4][k % 4], a[k]);
         }
 #pragma unroll
         for (int i = 0; i < 8; i++) s[i] = a[i] + a[8 + i];
-        const float more = __builtin_fmaf(0.0f - fade, lanes8(s), value) * rate;
+        const float more = __builtin_fmaf(0.0f - fade, lanes8(s), now) * rate;
 #pragma unroll
         for (int i = 0; i < 16; i++) a[i] = 0;
-        for (int i = 0; i < d; i += 32) {
-            float c[32], p[32];
-            take32(key + i, c), take32(q + i, p);
 #pragma unroll
-            for (int k = 0; k < 32; k++) {
-                const float r = __builtin_fmaf(box_w[(i + k) * DRIFT + me], fade, more * c[k]);
-                box_w[(i + k) * DRIFT + me] = r;
-                a[k % 16] = __builtin_fmaf(r, p[k], a[k % 16]);
+        for (int i = 0; i < D / 16; i++) {
+            four c[4], p[4];
+#pragma unroll
+            for (int k = 0; k < 4; k++) c[k] = ((const four*)key)[4 * i + k], p[k] = ((const four*)q)[4 * i + k];
+#pragma unroll
+            for (int k = 0; k < 16; k++) {
+                r[16 * i + k] = __builtin_fmaf(r[16 * i + k], fade, more * c[k / 4][k % 4]);
+                a[k] = __builtin_fmaf(r[16 * i + k], p[k / 4][k % 4], a[k]);
             }
         }
 #pragma unroll
         for (int i = 0; i < 8; i++) s[i] = a[i] + a[8 + i];
-        out[(long long)t * hv * d + id] = lanes8(s) * unit;
+        out[(long long)t * hv * D + id] = lanes8(s) * unit;
     }
-    for (int i = 0; i < d; i += 32) {
-        float r[32];
 #pragma unroll
-        for (int k = 0; k < 32; k++) r[k] = box_w[(i + k) * DRIFT + me];
-#pragma unroll
-        for (int k = 0; k < 8; k++) {
-            four o = {r[4 * k], r[4 * k + 1], r[4 * k + 2], r[4 * k + 3]};
-            ((four*)(home + i))[k] = o;
-        }
+    for (int i = 0; i < D / 4; i++) {
+        four o = {r[4 * i], r[4 * i + 1], r[4 * i + 2], r[4 * i + 3]};
+        home[i] = o;
     }
+}
+INLINE void drift(int id, const float* mix, const float* small, float* state, float* out, int hk, int hv, int d, int n) {
+    if (d == 128) drift_of(id, mix, small, state, out, hk, hv, n, 128);
+    else if (d == 64) drift_of(id, mix, small, state, out, hk, hv, n, 64);
+}
+
+// Filas sueltas de ``x``: los tokens que atiende un experto.
+INLINE void pick(int id, const float* x, const int* rows, float* out, int n, int cols) {
+    if (id >= n * (cols / 4)) return;
+    ((four*)out)[id] = ((const four*)(x + (long long)rows[id / (cols / 4)] * cols))[id % (cols / 4)];
 }
 
 typedef struct { float a[64]; } Sums;
@@ -1587,6 +1596,7 @@ KERNEL void kibo_stir(const float* raw, const float* w, const float* past, float
 KERNEL void kibo_recall(const float* raw, float* past, int both, int n) { recall(ROW, raw, past, both, n); }
 KERNEL void kibo_level(float* mix, int count, int d, int both, int n, float eps) { level(ROW, mix, count, d, both, n, eps); }
 KERNEL void kibo_drift(const float* mix, const float* small, float* state, float* out, int hk, int hv, int d, int n) { drift(ROW, mix, small, state, out, hk, hv, d, n); }
+KERNEL void kibo_pick(const float* x, const int* rows, float* out, int n, int cols) { pick(ROW, x, rows, out, n, cols); }
 KERNEL void kibo_seal(const float* x, const float* norm, const float* gate, float* out, int hk, int hv, int d, int grouped, int n, float eps) {
     seal(ROW, x, norm, gate, out, hk, hv, d, grouped, n, eps);
 }

@@ -78,7 +78,7 @@ static const struct Scales {
     Scales() { for (int i = 0; i < 256; i++) half[i] = std::ldexp(0.5f, i - 127); }
 } SCALES;
 
-API int kibo_swarm_version() { return 24; }
+API int kibo_swarm_version() { return 25; }
 
 static inline __m256 sum8(const __m256* s) {
     __m256 a = _mm256_hadd_ps(_mm256_hadd_ps(s[0], s[1]), _mm256_hadd_ps(s[2], s[3]));
@@ -988,6 +988,33 @@ static inline __m256 dot8(const float* q, const float* k, ptrdiff_t d) {
     return sum8(s);
 }
 
+// De parecidos a proporciones, con el sumidero como uno más.
+static void soften(float* row, ptrdiff_t from, ptrdiff_t to, float sink, float scale) {
+    alignas(32) float tail[8];
+    float peak = sink;
+    for (ptrdiff_t t = from; t < to; t++) {
+        row[t] *= scale;
+        if (row[t] > peak) peak = row[t];
+    }
+    const __m256 high = _mm256_set1_ps(peak);
+    __m256 sum = _mm256_setzero_ps();
+    ptrdiff_t t = from;
+    for (; t + 8 <= to; t += 8) {
+        __m256 v = exp8(_mm256_sub_ps(_mm256_loadu_ps(row + t), high));
+        _mm256_storeu_ps(row + t, v);
+        sum = _mm256_add_ps(sum, v);
+    }
+    float total = hsum(sum);
+    for (ptrdiff_t i = 0; i < 8; i++) tail[i] = t + i < to ? row[t + i] - peak : -87.0f;
+    tail[to - t] = sink - peak;  // to - t < 8
+    _mm256_store_ps(tail, exp8(_mm256_load_ps(tail)));
+    for (ptrdiff_t i = 0; i <= to - t; i++) total += tail[i];
+    for (ptrdiff_t i = 0; t + i < to; i++) row[t + i] = tail[i];
+    const __m256 inverse = _mm256_set1_ps(1.0f / total);
+    for (t = from; t + 8 <= to; t += 8) _mm256_storeu_ps(row + t, _mm256_mul_ps(_mm256_loadu_ps(row + t), inverse));
+    for (; t < to; t++) row[t] *= 1.0f / total;
+}
+
 // Tokens [first, last) de un grupo. Recorre las claves por bloques que caben en la caché L1.
 static void attend(const Attend& a, ptrdiff_t group, ptrdiff_t first, ptrdiff_t last) {
     const ptrdiff_t each = a.heads / a.groups, d = a.d, BLOCK = 64;
@@ -1001,7 +1028,6 @@ static void attend(const Attend& a, ptrdiff_t group, ptrdiff_t first, ptrdiff_t 
         from = a.window && to > a.window ? to - a.window : 0;
     };
     auto query = [&](ptrdiff_t c) { return a.q + ((first + c / each) * a.heads + group * each + c % each) * d; };
-    alignas(32) float tail[8];
     for (ptrdiff_t b = low; b < top; b += BLOCK)
         for (ptrdiff_t c = 0; c < count; c++) {
             ptrdiff_t from, to;
@@ -1021,29 +1047,7 @@ static void attend(const Attend& a, ptrdiff_t group, ptrdiff_t first, ptrdiff_t 
     for (ptrdiff_t c = 0; c < count; c++) {
         ptrdiff_t from, to;
         range(first + c / each, from, to);
-        float* row = score + c * wide - low;
-        float sink = a.sinks[group * each + c % each], peak = sink;
-        for (ptrdiff_t t = from; t < to; t++) {
-            row[t] *= a.scale;
-            if (row[t] > peak) peak = row[t];
-        }
-        const __m256 high = _mm256_set1_ps(peak);
-        __m256 sum = _mm256_setzero_ps();
-        ptrdiff_t t = from;
-        for (; t + 8 <= to; t += 8) {
-            __m256 v = exp8(_mm256_sub_ps(_mm256_loadu_ps(row + t), high));
-            _mm256_storeu_ps(row + t, v);
-            sum = _mm256_add_ps(sum, v);
-        }
-        float total = hsum(sum);
-        for (ptrdiff_t i = 0; i < 8; i++) tail[i] = t + i < to ? row[t + i] - peak : -87.0f;
-        tail[to - t] = sink - peak;  // to - t < 8
-        _mm256_store_ps(tail, exp8(_mm256_load_ps(tail)));
-        for (ptrdiff_t i = 0; i <= to - t; i++) total += tail[i];
-        for (ptrdiff_t i = 0; t + i < to; i++) row[t + i] = tail[i];
-        const __m256 inverse = _mm256_set1_ps(1.0f / total);
-        for (t = from; t + 8 <= to; t += 8) _mm256_storeu_ps(row + t, _mm256_mul_ps(_mm256_loadu_ps(row + t), inverse));
-        for (; t < to; t++) row[t] *= 1.0f / total;
+        soften(score + c * wide - low, from, to, a.sinks[group * each + c % each], a.scale);
     }
     for (ptrdiff_t c = 0; c < count; c++) {
         float* o = a.out + ((first + c / each) * a.heads + group * each + c % each) * d;
@@ -1446,6 +1450,10 @@ struct Layer {
     int64_t form, ask_form;   // formatos de compuerta, valor y salida, y de q, k, v y o: un byte cada uno
     const float* next_norm;
     const uint8_t* const* third;  // la matriz de valor de cada experto
+    // Un experto fijo, que atiende a todas las palabras y vive en la tarjeta: su peso sale de ``share``. Nulo: no hay, o no está allí.
+    const float* share;
+    uint64_t g_fixed;
+    int64_t fixed_form;
 };
 
 // Una tarjeta NVIDIA preparada por gemma_gpu.py: funciones del controlador, núcleos y zonas de trabajo.
@@ -1583,6 +1591,58 @@ static bool board_attention(const Layer& l, Bench& b) {
     return true;
 }
 
+// Cuánto pesa el experto fijo en una palabra.
+API float kibo_share(const float* x, const float* w, ptrdiff_t h) {
+    float y;
+    Route r{x, w, &y, h};
+    Route::piece(&r, 0);
+    return 1 / (1 + std::exp(-y));
+}
+
+// Preferencias del selector para varios tokens. Con uno solo da lo mismo que ``route``.
+struct Routes {
+    Route r;
+    ptrdiff_t n, rows;
+    static void piece(void* arg, ptrdiff_t part) {
+        const Routes& p = *(const Routes*)arg;
+        for (ptrdiff_t t = part * 8; t < p.n && t < part * 8 + 8; t++) {
+            Route one{p.r.x + t * p.r.h, p.r.w, p.r.y + t * p.rows, p.r.h};
+            for (ptrdiff_t i = 0; i < p.rows; i++) Route::piece(&one, i);
+        }
+    }
+};
+API void kibo_routes(Engine* e, const float* x, ptrdiff_t n, ptrdiff_t h, const float* w, ptrdiff_t rows, float* y) {
+    Routes p{{x, w, y, h}, n, rows};
+    together(e, (n + 7) / 8, Routes::piece, &p);
+}
+
+// Los ``top`` expertos preferidos de cada token, de menor a mayor, y su parte de la suma.
+struct Picks {
+    const float* logits;
+    ptrdiff_t n, experts, top;
+    int64_t* ids;
+    float* share;
+    static void piece(void* arg, ptrdiff_t part) {
+        const Picks& p = *(const Picks*)arg;
+        std::vector<int> order(p.experts);
+        for (ptrdiff_t t = part * 16; t < p.n && t < part * 16 + 16; t++) {
+            const float* y = p.logits + t * p.experts;
+            int64_t* ids = p.ids + t * p.top;
+            for (int i = 0; i < p.experts; i++) order[i] = i;
+            std::partial_sort(order.begin(), order.begin() + p.top, order.end(), [&](int a, int b) { return y[a] > y[b] || (y[a] == y[b] && a < b); });
+            const float peak = y[order[0]];
+            std::sort(order.begin(), order.begin() + p.top);
+            float total = 0;
+            for (ptrdiff_t i = 0; i < p.top; i++) ids[i] = order[i], total += p.share[t * p.top + i] = std::exp(y[order[i]] - peak);
+            for (ptrdiff_t i = 0; i < p.top; i++) p.share[t * p.top + i] /= total;
+        }
+    }
+};
+API void kibo_picks(Engine* e, const float* logits, ptrdiff_t n, ptrdiff_t experts, ptrdiff_t top, int64_t* ids, float* share) {
+    Picks p{logits, n, experts, top, ids, share};
+    together(e, (n + 15) / 16, Picks::piece, &p);
+}
+
 // Suma la atención, que viene en b.a, y elige los expertos.
 static void route(Engine* e, const Layer& l, Bench& b) {
     const ptrdiff_t h = l.h;
@@ -1620,6 +1680,13 @@ static void route(Engine* e, const Layer& l, Bench& b) {
     std::sort(l.ids, l.ids + l.top);
     for (ptrdiff_t i = 0; i < l.top; i++) l.weight[i] = b.logits[l.ids[i]] / total / kept * (l.each ? l.each[l.ids[i]] : 1.0f);
     rms(l.x, h, l.eps, l.form ? l.ffn_norm : l.pre2, l.mix);
+}
+
+// Elección de expertos con la atención ya hecha por quien llama.
+API void kibo_layer_choose(Engine* e, const Layer* p, const float* attention) {
+    Bench& b = bench(e);
+    b.a.assign(attention, attention + p->h), b.logits.resize(p->experts);
+    route(e, *p, b);
 }
 
 // Atención y elección de expertos.
@@ -1687,10 +1754,19 @@ API void kibo_board_experts(Engine* e, const Layer* p, int count, const uint64_t
         uint64_t w[8] = {};
         std::copy(places, places + (count < 8 ? count : 8), w);
         const int skip = up * blocks * (int)k_bytes(kind);
+        if (count) {
         g.run(g.crowdk, (int64_t)up * count, g.ints, units, sums, g.wides, up, blocks, count, 0, 0, kind, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
         g.run(g.narrowk, second * count, g.wides, g.mints, g.munits, g.msums, inner, count);
         g.run(g.crowdk, (int64_t)h * count, g.mints, g.munits, g.msums, g.out + 4ull * h, h, thin, count, skip, 1, last, w[0], w[1], w[2], w[3], w[4],
               w[5], w[6], w[7]);
+        }
+        if (l.g_fixed) {  // el experto fijo deja su salida delante de las demás
+            const int form = (int)(l.fixed_form >> 8 & 255), after = (int)(l.fixed_form >> 24 & 255);
+            const uint64_t none = 0, v = g.mid, u = v + 2ull * inner, s = u + 4ull * second;
+            g.run(g.crowdk, up, g.ints, units, sums, g.wide, up, blocks, 1, 0, 0, form, l.g_fixed, none, none, none, none, none, none, none);
+            g.run(g.narrowk, second, g.wide, v, u, s, inner, 1);
+            g.run(g.crowdk, h, v, u, s, g.out, h, thin, 1, up * blocks * (int)k_bytes(form), 0, after, l.g_fixed, none, none, none, none, none, none, none);
+        }
         if (!g.broken) g.query(nullptr);
         return;
     }
@@ -1754,7 +1830,7 @@ API int kibo_layer_end(Engine* e, const Layer* p, int count, Ticket* const* tick
             });
             b.ns[2] += now() - t;
             if (failed) {
-                if (l.board && (!l.form || remote)) l.board->work(-1);
+                if (l.board && (!l.form || remote || l.g_fixed)) l.board->work(-1);
                 return 0;
             }
         }
@@ -1790,11 +1866,11 @@ API int kibo_layer_end(Engine* e, const Layer* p, int count, Ticket* const* tick
     if (!compute(count + (away || l.form ? 0 : 1))) return 0;
     const int64_t t1 = now();
     b.sent.resize((remote + 1) * h);
-    const bool came = away && (remote || !l.form) && l.board->fetch(b.sent.data(), l.board->out, (remote + 1) * h);
+    const bool came = away && (remote || !l.form || l.g_fixed) && l.board->fetch(b.sent.data(), l.board->out, (remote + 1) * h);
     const int64_t t2 = now();
     b.ns[4] += t2 - t1;
-    if (l.board && (!l.form || remote)) l.board->work(-1);
-    if (remote && !came) return -1;
+    if (l.board && (!l.form || remote || l.g_fixed)) l.board->work(-1);
+    if (l.board && (remote || (l.form && l.g_fixed)) && !came) return -1;
     if (came) std::copy(b.sent.begin(), b.sent.begin() + h, b.items[0].out.begin());
     if (away && !came && !l.form) {  // la tarjeta falló: esa parte se hace aquí
         rms(l.x, h, l.eps, l.ffn_norm, b.a.data());
@@ -1812,7 +1888,10 @@ API int kibo_layer_end(Engine* e, const Layer* p, int count, Ticket* const* tick
         mixed = b.a.data();
     }
     if (l.form) {
+        float part = 0;
+        const int64_t zero = 0;
         for (ptrdiff_t i = 0; i < h; i++) l.x[i] += mixed[i];
+        if (came && l.g_fixed) part = kibo_share(l.mix, l.share, h), kibo_add(l.x, h, &zero, &part, b.sent.data(), 1);
         b.ns[5] += now() - t2;
         return 1;
     }

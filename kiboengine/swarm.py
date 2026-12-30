@@ -743,14 +743,12 @@ class Swarm(Reader):
             if slot.cancel():
                 self.cache.drop(key)
 
-    @staticmethod
-    def steady(x, w):
-        """x @ w.T siempre en grupos de 64 filas: la biblioteca redondea distinto según el tamaño de la matriz."""
-        if len(x) == 1:
-            return x @ w.T
-        blocks = np.zeros((-(-len(x) // 64), 64, x.shape[1]), np.float32)
-        blocks.reshape(-1, x.shape[1])[: len(x)] = x
-        return (blocks @ w.T).reshape(-1, len(w))[: len(x)]
+    def steady(self, x, w):
+        """x @ w.T en el núcleo: el mismo resultado para cada token, vayan los que vayan juntos."""
+        x, w = (np.ascontiguousarray(a, np.float32) for a in (x, w))
+        out = np.empty((len(x), len(w)), np.float32)
+        self.lib.kibo_routes(self.engine[1], x.ctypes.data, len(x), x.shape[1], w.ctypes.data, len(w), out.ctypes.data)
+        return out
 
     def mixture(self, l, x):
         w = self.layers[l]
@@ -903,7 +901,7 @@ class Swarm(Reader):
                         target = place = gpu.free.pop()
                     else:
                         target = gpu.staging
-                queue.append((e, slot, place, gpu.submit(self.timed_gpu, work, target, slot, parts, x[self.at_least_two(token, ids)])))
+                queue.append((e, slot, place, gpu.submit(self.timed_gpu, work, target, slot, parts, self.portion(x, self.at_least_two(token, ids)))))
             while queue:
                 collect()
         except GpuError as exc:
@@ -924,6 +922,10 @@ class Swarm(Reader):
         self.lose_gpu(lost)
         cache.moving.clear()
         return [e for e in wanted if e not in results]
+
+    def portion(self, x, rows):
+        """Lo que recibe la tarjeta para calcular un experto con las filas ``rows`` de ``x``."""
+        return x[rows]
 
     @staticmethod
     def at_least_two(token, ids):

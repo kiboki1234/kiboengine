@@ -25,6 +25,7 @@ class Hybrid(Quant):
 
     def __init__(self, root, **options):
         self.desk, self.lost = None, False
+        self.plain = None
         self.heard = []  # las tandas leídas: si falla la tarjeta, se repiten en la CPU
         options["memo"] = None  # lo leído no se puede guardar por tramos: las capas lineales solo conservan el resumen final
         super().__init__(root, **options)
@@ -50,6 +51,7 @@ class Hybrid(Quant):
             self.lost = True
             for l, w in enumerate(self.layers):
                 w.update(self.matrices(l))
+                self.steps[l].g_fixed = 0
 
     def close(self):
         super().close()
@@ -83,6 +85,8 @@ class Hybrid(Quant):
 
     def load_layer(self, l):
         self.desk = self.desk or self.lib.kibo_desk()
+        if self.plain is None:
+            self.plain = np.empty((1, self.h), np.float32)
         f, info, p, h = self.family, self.files.info, f"blk.{l}.", self.h
         small = lambda name: np.ascontiguousarray(self.floats(p + name), np.float32)  # noqa: E731
         w = dict(norm1=small("attn_norm.weight"), norm2=small("post_attention_norm.weight"), router=small("ffn_gate_inp.weight"))
@@ -161,7 +165,10 @@ class Hybrid(Quant):
         asks, last = card.spots[l]
         if n > 1:
             raw = np.concatenate(crew.submit(self.timed_gpu, crew.fixed, asks, x).result(), 1)
-            return crew.submit(self.timed_gpu, crew.fixed, [last], self.compare_all(l, x, raw, start)).result()[0]
+            seen = self.compare_all(l, x, raw, start)
+            if self.lost:
+                raise Lost
+            return crew.submit(self.timed_gpu, crew.fixed, [last], seen).result()[0]
         raw = card.errand(card.plans[l][0], x[0], stride, card.raw)[None]
         return card.errand(card.plans[l][1], self.compare_all(l, x, raw, start)[0], self.h, card.reply)[None].copy()
 
@@ -178,6 +185,13 @@ class Hybrid(Quant):
             angle = np.arange(start, start + n, dtype=np.float32)[:, None] * self.inv
             cos, sin = np.cos(angle), np.sin(angle)
             d.cos, d.sin = cos.ctypes.data, sin.ctypes.data
+            if n > 1:  # comparar muchos con muchos también puede ir a la tarjeta
+                raw = np.ascontiguousarray(raw)
+                queries = self.pool.take((n, self.q, self.d))
+                self.lib.kibo_ask3(self.engine[1], ctypes.byref(d), raw.ctypes.data, n, queries.ctypes.data)
+                out = self.compare_tokens(l, queries, memory, d.at, self.d**-0.5)
+                self.lib.kibo_leave3(self.engine[1], ctypes.byref(d), raw.ctypes.data, n, out.ctypes.data)
+                return out.reshape(n, -1)
         out = np.empty((n, d.wide), np.float32)
         self.lib.kibo_blend3(self.engine[1], ctypes.byref(d), self.desk, x.ctypes.data, raw.ctypes.data, n, out.ctypes.data)
         return out
@@ -186,14 +200,29 @@ class Hybrid(Quant):
         """El experto que atiende a todas las palabras."""
         w = self.layers[l]
         x = np.ascontiguousarray(x, np.float32)
+        share = 1 / (1 + np.exp(-self.steady(x, w["fixed"][None])))
+        if len(x) > 1 and self.seat and self.card.fixed:
+            place, form = self.card.fixed[l]
+            crew = self.card.crew
+            crew.form = form
+            try:
+                return crew.submit(self.timed_gpu, crew.expert, place, x).result() * share
+            except GpuError as exc:
+                self.lose_card(str(exc))
+        return self.fixed_here(l, x) * share
+
+    def fixed_here(self, l, x):
+        w = self.layers[l]
         gate, up = self.linears(x, w["fixed_gate"], w["fixed_up"])
         mid = np.empty_like(gate)
         self.lib.kibo_silu(gate.ctypes.data, up.ctypes.data, gate.size, mid.ctypes.data)
-        share = 1 / (1 + np.exp(-(x @ w["fixed"])))
-        return self.linear(mid, *w["fixed_down"]) * share[:, None]
+        return self.linear(mid, *w["fixed_down"])
 
     def mixture(self, l, x):
-        return super().mixture(l, x) + self.fixed(l, x)
+        logits = self.steady(x, self.layers[l]["router"])
+        ids, share = np.empty((len(x), self.top), np.int64), np.empty((len(x), self.top), np.float32)
+        self.lib.kibo_picks(self.engine[1], logits.ctypes.data, len(x), self.experts, self.top, ids.ctypes.data, share.ctypes.data)
+        return self.mix(l, x, ids, share) + self.fixed(l, x)
 
     def run(self, tokens):
         try:
@@ -214,22 +243,34 @@ class Hybrid(Quant):
     # ----- Un solo token -----
 
     def prepare(self, l):
-        w = self.layers[l]
+        w, after = self.layers[l], self.layers[l + 1] if l + 1 < self.n else None
         step = Layer(h=self.h, inner=self.i, experts=self.experts, top=self.top, eps=self.eps, form=w["format"] >> 8)
-        for k, a in dict(x=self.state, mix=self.feed, ids=self.picked, weight=self.shares, ffn_norm=w["norm2"]).items():
+        plain = dict(x=self.state, mix=self.feed, ids=self.picked, weight=self.shares, guess=self.ahead_logits, ffn_norm=w["norm2"], router=w["router"], share=w["fixed"])
+        if after:
+            plain["next_norm"] = after["norm2"]
+        for k, a in plain.items():
             setattr(step, k, a.ctypes.data)
         return step
 
     def begin(self, l, step, soon):
-        w = self.layers[l]
-        self.state += self.attention(l, self.rms(self.state[None], w["norm1"]))[0]
-        self.feed[:] = self.rms(self.state[None], w["norm2"])
-        ids, shares = self.family.choose(self.feed @ w["router"].T)
-        order = np.argsort(ids[0])
-        self.picked[0], self.shares[0] = ids[0][order], shares[0][order]
-        if soon:
-            after = self.layers[l + 1]
-            self.ahead_logits[:] = (self.rms(self.state[None], after["norm2"]) @ after["router"].T)[0]
+        w, plain = self.layers[l], self.plain
+        self.lib.kibo_norm(self.engine[1], self.state.ctypes.data, 1, self.h, w["norm1"].ctypes.data, self.h, self.eps, plain.ctypes.data)
+        got = np.ascontiguousarray(self.blend(l, plain, self.pos), np.float32)
+        step.next = self.layers[l + 1]["router"].ctypes.data if soon else None
+        self.lib.kibo_layer_choose(self.engine[1], ctypes.byref(step), got.ctypes.data)
 
     def meanwhile(self, l):
-        return self.fixed(l, self.feed)[0]
+        """El experto fijo, si no lo lleva la tarjeta."""
+        return None if self.steps[l].board and self.steps[l].g_fixed else self.fixed_here(l, self.feed)
+
+    def finish(self, l, more):
+        share = np.array([self.lib.kibo_share(self.feed.ctypes.data, self.layers[l]["fixed"].ctypes.data, self.h)], np.float32)
+        token = np.zeros(1, np.int64)
+        self.lib.kibo_add(self.state.ctypes.data, self.h, token.ctypes.data, share.ctypes.data, more.ctypes.data, 1)
+
+    def in_turns(self, l, step):
+        alone = step.board and step.g_fixed  # lo encargado a la tarjeta se tira, también esto
+        good = super().in_turns(l, step)
+        if alone and good == 1:
+            self.finish(l, self.fixed_here(l, self.feed))
+        return good

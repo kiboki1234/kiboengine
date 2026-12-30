@@ -42,11 +42,36 @@ def loose(m):
 class QuantCrew(Crew):
     """La tarjeta al leer un texto: muchos tokens a la vez, con los mismos bits que la CPU."""
 
-    NAMES = "flip", "tilek", "silu2", "match", "weigh", "mingle"
+    PIN = 8 * MIB
+    NAMES = "flip", "tilek", "silu2", "pick", "match", "weigh", "mingle"
 
     def __init__(self, card, module, desk):
         self.form = card.model.layers[0]["format"]
         super().__init__(card, module, desk)
+        self.pin, self.used = ctypes.c_void_p(), 0  # RAM que la tarjeta lee sola: de la corriente se copia a la mitad de velocidad
+        try:
+            card.call("cuMemHostAlloc", ctypes.byref(self.pin), ctypes.c_size_t(self.PIN), 0)
+        except (GpuError, AttributeError):
+            self.pin.value = None
+
+    def upload(self, place, data):
+        size = data.nbytes
+        if not self.pin or size > self.PIN // 2:
+            return super().upload(place, data)
+        if self.used + size > self.PIN:
+            self.card.call("cuCtxSynchronize")
+            self.used = 0
+        data, spot = np.ascontiguousarray(data), self.pin.value + self.used
+        ctypes.memmove(spot, data.ctypes.data, size)
+        self.card.call("cuMemcpyHtoDAsync_v2", ctypes.c_uint64(place), ctypes.c_void_p(spot), ctypes.c_size_t(size), None)
+        self.used += -(-size // 64) * 64
+
+    def download(self, data, place):
+        if not self.pin or data.nbytes > self.PIN:
+            return super().download(data, place)
+        self.card.call("cuMemcpyDtoH_v2", self.pin, ctypes.c_uint64(place), ctypes.c_size_t(data.nbytes))
+        self.used = 0  # espera a todo lo anterior
+        ctypes.memmove(data.ctypes.data, self.pin, data.nbytes)
 
     @classmethod
     def sizes(cls, m, shapes, desk):
@@ -69,14 +94,28 @@ class QuantCrew(Crew):
             self.download(out[a : a + len(part)], self.wides)
         return out
 
+    def lay(self, x):
+        """Deja ``x`` en la mesa. False si no cabe."""
+        if x.nbytes > self.desk_bytes:
+            return False
+        for a in range(0, len(x), 256):
+            self.upload(self.desk + 4 * a * x.shape[1], x[a : a + 256])
+        return True
+
     def expert(self, place, x):
-        m, out, turned = self.model, self.model.pool.take(x.shape), place != self.staging
+        """``x``: los valores, o las filas de lo que hay en la mesa."""
+        m, turned, picked = self.model, place != self.staging, x.ndim == 1
+        out = m.pool.take((len(x), m.h))
         gate, down = self.form >> 8 & 255, self.form >> 24 & 255
         after = place + 2 * m.i * m.h // 256 * BYTES[gate]
         for a in range(0, len(x), self.BATCH):
-            part = np.ascontiguousarray(x[a : a + self.BATCH], np.float32)
+            part = np.ascontiguousarray(x[a : a + self.BATCH], np.int32 if picked else np.float32)
             n = len(part)
-            self.upload(self.xs, part)
+            if picked:
+                self.upload(self.mids, part)
+                self.block("pick", n * m.h // 4, (self.desk, self.mids, self.xs), (n, m.h), 128)
+            else:
+                self.upload(self.xs, part)
             self.tile(turned, self.xs, place, self.wides, 2 * m.i, m.h, n, gate)
             self.block("silu2", m.i * n, (self.wides, self.mids), (m.i * n, m.i), 128)
             self.tile(turned, self.mids, after, self.outs, m.h, m.i, n, down)
