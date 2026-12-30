@@ -4,6 +4,7 @@
 """
 
 import argparse
+import ctypes
 import json
 import sys
 import threading
@@ -48,6 +49,29 @@ def helper(name):
     draft = next((a.model / "borrador").glob("*.gguf"))
     where = ["--spec-draft-ngl", "all"] if place == "gpu" else ["--spec-draft-device", "none", "--spec-draft-ngl", "0"]
     return ["--spec-type", "draft-simple", "--model-draft", str(draft), "--spec-draft-n-max", many, *where]
+
+
+def state(m):
+    """Contadores del motor propio en este momento."""
+    ns, card = (ctypes.c_int64 * 6)(), m.card
+    m.lib.kibo_layer_times(m.engine[1], ns)
+    out = dict(t=time.perf_counter(), atencion=m.times["attention"], expertos=m.times["experts"], salida=m.times["head"], **{f"nucleo_{k}": v / 1e9 for k, v in zip(("atencion", "eleccion", "disco", "calculo", "tarjeta", "suma"), ns, strict=True)})
+    return out | dict(palabras=m.pos, aciertos=m.cache.hits, fallos=m.cache.misses, en_tarjeta=card.hits if card else 0, copias=card.copies if card else 0)
+
+
+def watch(m):
+    """Apunta los contadores al empezar y al terminar de leer."""
+    marks, usual = [state(m)], type(m).prefill
+    m.prefill = lambda *x, **k: (usual(m, *x, **k), marks.append(state(m)))[0]
+    return marks
+
+
+def inside(m, marks):
+    """Qué hizo el motor al leer y al escribir."""
+    marks, card = [*marks, state(m)], m.card
+    del m.prefill
+    parts = {k: {n: round(b[n] - a[n], 3) for n in a} for k, a, b in zip(("leer", "escribir"), marks, marks[1:], strict=False)}
+    return parts | dict(sitios=card.slots if card else 0, atencion_en_tarjeta=bool(getattr(card, "spots", None)), nota=getattr(card, "note", ""), aviso=m.gpu_error, ranuras=m.cache.made)
 
 
 if a.afinar:
@@ -99,12 +123,12 @@ for name in a.solo:
         with Engine(a.model if name.startswith("propio") else file, context=6000, pace=pace) as e:
             row["load_s"] = round(time.perf_counter() - begin, 1)
             for kind, text, count in (("corta", question, 200), ("larga", long, 120)):
+                start = watch(e._chat.model) if name.startswith("propio") else None
                 reply = e.chat(text, max_tokens=count)
                 said = reply.text
                 row[kind] = dict(reply.stats, read=e.info["used"], text=said)
-                if model := getattr(e._chat, "model", None) if name.startswith("propio") else None:
-                    card, cache = model.card, model.cache
-                    row[kind]["dentro"] = dict(segundos={k: round(v, 2) for k, v in {**model.times, **model.detail}.items()}, aciertos=cache.hits, fallos=cache.misses, en_tarjeta=card.hits if card else 0, copias=card.copies if card else 0, sitios=card.slots if card else 0, aviso=model.gpu_error)
+                if name.startswith("propio"):
+                    row[kind]["dentro"] = inside(e._chat.model, start)
                 print(f"{kind}: {reply.stats['speed']} tokens/s, primera palabra en {reply.stats['first_s']} s", flush=True)
             now = read_gpu()
             row.update(where=e.info["where"], used_gib=round((ram - low[0]) / 2**30, 2), left_gib=round(low[0] / 2**30, 2), video_gb=round(now["used"] - card["used"], 1) if now and card else None)

@@ -28,7 +28,7 @@ class Quant(Swarm):
         self.picked, self.shares = np.empty((1, self.top), np.int64), np.empty((1, self.top), np.float32)
         self.steps = [self.prepare(l) for l in range(self.n)]
         if gpu_mib != 0 and not self.trace:
-            from .quant_gpu import QuantCard
+            QuantCard = self.card_class()
 
             try:
                 self.card = QuantCard(self, library=library, reserve_mib=video_mib, awake=awake)
@@ -36,6 +36,12 @@ class Quant(Swarm):
                     self.few, self.few_dense = self.weigh_card(self.card.crew, self.card.crew.parts)
             except (GpuError, OSError, AttributeError) as exc:
                 self.gpu_error = str(exc)
+
+    @staticmethod
+    def card_class():
+        from .quant_gpu import QuantCard
+
+        return QuantCard
 
     def close(self):
         if getattr(self, "card", None):

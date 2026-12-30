@@ -38,6 +38,8 @@ def test_the_whole_model_matches_transformers(pair, pieces):
 
 
 def test_cache_and_threads_do_not_change_a_bit(pair):
+    seats = []
+
     def play(**options):
         with small(pair[0], **options) as m:
             return np.stack([m.forward(IDS), *(m.forward([t]) for t in IDS[:20])]).tobytes()
@@ -111,8 +113,11 @@ def test_the_card_does_not_change_a_bit(pair, fake):  # noqa: F811
 
     text = np.random.default_rng(8).integers(0, tiny_hybrid.VOCAB, 280).tolist()
 
+    seats = []
+
     def play(**options):
         with small(pair[0], **options) as m:
+            seats.append(m.seat is not None)
             out = [m.forward(text[:200]), *(m.forward([t]) for t in text[200:220]), m.forward(text[220:260]), m.forward(text[260:261])]
             return np.stack(out).tobytes(), m
 
@@ -121,8 +126,16 @@ def test_the_card_does_not_change_a_bit(pair, fake):  # noqa: F811
     for bulk in (2, 40):
         got, m = play(gpu_mib=None, library=fake[1], cache_mib=20, look=1, bulk=bulk)
         assert m.gpu_error is None and got == expected, bulk
-        assert m.card is None and (bulk != 2 or m.gpu_seconds > 0)
-    fake[0].fake_set(300, ctypes.c_double(0))
-    got, m = play(gpu_mib=None, library=fake[1], cache_mib=20, look=1, bulk=2)
+        assert seats[-1] and (bulk != 2 or m.gpu_seconds > 0)
     fake[0].fake_set(-1, ctypes.c_double(0))
-    assert got == expected and m.gpu_error
+    play(gpu_mib=None, library=fake[1], cache_mib=20, look=1, bulk=2)
+    total, failed = fake[0].fake_count(), 0
+    for after in (0, 40, *(total * k // 8 for k in range(1, 8)), total - 3):  # falla al abrir, al leer, al escribir…
+        fake[0].fake_set(after, ctypes.c_double(0))
+        try:
+            got, m = play(gpu_mib=None, library=fake[1], cache_mib=20, look=1, bulk=2)
+        finally:
+            fake[0].fake_set(-1, ctypes.c_double(0))
+        assert got == expected, after
+        failed += m.gpu_error is not None
+    assert failed == 10

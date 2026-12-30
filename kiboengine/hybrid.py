@@ -11,15 +11,45 @@ import numpy as np
 from .core.native import Dense3, Layer
 from .core.store import Packed
 from .quant import Quant
+from .swarm_gpu import GpuError
 
 PIECE = 512  # tokens que pasan juntos por una atención
 
 
+class Lost(Exception):
+    """La tarjeta falló y se llevó el resumen de lo leído."""
+
+
 class Hybrid(Quant):
+    card = None
+
     def __init__(self, root, **options):
-        self.desk = None
+        self.desk, self.lost = None, False
+        self.heard = []  # las tandas leídas: si falla la tarjeta, se repiten en la CPU
         options["memo"] = None  # lo leído no se puede guardar por tramos: las capas lineales solo conservan el resumen final
         super().__init__(root, **options)
+        if self.seat:  # ya viven en la tarjeta
+            for w in self.layers:
+                w["asks"] = w["o"] = None
+
+    @staticmethod
+    def card_class():
+        from .hybrid_gpu import HybridCard
+
+        return HybridCard
+
+    @property
+    def seat(self):
+        """La tarjeta, si lleva la atención."""
+        return self.card if self.card and self.card.spots else None
+
+    def lose_card(self, reason):
+        gone = self.seat is not None
+        super().lose_card(reason)
+        if gone:
+            self.lost = True
+            for l, w in enumerate(self.layers):
+                w.update(self.matrices(l))
 
     def close(self):
         super().close()
@@ -37,6 +67,20 @@ class Hybrid(Quant):
             raise ValueError(f"Falta {name} o tiene otra forma")
         return self.packed(name), None
 
+    def asks(self, l):
+        """Matrices de entrada de la atención, con sus filas."""
+        f = self.family
+        if f.linear[l]:
+            keys, wide = f.state_groups * f.state, f.state_heads * f.state
+            return ("attn_qkv", 2 * keys + wide), ("attn_gate", wide)
+        wide, keys = self.q * self.d, self.k * self.d
+        return ("attn_q", 2 * wide), ("attn_k", keys), ("attn_v", keys)
+
+    def matrices(self, l):
+        linear, f = self.family.linear[l], self.family
+        out, wide = ("ssm_out", f.state_heads * f.state) if linear else ("attn_output", self.q * self.d)
+        return dict(asks=[self.matrix(f"blk.{l}.{n}.weight", (rows, self.h)) for n, rows in self.asks(l)], o=self.matrix(f"blk.{l}.{out}.weight", (self.h, wide)))
+
     def load_layer(self, l):
         self.desk = self.desk or self.lib.kibo_desk()
         f, info, p, h = self.family, self.files.info, f"blk.{l}.", self.h
@@ -44,19 +88,16 @@ class Hybrid(Quant):
         w = dict(norm1=small("attn_norm.weight"), norm2=small("post_attention_norm.weight"), router=small("ffn_gate_inp.weight"))
         d = Dense3(h=h, eps=self.eps, turn=f.turn, linear=f.linear[l], mid=0)
         if f.linear[l]:
-            keys, wide = f.state_groups * f.state, f.state_heads * f.state
-            asks, out = [("attn_qkv", 2 * keys + wide), ("attn_gate", wide)], "ssm_out"
+            wide = f.state_heads * f.state
             d.heads, d.groups, d.d = f.state_heads, f.state_groups, f.state
             names = dict(alpha="ssm_alpha.weight", beta="ssm_beta.weight", bias="ssm_dt.bias", decay="ssm_a", conv="ssm_conv1d.weight", head_norm="ssm_norm.weight")
         else:
-            wide, keys = self.q * self.d, self.k * self.d
-            asks, out = [("attn_q", 2 * wide), ("attn_k", keys), ("attn_v", keys)], "attn_output"
+            wide = self.q * self.d
             d.heads, d.groups, d.d = self.q, self.k, self.d
             names = dict(q_norm="attn_q_norm.weight", k_norm="attn_k_norm.weight")
             w["sinks"] = np.full(self.q, -1e30, np.float32)
         d.wide = wide
-        w["asks"] = [self.matrix(f"{p}{n}.weight", (rows, h)) for n, rows in asks]
-        for i, (_, rows) in enumerate(asks):
+        for i, (_, rows) in enumerate(self.asks(l)):
             d.ask_rows[i] = rows
         for name, long in names.items():
             w[name] = small(long)
@@ -65,7 +106,7 @@ class Hybrid(Quant):
         for name in (*names, "sinks"):
             if name in w:
                 setattr(d, name, w[name].ctypes.data)
-        w["o"] = self.matrix(f"{p}{out}.weight", (h, wide))
+        w.update(self.matrices(l))
         for name, shape in (("gate", (f.shared, h)), ("up", (f.shared, h)), ("down", (h, f.shared))):
             w["fixed_" + name] = self.matrix(f"{p}ffn_{name}_shexp.weight", shape)
         w.update(fixed=small("ffn_gate_inp_shexp.weight").reshape(-1), router_bias=np.zeros(self.experts, np.float32), experts=f.expert_table(info, l), extras=[], mixer=d)
@@ -77,7 +118,13 @@ class Hybrid(Quant):
 
     def forget(self):
         super().forget()
-        f = self.family
+        f, self.heard = self.family, []
+        if self.seat:
+            try:
+                self.card.clear()
+            except GpuError as exc:
+                self.lose_card(str(exc))
+        self.lost = False
         both = (2 * f.state_groups + f.state_heads) * f.state
         # Por capa lineal: los tres últimos tokens de la convolución y el resumen de cada cabeza.
         self.states = {l: (np.zeros((3, both), np.float32), np.zeros((f.state_heads, f.state, f.state), np.float32)) for l in range(self.n) if f.linear[l]}
@@ -90,9 +137,38 @@ class Hybrid(Quant):
         return parts[0] if len(parts) == 1 else np.concatenate(parts)
 
     def blend(self, l, x, start):
+        x = np.ascontiguousarray(x, np.float32)
+        if self.seat:
+            try:
+                return self.blend_there(l, x, start)
+            except GpuError as exc:
+                self.lose_card(str(exc))
+        if self.lost:
+            raise Lost
+        w = self.layers[l]
+        return self.linear(self.compare_all(l, x, np.concatenate(self.linears(x, *w["asks"]), 1), start), *w["o"])
+
+    def blend_there(self, l, x, start):
+        """Con las matrices en la tarjeta. Una capa lineal es un solo viaje."""
+        card, d, n = self.card, self.layers[l]["mixer"], len(x)
+        crew, stride = card.crew, sum(d.ask_rows)
+        if d.linear:
+            small = np.empty((n, 2 * d.heads), np.float32)
+            self.lib.kibo_gates3(self.engine[1], ctypes.byref(d), x.ctypes.data, n, small.ctypes.data)
+            if n > 1:
+                return crew.submit(self.timed_gpu, crew.blend, l, x, small).result()
+            return card.errand(card.plans[l][0], x[0], self.h, card.reply, small)[None].copy()
+        asks, last = card.spots[l]
+        if n > 1:
+            raw = np.concatenate(crew.submit(self.timed_gpu, crew.fixed, asks, x).result(), 1)
+            return crew.submit(self.timed_gpu, crew.fixed, [last], self.compare_all(l, x, raw, start)).result()[0]
+        raw = card.errand(card.plans[l][0], x[0], stride, card.raw)[None]
+        return card.errand(card.plans[l][1], self.compare_all(l, x, raw, start)[0], self.h, card.reply)[None].copy()
+
+    def compare_all(self, l, x, raw, start):
+        """La atención en la CPU, con las proyecciones ``raw`` ya hechas."""
         w, n = self.layers[l], len(x)
-        x, d = np.ascontiguousarray(x, np.float32), w["mixer"]
-        raw = np.concatenate(self.linears(x, *w["asks"]), 1)
+        d = w["mixer"]
         if self.family.linear[l]:
             d.past, d.state = (a.ctypes.data for a in self.states[l])
         else:
@@ -104,7 +180,7 @@ class Hybrid(Quant):
             d.cos, d.sin = cos.ctypes.data, sin.ctypes.data
         out = np.empty((n, d.wide), np.float32)
         self.lib.kibo_blend3(self.engine[1], ctypes.byref(d), self.desk, x.ctypes.data, raw.ctypes.data, n, out.ctypes.data)
-        return self.linear(out, *w["o"])
+        return out
 
     def fixed(self, l, x):
         """El experto que atiende a todas las palabras."""
@@ -118,6 +194,22 @@ class Hybrid(Quant):
 
     def mixture(self, l, x):
         return super().mixture(l, x) + self.fixed(l, x)
+
+    def run(self, tokens):
+        try:
+            if self.lost:
+                raise Lost
+            out = super().run(tokens)
+            if self.lost:
+                raise Lost
+        except Lost:  # todo desde el principio, en la CPU y con las mismas tandas
+            before = self.heard
+            self.forget()
+            for some in (*before, tokens):
+                out = super().run(some)
+            self.heard = before
+        self.heard.append(list(tokens))
+        return out
 
     # ----- Un solo token -----
 

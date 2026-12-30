@@ -559,18 +559,40 @@ INLINE void block_6(const short* x, const float* unit, const unsigned short* p, 
     }
 }
 
+// Un bloque de Q8_0: los tramos pares van a ``a`` y los impares a ``b``, como en q8_short.
+INLINE void block_8(const short* x, const float* unit, const unsigned short* p, long long rows, float* a, float* b) {
+#pragma unroll
+    for (int k = 0; k < 8; k++) {
+        unsigned w[17];
+        fours in[4];
+#pragma unroll
+        for (int j = 0; j < 17; j++) w[j] = p[(17 * k + j) * rows];
+#pragma unroll
+        for (int j = 0; j < 4; j++) in[j] = ((const fours*)x)[4 * k + j];
+        const float f = half_float((unsigned short)w[0]) * unit[k];
+#pragma unroll
+        for (int j = 0; j < 8; j++) {
+            const int c = (int)w[1 + j], e = (int)w[9 + j];
+            const float s = (float)four_products((signed char)(c & 255), (signed char)(c >> 8), (signed char)(e & 255), (signed char)(e >> 8), in[j / 4][j % 4], in[2 + j / 4][j % 4]);
+            if (k % 2) b[j] = __builtin_fmaf(s, f, b[j]);
+            else a[j] = __builtin_fmaf(s, f, a[j]);
+        }
+    }
+}
+
 INLINE void short_k(int r, const short* x, const float* unit, const float* sum, const unsigned short* w, float* y, int rows, int blocks, int kind) {
     if (r >= rows) return;
     float a[8] = {0, 0, 0, 0, 0, 0, 0, 0}, b[8] = {0, 0, 0, 0, 0, 0, 0, 0}, less[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-    const long long units = kind == 14 ? 105 : kind == 13 ? 88 : 72;
+    const long long units = kind == 14 ? 105 : kind == 13 ? 88 : kind == 8 ? 136 : 72;
     for (int c = 0; c < blocks; c++) {
         const unsigned short* p = w + r + c * units * rows;
-        if (kind == 14) block_6(x + c * 256, unit + c * 8, p, rows, a, b);
+        if (kind == 8) block_8(x + c * 256, unit + c * 8, p, rows, a, b);
+        else if (kind == 14) block_6(x + c * 256, unit + c * 8, p, rows, a, b);
         else if (kind == 13) block_k(x + c * 256, unit + c * 8, sum + c * 8, p, rows, 1, a, b, less);
         else block_k(x + c * 256, unit + c * 8, sum + c * 8, p, rows, 0, a, b, less);
     }
 #pragma unroll
-    for (int j = 0; j < 8; j++) a[j] = kind == 14 ? a[j] + b[j] : a[j] + b[j] - less[j];
+    for (int j = 0; j < 8; j++) a[j] = kind == 14 || kind == 8 ? a[j] + b[j] : a[j] + b[j] - less[j];
     float k = a[0] + a[4], l = a[1] + a[5], m = a[2] + a[6], n = a[3] + a[7];
     y[r] = (k + m) + (l + n);
 }
@@ -600,6 +622,89 @@ INLINE void narrow_k(int id, const float* wide, short* v, float* unit, float* su
 #pragma unroll
     for (int i = 0; i < 32; i++) v[id * 32 + i] = all[i], total += all[i];
     sum[id] = (float)total * unit[id];
+}
+
+// Lo mismo, sin compuerta: la entrada de una matriz de atención.
+INLINE void slender(int id, const float* x, short* v, float* unit, float* sum, int groups) {
+    int total = 0;
+    if (id >= groups) return;
+    float part[32];
+    short all[32];
+    take32(x + id * 32, part);
+    round32(part, all, unit + id);
+#pragma unroll
+    for (int i = 0; i < 32; i++) v[id * 32 + i] = all[i], total += all[i];
+    sum[id] = (float)total * unit[id];
+}
+
+// ----- Atención lineal de Qwen3.5/3.6 para uno o muchos tokens: los mismos bits que linear3 en ternary.inc -----
+INLINE float lanes8(const float* s) { return ((s[0] + s[4]) + (s[2] + s[6])) + ((s[1] + s[5]) + (s[3] + s[7])); }
+
+// Convolución de cada columna con los tres tokens anteriores, y SiLU. ``raw``: n filas de ``both`` valores.
+INLINE void stir(int id, const float* raw, const float* w, const float* past, float* out, int both, int n) {
+    if (id >= both * n) return;
+    int t = id / both, c = id % both;
+    float v[4], k[4], s = 0;
+#pragma unroll
+    for (int i = 0; i < 4; i++) v[i] = t - 3 + i < 0 ? past[(long long)(t + i) * both + c] : raw[(long long)(t - 3 + i) * both + c], k[i] = w[(long long)i * both + c];
+#pragma unroll
+    for (int i = 0; i < 4; i++) s = __builtin_fmaf(k[i], v[i], s);
+    out[id] = s / (1.0f + exponential(0.0f - (s > 87.0f ? 87.0f : s < -87.0f ? -87.0f : s)));
+}
+
+// Los tres últimos tokens, para la próxima vez.
+INLINE void recall(int c, const float* raw, float* past, int both, int n) {
+    if (c >= both) return;
+    float v[3];
+#pragma unroll
+    for (int i = 0; i < 3; i++) v[i] = n - 3 + i < 0 ? past[(long long)(n + i) * both + c] : raw[(long long)(n - 3 + i) * both + c];
+#pragma unroll
+    for (int i = 0; i < 3; i++) past[(long long)i * both + c] = v[i];
+}
+
+// Consultas y claves con longitud uno. Un hilo por vector.
+INLINE void level(int id, float* mix, int count, int d, int both, int n, float eps) {
+    if (id >= count * n) return;
+    float *p = mix + (long long)(id / count) * both + id % count * d, a[8], b[8], v[32];
+#pragma unroll
+    for (int i = 0; i < 8; i++) a[i] = b[i] = 0;
+    for (int c = 0; c < d; c += 32) {
+        take32(p + c, v);
+#pragma unroll
+        for (int i = 0; i < 32; i++) {
+            if (i / 8 % 2) b[i % 8] = __builtin_fmaf(v[i], v[i], b[i % 8]);
+            else a[i % 8] = __builtin_fmaf(v[i], v[i], a[i % 8]);
+        }
+    }
+#pragma unroll
+    for (int i = 0; i < 8; i++) a[i] += b[i];
+    float f = 1 / __builtin_sqrtf(lanes8(a) + eps);
+    for (int c = 0; c < d; c += 32) {
+        take32(p + c, v);
+#pragma unroll
+        for (int i = 0; i < 8; i++) {
+            four o = {v[4 * i] * f, v[4 * i + 1] * f, v[4 * i + 2] * f, v[4 * i + 3] * f};
+            ((four*)(p + c))[i] = o;
+        }
+    }
+}
+
+// Salida de cada cabeza: norma, pesos y compuerta.
+INLINE void seal(int id, const float* x, const float* norm, const float* gate, float* out, int hk, int hv, int d, int grouped, int n, float eps) {
+    int wide = hv * d;
+    if (id >= wide * n) return;
+    int t = id / wide, v = id % wide / d, j = id % d, to = grouped ? v % hk * (hv / hk) + v / hk : v;
+    const float* p = x + (long long)t * wide + v * d;
+    float s[8], z = gate[id], c = z > 87.0f ? 87.0f : z < -87.0f ? -87.0f : z;
+#pragma unroll
+    for (int i = 0; i < 8; i++) s[i] = 0;
+    for (int k = 0; k < d; k += 32) {
+        float a[32];
+        take32(p + k, a);
+#pragma unroll
+        for (int i = 0; i < 32; i++) s[i % 8] = __builtin_fmaf(a[i], a[i], s[i % 8]);
+    }
+    out[(long long)t * wide + to * d + j] = p[j] * (1 / __builtin_sqrtf(lanes8(s) / d + eps)) * norm[j] * (z / (1.0f + exponential(0.0f - c)));
 }
 
 // ----- Modelos densos con pesos de tres valores (TQ1_0) y atención lineal: ternary.py --------------
@@ -963,6 +1068,63 @@ INLINE void flat3(int r, const int* y, const float* unit, const unsigned short* 
 #define WIDE __attribute__((aligned(16)))
 static SHARED float box_x[TOKENS * SPAN] WIDE;
 static SHARED float box_w[2 * ROWS * SPAN] WIDE;  // el doble: al juntar carriles pasan por aquí 8.192 sumas
+
+// Cada hilo lleva una fila de la matriz de su cabeza por todos los tokens: olvida, aprende y responde. En grupos de 64 hilos,
+// con sus filas en la memoria interna. ``small``: olvido y peso de cada cabeza y token. Los mismos bits que linear3.
+#define DRIFT 64
+INLINE void drift(int id, const float* mix, const float* small, float* state, float* out, int hk, int hv, int d, int n) {
+    if (id >= hv * d) return;
+    const int v = id / d, j = id % d, both = (2 * hk + hv) * d, me = id % DRIFT;
+    const float unit = 1 / __builtin_sqrtf((float)d);
+    float* home = state + (long long)id * d;
+    for (int i = 0; i < d; i += 32) {
+        float r[32];
+        take32(home + i, r);
+#pragma unroll
+        for (int k = 0; k < 32; k++) box_w[(i + k) * DRIFT + me] = r[k];
+    }
+    for (int t = 0; t < n; t++) {
+        const float *q = mix + (long long)t * both + v % hk * d, *key = q + hk * d;
+        const float fade = small[2 * ((long long)t * hv + v)], rate = small[2 * ((long long)t * hv + v) + 1], value = mix[(long long)t * both + (2 * hk + v) * d + j];
+        float a[16], s[8];
+#pragma unroll
+        for (int i = 0; i < 16; i++) a[i] = 0;
+        for (int i = 0; i < d; i += 32) {
+            float c[32];
+            take32(key + i, c);
+#pragma unroll
+            for (int k = 0; k < 32; k++) a[k % 16] = __builtin_fmaf(box_w[(i + k) * DRIFT + me], c[k], a[k % 16]);
+        }
+#pragma unroll
+        for (int i = 0; i < 8; i++) s[i] = a[i] + a[8 + i];
+        const float more = __builtin_fmaf(0.0f - fade, lanes8(s), value) * rate;
+#pragma unroll
+        for (int i = 0; i < 16; i++) a[i] = 0;
+        for (int i = 0; i < d; i += 32) {
+            float c[32], p[32];
+            take32(key + i, c), take32(q + i, p);
+#pragma unroll
+            for (int k = 0; k < 32; k++) {
+                const float r = __builtin_fmaf(box_w[(i + k) * DRIFT + me], fade, more * c[k]);
+                box_w[(i + k) * DRIFT + me] = r;
+                a[k % 16] = __builtin_fmaf(r, p[k], a[k % 16]);
+            }
+        }
+#pragma unroll
+        for (int i = 0; i < 8; i++) s[i] = a[i] + a[8 + i];
+        out[(long long)t * hv * d + id] = lanes8(s) * unit;
+    }
+    for (int i = 0; i < d; i += 32) {
+        float r[32];
+#pragma unroll
+        for (int k = 0; k < 32; k++) r[k] = box_w[(i + k) * DRIFT + me];
+#pragma unroll
+        for (int k = 0; k < 8; k++) {
+            four o = {r[4 * k], r[4 * k + 1], r[4 * k + 2], r[4 * k + 3]};
+            ((four*)(home + i))[k] = o;
+        }
+    }
+}
 
 typedef struct { float a[64]; } Sums;
 // Ocho números seguidos de la memoria interna en dos peticiones de cuatro: es lo que más frena estos cálculos.
@@ -1420,6 +1582,14 @@ KERNEL void kibo_crowdk(const short* x, const float* unit, const float* sum, flo
     crowd_k(ROW, x, unit, sum, y, rows, blocks, count, skip, apart, kind, e0, e1, e2, e3, e4, e5, e6, e7);
 }
 KERNEL void kibo_narrowk(const float* wide, short* v, float* unit, float* sum, int inner, int count) { narrow_k(ROW, wide, v, unit, sum, inner, count); }
+KERNEL void kibo_slender(const float* x, short* v, float* unit, float* sum, int groups) { slender(ROW, x, v, unit, sum, groups); }
+KERNEL void kibo_stir(const float* raw, const float* w, const float* past, float* out, int both, int n) { stir(ROW, raw, w, past, out, both, n); }
+KERNEL void kibo_recall(const float* raw, float* past, int both, int n) { recall(ROW, raw, past, both, n); }
+KERNEL void kibo_level(float* mix, int count, int d, int both, int n, float eps) { level(ROW, mix, count, d, both, n, eps); }
+KERNEL void kibo_drift(const float* mix, const float* small, float* state, float* out, int hk, int hv, int d, int n) { drift(ROW, mix, small, state, out, hk, hv, d, n); }
+KERNEL void kibo_seal(const float* x, const float* norm, const float* gate, float* out, int hk, int hv, int d, int grouped, int n, float eps) {
+    seal(ROW, x, norm, gate, out, hk, hv, d, grouped, n, eps);
+}
 KERNEL void kibo_row(const float* x, const u64* blocks, const u8* scales, const float* bias, float* y, int rows, int groups) {
     int r = ROW;
     if (r < rows) y[r] = one_row(x, blocks, scales, bias, r, groups);

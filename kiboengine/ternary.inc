@@ -431,17 +431,23 @@ static float dot(const float* a, const float* b, ptrdiff_t n) {
 }
 
 // Atención lineal: cada cabeza lleva una matriz de 128 x 128 que resume todo lo leído.
+// Olvido y peso de cada cabeza en cada token. ``plain``: la entrada normalizada.
+static void gates3(Engine* e, const Dense3& l, const float* plain, ptrdiff_t n, float* small) {
+    const ptrdiff_t hv = l.heads;
+    split(e, n, [&](ptrdiff_t t) {
+        const float* p = plain + t * l.h;
+        for (ptrdiff_t v = 0; v < hv; v++) {
+            float a = dot(l.alpha + v * l.h, p, l.h) + l.bias[v], b = dot(l.beta + v * l.h, p, l.h);
+            small[2 * (t * hv + v)] = std::exp((a > 30 ? a : std::log1p(std::exp(a))) * l.decay[v]);
+            small[2 * (t * hv + v) + 1] = 1 / (1 + std::exp(-b));
+        }
+    });
+}
+
 static void linear3(Engine* e, const Dense3& l, Desk& k, ptrdiff_t n) {
     const ptrdiff_t d = l.d, hk = l.groups, hv = l.heads, both = (2 * hk + hv) * d, wide = hv * d, stride = both + wide;
     k.small.resize(2 * n * hv), k.inner.resize(n * std::max(wide, l.mid * 2));
-    split(e, n, [&](ptrdiff_t t) {  // olvido y peso de cada cabeza
-        const float* p = k.plain.data() + t * l.h;
-        for (ptrdiff_t v = 0; v < hv; v++) {
-            float a = dot(l.alpha + v * l.h, p, l.h) + l.bias[v], b = dot(l.beta + v * l.h, p, l.h);
-            k.small[2 * (t * hv + v)] = std::exp((a > 30 ? a : std::log1p(std::exp(a))) * l.decay[v]);
-            k.small[2 * (t * hv + v) + 1] = 1 / (1 + std::exp(-b));
-        }
-    });
+    gates3(e, l, k.plain.data(), n, k.small.data());
     // Convolución con los tres tokens anteriores. Va del último al primero para no pisar lo que aún hace falta.
     split(e, (both + 1023) / 1024, [&](ptrdiff_t piece) {
         const ptrdiff_t from = piece * 1024, to = std::min(from + 1024, both);
@@ -480,7 +486,7 @@ static void linear3(Engine* e, const Dense3& l, Desk& k, ptrdiff_t n) {
                     a = _mm256_fmadd_ps(_mm256_loadu_ps(row + i), _mm256_loadu_ps(key + i), a);
                     b = _mm256_fmadd_ps(_mm256_loadu_ps(row + i + 8), _mm256_loadu_ps(key + i + 8), b);
                 }
-                const __m256 more = _mm256_set1_ps((val[j] - g[0] * hsum(_mm256_add_ps(a, b))) * g[1]);
+                const __m256 more = _mm256_set1_ps(std::fma(-g[0], hsum(_mm256_add_ps(a, b)), val[j]) * g[1]);
                 for (ptrdiff_t i = 0; i < d; i += 16) {
                     __m256 u = _mm256_fmadd_ps(_mm256_loadu_ps(row + i), fade, _mm256_mul_ps(more, _mm256_loadu_ps(key + i)));
                     __m256 w = _mm256_fmadd_ps(_mm256_loadu_ps(row + i + 8), fade, _mm256_mul_ps(more, _mm256_loadu_ps(key + i + 8)));
@@ -545,6 +551,8 @@ static void full3(Engine* e, const Dense3& l, Desk& k, ptrdiff_t n) {
 
 API Desk* kibo_desk() { return new Desk(); }
 API void kibo_desk_free(Desk* k) { delete k; }
+
+API void kibo_gates3(Engine* e, const Dense3* p, const float* plain, int64_t n, float* small) { gates3(e, *p, plain, n, small); }
 
 // Solo la atención de una capa, con las proyecciones ya hechas por quien llama. ``raw``: n filas con qkv y compuerta, o q, k y v.
 // ``plain``: la entrada normalizada; solo la usa la lineal. Deja en ``out`` lo que entra en la matriz de salida.
@@ -623,6 +631,24 @@ API int kibo_play(int (*launch)(void*, unsigned, unsigned, unsigned, unsigned, u
     for (int64_t i = 0; i < count; i++)
         if (int bad = launch(list[i].kernel, (*list[i].threads + 127) / 128, 1, 1, 128, 1, 1, 0, nullptr, list[i].values, nullptr)) return bad;
     return 0;
+}
+
+// Varios núcleos seguidos sobre lo que se envía, cada uno con su tamaño de grupo, y la vuelta del resultado.
+struct Errand {
+    void* kernel;
+    int64_t threads, group;
+    void** values;
+};
+
+API int kibo_errand(Board* g, uint64_t to, const void* data, int64_t bytes, const Errand* list, int64_t count, float* back, uint64_t from, int64_t floats) {
+    g->work(1);
+    if (!g->broken) g->broken = g->current(g->context);
+    if (!g->broken && bytes) g->broken = g->upload(to, data, bytes);
+    for (int64_t i = 0; i < count && !g->broken; i++)
+        g->broken = g->launch(list[i].kernel, (unsigned)((list[i].threads + list[i].group - 1) / list[i].group), 1, 1, (unsigned)list[i].group, 1, 1, 0, nullptr, list[i].values, nullptr);
+    g->fetch(back, from, floats);
+    g->work(-1);
+    return (int)g->broken;
 }
 
 // Entrada de la matriz de salida para la tarjeta: enteros de 32 bits en orden y su escala por tramo.

@@ -78,7 +78,7 @@ static const struct Scales {
     Scales() { for (int i = 0; i < 256; i++) half[i] = std::ldexp(0.5f, i - 127); }
 } SCALES;
 
-API int kibo_swarm_version() { return 23; }
+API int kibo_swarm_version() { return 24; }
 
 static inline __m256 sum8(const __m256* s) {
     __m256 a = _mm256_hadd_ps(_mm256_hadd_ps(s[0], s[1]), _mm256_hadd_ps(s[2], s[3]));

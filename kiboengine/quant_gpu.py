@@ -17,7 +17,7 @@ from .gemma_gpu import CALLS, Board, Card, Crew
 from .swarm_gpu import MIB, ROWS, TILE, GpuError, Vigil
 from .swarm_gpu import TOKENS as WIDTH
 
-KERNELS = "flip", "crowdk", "narrowk", "vigil"
+KERNELS = "flip", "crowdk", "narrowk"  # los que usa el núcleo: tienen sitio en Board
 BYTES = {8: 272, 12: 144, 13: 176, 14: 210}  # de cada bloque de 256 pesos
 GROUP = 32  # sitios que se piden juntos: la tarjeta reserva por bloques de 2 MiB y uno a uno se perdería una cuarta parte
 
@@ -121,6 +121,7 @@ class QuantCard(Card):
     """``model``: un Quant ya cargado en RAM."""
 
     FILL = 12
+    MORE, CREW = (), QuantCrew  # núcleos que añade quien hereda, y con qué se leen los textos
 
     def open(self, library, reserve_mib):
         m = self.model
@@ -138,10 +139,10 @@ class QuantCard(Card):
         self.call("cuModuleLoadData", ctypes.byref(module), Path(__file__).with_name("_swarm.ptx").read_bytes() + b"\0")
         self.kernels, b = {}, Board()
         self.board = b
-        for k in KERNELS:
+        for k in (*KERNELS, "vigil", *self.MORE):
             self.kernels[k] = ctypes.c_void_p()
             self.call("cuModuleGetFunction", ctypes.byref(self.kernels[k]), module, f"kibo_{k}".encode())
-            if k != "vigil":
+            if k in KERNELS:
                 setattr(b, k, self.kernels[k].value)
         for k, call in zip(("launch", "upload", "download", "query", "current"), CALLS, strict=True):
             setattr(b, k, ctypes.cast(getattr(self.lib, call), ctypes.c_void_p).value)
@@ -159,8 +160,9 @@ class QuantCard(Card):
         desk = min(reading.DESK // 2, 6 * MIB + 64 * m.context * m.d)
         free, total = ctypes.c_size_t(), ctypes.c_size_t()
         self.call("cuMemGetInfo_v2", ctypes.byref(free), ctypes.byref(total))
-        if free.value > sum(QuantCrew.sizes(m, (), desk)) + self.reserve + 64 * self.expert_bytes or self.model.gpu_mib:
-            self.crew = QuantCrew(self, module, desk)
+        if free.value > sum(self.CREW.sizes(m, (), desk)) + self.reserve + 64 * self.expert_bytes or self.model.gpu_mib:
+            self.crew = self.CREW(self, module, desk)
+        self.fix()
         self.settle()
         if not self.free:
             raise GpuError("No queda memoria de vídeo libre")
@@ -169,8 +171,15 @@ class QuantCard(Card):
         if self.crew and not self.crew.exact():  # leer se queda en la CPU
             self.crew.close()
             self.crew = None
+        self.settled()
         self.slots = len(self.free)
         self.used = self.slots * self.expert_bytes
+
+    def fix(self):
+        """Lo que se queda siempre en la tarjeta, además de los expertos."""
+
+    def settled(self):
+        """Última comprobación de quien hereda."""
 
     def settle(self):
         """Reparte entre los expertos la memoria que queda por encima de la reserva."""
