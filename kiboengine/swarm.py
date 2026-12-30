@@ -1117,6 +1117,10 @@ class Swarm(Reader):
             self.memo.note(l, memory, start, n)
             self.detail["guardar"] += time.perf_counter() - t
 
+    def cuts(self, tokens, starts):
+        """Dónde empieza cada tanda de una lectura larga."""
+        return list(starts)
+
     def prefill(self, tokens, step, chunk=None):
         """Lee ``tokens`` y devuelve ``step`` de lo último. Lo que ya se leyó otra vez sale del SSD."""
         tokens = list(tokens)
@@ -1129,11 +1133,11 @@ class Swarm(Reader):
             self.memo.begin(whole, self.pos)
             saving = True
         chunk = chunk or self.stretch()
-        last = max(0, len(tokens) - 2) // chunk * chunk
+        cuts = self.cuts(tokens, range(0, max(0, len(tokens) - 2) // chunk * chunk + 1, chunk))
         try:
-            for i in range(0, last, chunk):
-                self.run(tokens[i : i + chunk])
-            out = step(tokens[last:])
+            for a, b in zip(cuts, cuts[1:], strict=False):
+                self.run(tokens[a:b])
+            out = step(tokens[cuts[-1] :])
         except BaseException:
             if saving:
                 self.memo.drop()
@@ -1176,6 +1180,15 @@ class Swarm(Reader):
     def reset(self):
         self.forget()
         self.before = None
+
+    def rewind(self, n):
+        """Se queda solo con los ``n`` primeros tokens de la conversación. False si ya no los tiene."""
+        if not 0 < n <= self.pos or self.kept or not all(isinstance(m, Memory) and m.base <= max(0, n - (m.window or n) + 1) for m in self.memory):
+            return False
+        memory = self.memory
+        self.reset()
+        self.memory, self.pos = memory, n
+        return True
 
 
 def open_model(root, **options):

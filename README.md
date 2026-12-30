@@ -48,7 +48,7 @@ KiboEngine no lo calcula todo con código propio. Usa tres caminos:
 
 ## Qué necesitas para usarlo
 
-Para la versión 0.31.1, en un PC con Windows:
+Para la versión 0.32.0, en un PC con Windows:
 
 | | Mínimo | Recomendado |
 |---|---|---|
@@ -107,7 +107,7 @@ with Engine("models/gpt-oss-20b") as engine:
         print(text, end="", flush=True)
 ```
 
-Con un modelo que vea imágenes, como Gemma 4 26B, se le pueden enseñar: `engine.chat("¿Qué ves?", images=["foto.jpg"])`.
+Con un modelo que vea imágenes, como Gemma 4 26B, se le pueden enseñar: `engine.chat("¿Qué ves?", images=["foto.jpg"])`. Gemma las mira y las lee con el núcleo propio; los demás, con llama.cpp.
 
 También crea agentes: el modelo lee archivos, consulta tablas, ejecuta código o busca en Wikipedia, y pide permiso antes de cambiar algo. Admite herramientas de otros programas con MCP.
 

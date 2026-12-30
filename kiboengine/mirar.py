@@ -1,21 +1,32 @@
 """Imágenes en las conversaciones.
 
 Muchos modelos de texto se publican con una segunda pieza, un GGUF «mmproj», que convierte una imagen en algo que el modelo
-entiende. El motor propio no la calcula, así que la primera imagen de una conversación abre el modelo en llama.cpp con ella.
-Las conversaciones sin imágenes siguen en el motor de siempre.
+entiende.
+
+- Con Gemma 4 lo hace todo el motor propio: calcula la vista (``gemma_vision.py``) y lee el resultado en el sitio de las palabras: ``Sight``.
+- Con los demás modelos, la primera imagen de una conversación abre el modelo entero en llama.cpp: ``Seeing``.
 """
 
 import base64
 import gc
+import hashlib
 import io
+import json
 import re
+import time
+import uuid
 from pathlib import Path
 
 from .core.store import gguf_file
+from .gemma_vision import GemmaVision, readable
 
 SIDE, MOST = 1600, 8  # píxeles del lado mayor y cuántas imágenes caben en un mensaje
 START = "data:image/"
 SHORT = re.compile("OutOfDeviceMemory|mtmd chunk|failed to allocate", re.IGNORECASE)  # a la tarjeta le faltó memoria
+
+
+class Blind(RuntimeError):
+    """No se pudo mirar la imagen."""
 
 
 def eyes(root):
@@ -32,6 +43,21 @@ def eyes(root):
             return None
     found = sorted(path.parent.glob("*mmproj*.gguf"), key=lambda p: ("f16" not in p.name.lower(), p.stat().st_size))
     return found[0] if found else None
+
+
+def own(root):
+    """La pieza que ve, si el motor propio puede leer sus imágenes, o None."""
+    try:
+        text = json.loads((Path(root) / "config.json").read_text(encoding="utf-8")).get("text_config") or {}
+        if text.get("model_type") != "gemma4_text" or not text.get("num_experts"):
+            return None
+        path, piece = gguf_file(root), eyes(root)
+        if path is None or piece is None:
+            return None
+        sight = readable(piece)
+    except (ValueError, OSError, AttributeError, KeyError, TypeError):
+        return None
+    return piece if sight and sight["out"] == text["hidden_size"] else None
 
 
 def picture(source):
@@ -93,14 +119,84 @@ class Picture:
         self.data, self.text = picture(source), text
 
 
+class Sight:
+    """Lo que ve el motor propio. Convierte cada imagen en casillas y las pone en el sitio que le toca del texto."""
+
+    REST = 120  # segundos sin imágenes tras los que la tarjeta recupera su memoria
+
+    def __init__(self, model, tok, found, tell):
+        self.model, self.tok, self.tell = model, tok, tell
+        self.mark, self.images, self.known = f"KIBO-IMAGEN-{uuid.uuid4().hex}-", [], {}
+        self.eyes, self.used, self.took = GemmaVision(model, found), 0, 0  # took: segundos en mirar la última
+        self.edges = [tok.token_to_id(n) for n in ("<|image>", "<image|>")]
+        if None in self.edges:
+            raise ValueError("El vocabulario del modelo no tiene las marcas de imagen")
+
+    def place(self, messages):
+        """Los mensajes con una señal donde va cada imagen: delante de su texto, como en la plantilla de Gemma."""
+        out, self.images = [], []
+        for m in messages:
+            marks = ""
+            for image in m.get("images") or ():
+                marks += f"{self.mark}{len(self.images)}."
+                self.images.append(image)
+            out.append(dict(m, content=marks + (m.get("content") or "").strip()) if marks else m)
+        return out
+
+    def encode(self, text, words):
+        """Los números del texto, con las casillas de cada imagen en lugar de su señal."""
+        parts = re.split(re.escape(self.mark) + r"(\d+)\.", text)
+        out = words(parts[0])
+        for i, after in zip(parts[1::2], parts[2::2], strict=True):
+            out = [*out, self.edges[0], *self.cells(self.images[int(i)]), self.edges[1], *words(after)]
+        return out
+
+    def cells(self, image):
+        name = hashlib.sha256(image.encode()).digest()
+        if name not in self.known:
+            self.tell(eyes=True)
+            from PIL import Image
+
+            begin = time.monotonic()
+            seen = self.look(Image.open(io.BytesIO(base64.b64decode(image.split(",", 1)[1]))).convert("RGB"))
+            self.known[name] = self.model.show(name, seen)
+            self.took = time.monotonic() - begin
+        self.used = time.monotonic()
+        return self.known[name]
+
+    def look(self, image):
+        try:
+            return self.eyes.look(image)
+        except (ValueError, OSError, MemoryError) as exc:
+            raise Blind(str(exc) or "error") from exc
+
+    @property
+    def on_card(self):
+        return bool(self.eyes.bench)
+
+    def forget(self):
+        """Suelta las imágenes que no están en la conversación de ahora."""
+        names = {hashlib.sha256(i.encode()).digest() for i in self.images}
+        self.known = {n: ids for n, ids in self.known.items() if n in names}
+        self.model.keep_sights([ids[0] for ids in self.known.values()])
+
+    def idle(self):
+        if self.eyes.bench and time.monotonic() - self.used > self.REST:
+            self.eyes.rest()
+
+    def close(self):
+        self.eyes.close()
+
+
 class Seeing:
     """Un modelo que cambia de motor cuando la conversación trae imágenes. Por lo demás se usa como ``SwarmChat`` o ``GeneralChat``."""
 
-    OWN = {"make", "root", "options", "tell", "chat", "looking", "usual_general"}
+    OWN = {"make", "root", "options", "tell", "chat", "looking", "usual_general", "blind"}
 
     def __init__(self, make, root, context, tell, pace, gentle=True, ready=False):
         self.make, self.root, self.options, self.tell = make, root, (context, tell, pace, gentle), tell
         self.chat, self.looking, self.usual_general = None, False, False
+        self.blind = ""  # por qué el motor propio no pudo mirar una imagen
         if ready and (found := eyes(root)):  # se va a usar con imágenes: no hace falta abrir antes el motor de siempre
             from .general import GeneralChat
 
@@ -122,6 +218,8 @@ class Seeing:
     def look(self, wanted):
         from .general import GeneralChat
 
+        if wanted and not self.blind and getattr(self.chat, "sight", None):
+            return  # las lee el motor propio
         if wanted == self.looking or (self.looking and hasattr(self.chat, "process") and self.usual_general):
             return
         found = eyes(self.root)
@@ -148,6 +246,13 @@ class Seeing:
             for piece in self.chat.answer(messages, *rest, **more):
                 said = True
                 yield piece
+            return
+        except Blind as exc:
+            if said or self.blind:
+                raise
+            self.blind = str(exc) or "error"
+            self.look(True)
+            yield from self.chat.answer(messages, *rest, **more)
             return
         except RuntimeError as exc:
             # Otro programa puede haber ocupado la tarjeta. Se repite con esa pieza en el procesador: más lento, pero responde.

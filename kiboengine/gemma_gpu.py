@@ -42,7 +42,7 @@ class Board(ctypes.Structure):
 class Crew:
     """La tarjeta al leer un texto: muchos tokens a la vez, con los mismos bits que la CPU."""
 
-    NAMES = "flip", "tile2", "tile3", "gelu", "match", "weigh", "mingle"
+    NAMES = "flip", "tile1", "tile2", "tile3", "gelu", "match", "weigh", "mingle", "split", "settle", "join"
     BATCH = 128  # tokens por tanda
 
     def __init__(self, card, module, desk):
@@ -261,7 +261,7 @@ class Card:
             if not self.crew.exact():  # leer se queda en la CPU
                 self.crew.close()
                 self.crew = None
-        self.lent = 0  # sitios de expertos cedidos a la conversación
+        self.lent = self.loan = 0  # sitios de expertos cedidos a la conversación, y bytes prestados a la vista
         self.settle()
         if self.free and (m.top > 8 or not self.check()):
             self.free = []
@@ -279,6 +279,25 @@ class Card:
                 self.free.append(self.alloc(self.expert_bytes))
             except GpuError:
                 break  # otra aplicación tomó memoria entretanto
+
+    def spare(self):
+        free, total = ctypes.c_size_t(), ctypes.c_size_t()
+        self.call("cuMemGetInfo_v2", ctypes.byref(free), ctypes.byref(total))
+        return free.value
+
+    def lend(self, size):
+        """Aparta ``size`` bytes para la vista, o los recupera con 0."""
+        before, self.loan = self.loan, size
+        self.reserve += size - before
+        if size == before:
+            return
+        self.call("cuCtxSetCurrent", self.context)
+        if size > before:
+            while self.spare() < size + 64 * MIB and self.yield_slot():
+                pass
+        elif self.hosts:
+            self.settle()
+            self.slots = len(self.free) + len(self.items)
 
     def yield_slot(self):
         """Devuelve a la tarjeta el sitio de un experto: uno vacío o el que menos se usa."""

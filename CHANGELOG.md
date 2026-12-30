@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.32.0
+
+- **Gemma 4 mira y lee las imágenes con el núcleo propio, sin llama.cpp.** Los 1,1 GB de la parte que ve se leen del SSD capa a capa, y en la tarjeta ocupan entre 78 y 128 MB mientras mira. Los demás modelos que ven siguen usando llama.cpp.
+- En un portátil con RTX 3050 Ti de 4 GB y 16 GB de RAM, leer una foto pequeña y responder una línea tarda 6,7 segundos, y no 21. Mediana de 48 fotos en modo ultra, con el modelo ya abierto; los 17 textos claros de la prueba salieron bien con los dos métodos.
+- Mirar una foto pequeña tarda 0,9 segundos, y una de 900 × 600, 2,9. Sin tarjeta, 5,7 y 21,7 segundos en el mismo equipo.
+- **Las instrucciones que se repiten no se vuelven a leer** al empezar otra conversación que empieza igual, con imágenes o sin ellas. El resultado es el mismo, bit a bit.
+
 ## 0.31.1
 
 - **Imágenes en Texto, en Agentes y en la librería**, con los modelos que tienen su archivo `mmproj`, como Gemma 4 26B. Se adjuntan, se pegan o se arrastran, y el agente puede mirar las de su carpeta con `ver_imagen`. En la librería: `engine.chat("¿Qué ves?", images=["foto.jpg"])`, y lo mismo en `run`.

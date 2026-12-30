@@ -10,7 +10,7 @@ import time
 
 import numpy as np
 
-from .core.native import Layer
+from .core.native import Attend, Layer
 from .core.store import Slot
 from .gemma_gpu import Card
 from .swarm import FADE, Swarm
@@ -20,9 +20,22 @@ SHARED = ("attn_q", "attn_k", "attn_v", "attn_output", "ffn_gate", "ffn_up", "ff
 PLACES = dict(zip(SHARED, ("q", "k", "v", "o", "gate", "up", "down"), strict=True))  # su nombre en el núcleo
 NORMS = ("attn_norm", "attn_q_norm", "attn_k_norm", "post_attention_norm", "ffn_norm", "post_ffw_norm", "post_ffw_norm_1")
 NORMS += ("post_ffw_norm_2", "pre_ffw_norm_2", "layer_output_scale", "ffn_gate_inp")
+# Una casilla de una imagen ocupa el sitio de una palabra. Su número, mayor que cualquier palabra, dice de qué imagen es y cuál es:
+# así, lo que se guarda por el texto leído (``memo``) distingue unas imágenes de otras.
+SIGHT, CELLS = 2**60, 2**12
+
+
+def spans(tokens):
+    """[(primera, última + 1)] de las casillas seguidas de cada imagen."""
+    if max(tokens, default=0) < SIGHT:
+        return []
+    owner = [t // CELLS if t >= SIGHT else -1 for t in tokens]
+    edges = [0, *(i for i in range(1, len(owner)) if owner[i] != owner[i - 1]), len(owner)]
+    return [(a, b) for a, b in zip(edges, edges[1:], strict=False) if owner[a] >= 0]
 
 
 class Gemma(Swarm):
+    sights, images, mutual = {}, (), False  # lo que se vio, las imágenes de esta lectura, y si sus casillas se ven entre sí
     slow = 0.985  # lo que recuerda ``use`` de cada palabra a la siguiente: aquí lo aplica la tarjeta
 
     def __init__(self, root, *, gpu_mib=None, library=None, video_mib=512, awake=False, **options):
@@ -188,6 +201,18 @@ class Gemma(Swarm):
     def embedding(self, tokens):
         rows, cols = self.table.shape
         ids = np.asarray(tokens)
+        if self.images:
+            x = np.empty((len(ids), cols), np.float32)
+            words = ids < SIGHT
+            if words.any():
+                x[words] = self.words(ids[words])
+            for a, b in self.images:
+                x[a:b] = self.sights[tokens[a] // CELLS][ids[a:b] % CELLS]
+            return x
+        return self.words(ids)
+
+    def words(self, ids):
+        rows, cols = self.table.shape
         if ids.min() < 0 or ids.max() >= rows:
             raise ValueError("Token fuera del vocabulario")
         packed = self.table.data.reshape(rows, -1)[ids]
@@ -216,6 +241,57 @@ class Gemma(Swarm):
     def spin(x, cos, sin):
         a, b = np.split(x, 2, -1)
         return np.concatenate((a * cos - b * sin, b * cos + a * sin), -1)
+
+    # ----- Imágenes -----
+
+    def show(self, name, cells):
+        """Los números que ocupan en el texto las casillas ``cells`` de una imagen. ``name``: un resumen suyo, en bytes."""
+        if not len(cells) or len(cells) > CELLS or cells.shape[1] != self.h:
+            raise ValueError("La imagen no encaja en este modelo")
+        first = SIGHT + int.from_bytes(name[:6], "big") * CELLS
+        self.sights = {**self.sights, first // CELLS: np.ascontiguousarray(cells, np.float32)}
+        return list(range(first, first + len(cells)))
+
+    def keep_sights(self, firsts):
+        """Olvida las imágenes que no empiezan en uno de esos números."""
+        names = {f // CELLS for f in firsts}
+        self.sights = {k: v for k, v in self.sights.items() if k in names}
+
+    def cuts(self, tokens, starts):
+        """Una imagen no se parte entre dos tandas."""
+        pictures = spans(tokens)
+        return sorted({next((a for a, b in pictures if a < s < b), s) for s in starts})
+
+    def attention(self, l, x):
+        """En las capas de ventana corta, las casillas de una imagen se ven todas entre sí. En las demás, solo hacia atrás."""
+        if not self.images or self.family.wide[l] or self.cfg.get("use_bidirectional_attention") != "vision":
+            return super().attention(l, x)
+        out, last = [], 0
+        for a, b in (*self.images, (len(x), len(x))):
+            step = 2048
+            out += [self.attention_piece(l, x[i : min(a, i + step)], self.pos + i) for i in range(last, a, step)]
+            if b > a:
+                self.mutual = True
+                try:
+                    out.append(self.attention_piece(l, x[a:b], self.pos + a))
+                finally:
+                    self.mutual = False
+            last = b
+        return np.concatenate(out)
+
+    def compare_tokens(self, l, q, memory, at, scale):
+        if not self.mutual:
+            return super().compare_tokens(l, q, memory, at, scale)
+        # Cada casilla mira hasta la última de su imagen, y hacia atrás hasta donde le toca por su sitio.
+        n, heads, d = q.shape
+        out, end = self.pool.take((n, heads, d)), at + n - 1
+        sinks, window, groups = self.layers[l]["sinks"], self.window[l] or 0, len(memory.keys)
+        keys, values, room = memory.keys.ctypes.data, memory.values.ctypes.data, memory.keys.shape[1]
+        size = 4 * heads * d
+        for i in range(n):
+            order = Attend(q.ctypes.data + i * size, keys, values, sinks.ctypes.data, out.ctypes.data + i * size, 1, heads, groups, d, room, end, window and window + n - 1 - i, scale)
+            self.lib.kibo_attend(self.engine[1], ctypes.byref(order))
+        return out
 
     def attention_piece(self, l, x, start):
         w, n, wide = self.layers[l], len(x), self.family.wide[l]
@@ -378,6 +454,7 @@ class Gemma(Swarm):
         self.gpu_left = 8 if n == 1 else 10**9
         if not n or self.pos + n > self.context:
             raise ValueError("La entrada supera el contexto")
+        self.images = spans(tokens)
         x = self.embedding(tokens)
         if n == 1 and self.gpu is None and not self.trace:
             self.state[:] = x[0]

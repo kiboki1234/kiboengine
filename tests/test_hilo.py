@@ -131,7 +131,10 @@ def chat(tmp_path, monkeypatch):
         def clear(self):
             model.pos = 0
 
-        def ask(self, text, limit, pick=None):
+        def restart(self, ids):
+            self.clear()
+
+        def ask(self, text, limit, pick=None, ids=None):
             whole = " ".join(m["content"] for m in c.request) if model.pos == 0 else text
             c.heard.append(whole)
             model.pos += len(whole.split())
@@ -144,7 +147,7 @@ def chat(tmp_path, monkeypatch):
                     model.pos += 1
                     yield t
 
-    c.talk = Talk()
+    c.talk, c.opening = Talk(), lambda _: []
     monkeypatch.setattr(dialog.Pieces, "add", lambda self, t: c.tok.back[t].replace("\u00a0", " ") + "\n")
     return c
 

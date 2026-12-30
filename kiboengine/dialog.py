@@ -10,7 +10,7 @@ import uuid
 
 import psutil
 
-from . import tuning
+from . import mirar, tuning
 from .hilo import ASK, Hilo, compose, pieces, recent, stamp, transcript
 from .sampling import sampler
 from .tools import Full, TagCalls, from_gemma, from_json, harmless
@@ -228,7 +228,7 @@ def shape(messages):
         value = arguments(c)
         return c["function"]["name"], json.dumps(value, sort_keys=True) if value else str(c["function"].get("arguments") or "{}")
 
-    return [(m["role"], (m.get("content") or "").strip(), tuple(map(one, m.get("tool_calls") or ())), m.get("tool_call_id")) for m in messages]
+    return [(m["role"], (m.get("content") or "").strip(), tuple(map(one, m.get("tool_calls") or ())), m.get("tool_call_id"), tuple(m.get("images") or ())) for m in messages]
 
 
 def native(messages, harmony, marks):
@@ -289,6 +289,8 @@ def inner_marks(tok):
 class SwarmChat:
     """Modelos de expertos: la conversación sigue en memoria y cada mensaje solo procesa lo nuevo."""
 
+    sight = None  # lo que mira las imágenes, si el motor puede leerlas
+
     def __init__(self, root, context, tell, pace="normal", memo=None, hilo=None, gentle=True):
         from .swarm import open_model, settings
         from .swarm_chat import Conversation
@@ -314,10 +316,14 @@ class SwarmChat:
         self.harmony, self.marks = self.model.family.harmony, inner_marks(self.tok)
         self.seen, self.request, self.effort = None, [], "low"
         self.talk = Conversation(self.model, self.tok, self.opening, stop_ids(root), None if self.harmony else self.following)
+        found = mirar.own(root) if hasattr(self.model, "show") else None
+        self.sight = mirar.Sight(self.model, self.tok, found, tell) if found else None
         self.using, self.closed = threading.Lock(), threading.Event()
         threading.Thread(target=self.idle, daemon=True).start()
 
     def encode(self, text):
+        if self.sight and self.sight.mark in text:
+            return self.sight.encode(text, lambda part: self.tok.encode(part, add_special_tokens=False).ids if part else [])
         return self.tok.encode(text, add_special_tokens=False).ids
 
     def opening(self, _):
@@ -335,6 +341,8 @@ class SwarmChat:
             with self.using:
                 if not self.closed.is_set():
                     self.model.relieve()
+                    if self.sight:
+                        self.sight.idle()
 
     # --- El hilo de las conversaciones largas
 
@@ -465,7 +473,9 @@ class SwarmChat:
             self.notes, self.covered = "", 0
             count = next((i for i, m in enumerate(reversed(messages)) if m["role"] != "tool"), 0)
             same = trail and trail["tools"] == tools and trail["effort"] == effort and self.talk.tokens
-            before, ids, text = shape(messages[: -(count or 1)]), None, ""
+            before, ids, text, whole = shape(messages[: -(count or 1)]), None, "", messages
+            if self.sight:
+                messages = self.sight.place(messages)
             if same and before == trail["said"]:
                 if count and trail["calls"] == count:
                     text = results(self.root, messages, effort, tools, self.harmony, self.marks)
@@ -475,9 +485,10 @@ class SwarmChat:
                 if ids and self.model.pos + len(ids) + min(limit, 1024) > self.model.context:
                     ids = None  # se lee de nuevo, sin los razonamientos que ya no hacen falta
             if ids is None:
-                self.talk.clear()
+                if self.sight:
+                    self.sight.forget()
                 text = render(self.root, native(messages, self.harmony, self.marks), effort, tools)
-                ids = self.encode(text)
+                ids = self.talk.restart(self.encode(text))
             gemma = self.model.family.kind == 2
             view = ChannelCalls(self.tok) if self.harmony else ThoughtCalls(self.tok, text) if gemma else TextCalls(self.tok, text)
             said, calls, thought = [], [], bool(same and count and trail["thought"])
@@ -494,7 +505,7 @@ class SwarmChat:
                 yield from parts[1:]
             if self.talk.pending in self.talk.stops:
                 reply = dict(role="assistant", content="".join(said), tool_calls=[c.message() for c in calls])
-                self.trail = dict(said=shape([*messages, reply]), calls=len(calls), thought=gemma and thought, tools=tools, effort=effort)
+                self.trail = dict(said=shape([*whole, reply]), calls=len(calls), thought=gemma and thought, tools=tools, effort=effort)
 
     def next_text(self, text, effort):
         from .swarm import next_turn
@@ -502,7 +513,7 @@ class SwarmChat:
         return next_turn(self.root, text, effort)
 
     def answer(self, messages, limit, effort, talk=None, sampling=None, tools=None):
-        if with_tools(self.root, messages, tools):
+        if with_tools(self.root, messages, tools) or any(m.get("images") for m in messages):
             yield from self.act(messages, limit, effort, sampling, tools)
             return
         with self.using:
@@ -514,13 +525,12 @@ class SwarmChat:
                 follows = False  # se vuelve a leer sin los razonamientos, que ya no hacen falta
             self.notes, self.covered = notes, covered
             self.request, self.effort = messages, effort
-            if not follows:
-                self.talk.clear()
+            ids = None if follows else self.talk.restart(self.opening(None))
             self.seen = None
             said, thought, gemma = [], False, self.model.family.kind == 2
             opened = self.model.family.kind == 4 and effort != "low"  # la plantilla ya abre el razonamiento
             view = Channels(self.tok) if self.harmony else Thoughts(self.tok) if gemma else Tags(self.tok, "<think>" if opened else "")
-            for token in self.talk.ask(messages[-1]["content"], limit, pick=sampler(sampling)):
+            for token in self.talk.ask(messages[-1]["content"], limit, pick=sampler(sampling), ids=ids):
                 piece = view.add(token)
                 if piece and piece[0] == "text":
                     said.append(piece[1])
@@ -538,6 +548,8 @@ class SwarmChat:
         """Suelta la RAM, la tarjeta y los archivos. La respuesta en curso tiene que haber terminado."""
         self.closed.set()
         with self.using:
+            if self.sight:
+                self.sight.close()
             self.model.close()
 
     def where(self):

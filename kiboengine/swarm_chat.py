@@ -41,6 +41,21 @@ class Conversation:
         self.tokens = []  # todo lo que el modelo ha visto o dicho
         self.pending = None  # último token dicho que aún no ha pasado por el modelo
 
+    def restart(self, ids):
+        """Empieza otra conversación, ``ids``. Conserva lo que empiece igual que la anterior y devuelve lo que falta por leer."""
+        from .gemma import spans
+        from .memo import STEP
+
+        most = min(len(ids) - 2, self.model.pos if hasattr(self.model, "rewind") else 0)
+        same = next((i for i, (a, b) in enumerate(zip(ids[: max(0, most)], self.tokens, strict=False)) if a != b), min(max(0, most), len(self.tokens)))
+        same = next((a for a, b in spans(ids) if a < same < b), same) // 64 * 64  # una imagen no se parte, y con múltiplos de 64 salen los mismos bits
+        # Un texto largo se lee desde el principio: así se guarda en el disco, o se recupera de él.
+        if same and len(ids) - same <= STEP and self.model.rewind(same):
+            self.tokens, self.pending = list(ids[:same]), None
+            return ids[same:]
+        self.clear()
+        return ids
+
     def special(self, name):
         return self.tok.token_to_id(name)
 

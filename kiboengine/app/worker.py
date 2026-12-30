@@ -15,7 +15,7 @@ from pathlib import Path
 import psutil
 
 from ..dialog import Interrupted, SwarmChat, UniversalChat
-from ..mirar import Seeing
+from ..mirar import Seeing, own
 from ..tools import Full
 
 MIB = 2**20
@@ -54,7 +54,7 @@ def main(argv=None):
 
                 return GeneralChat(a.model, a.context, tell, a.pace)
 
-            chat = Seeing(make, a.model, a.context, tell, a.pace, ready=a.ojos)
+            chat = Seeing(make, a.model, a.context, tell, a.pace, ready=a.ojos and not (a.mode == "enjambre" and own(a.model)))
         else:
             psutil.Process().nice(psutil.BELOW_NORMAL_PRIORITY_CLASS if os.name == "nt" else 10)
             chat = UniversalChat(a.model, a.context, tell)

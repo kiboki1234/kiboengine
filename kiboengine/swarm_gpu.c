@@ -1260,6 +1260,52 @@ INLINE void mingle_out(int id, const Mix* m, float* out, int queries, int d, int
             if (q + k < queries) out[(long long)(q + k) * d + c + i] = m->a[k * 8 + i];
 }
 
+// ----- La vista de Gemma: una imagen entera sin salir de la tarjeta -----
+
+// Un hilo por trozo, cabeza y clase (pregunta, clave o valor). Normaliza, gira las dos primeras y ordena por cabezas.
+// ``turn``: cosenos y luego senos, [total][2][d / 4]. La primera mitad de cada cabeza gira por su columna y la otra por su fila.
+INLINE void split(int id, const float* raw, const float* norms, const float* turn, float* out, int n, int first, int total, int heads, int d, float eps) {
+    int kind = id % 3, h = id / 3 % heads, t = id / 3 / heads, few = d / 4;
+    if (t >= n) return;
+    const float *x = raw + ((long long)t * 3 + kind) * heads * d + h * d, *w = norms + kind * d;
+    float* y = out + ((long long)kind * heads + h) * total * d + (long long)(first + t) * d;
+    float s = 0;
+    for (int j = 0; j < d; j++) s = __builtin_fmaf(x[j], x[j], s);
+    float f = 1.0f / __builtin_sqrtf(s / d + eps);
+    if (kind == 2) {
+        for (int j = 0; j < d; j++) y[j] = x[j] * f;
+        return;
+    }
+    for (int j = 0; j < d; j++) {
+        int side = j / (2 * few), at = j % few, late = j / few % 2, pair = late ? j - few : j + few;
+        const float* c = turn + ((long long)(first + t) * 2 + side) * few + at;
+        float a = x[j] * f * w[j], b = x[pair] * f * w[pair], sine = c[(long long)total * 2 * few];
+        y[j] = late ? a * c[0] + b * sine : a * c[0] - b * sine;
+    }
+}
+// y = x normalizada por ``w``, más ``add`` si la hay. Un hilo por trozo. ``wide``: múltiplo de 4.
+INLINE void settle(int t, const float* x, const float* w, const float* add, float* y, int n, int wide, float eps) {
+    if (t >= n) return;
+    const four *p = (const four*)(x + (long long)t * wide), *g = (const four*)w, *more = (const four*)(add + (add ? (long long)t * wide : 0));
+    four sum = {0, 0, 0, 0}, *to = (four*)(y + (long long)t * wide);
+    for (int j = 0; j < wide / 4; j++) {
+        four v = p[j];
+        sum += v * v;
+    }
+    float f = 1.0f / __builtin_sqrtf((sum[0] + sum[1] + sum[2] + sum[3]) / wide + eps);
+    for (int j = 0; j < wide / 4; j++) {
+        four v = p[j] * f * g[j];
+        if (add) v += more[j];
+        to[j] = v;
+    }
+}
+// De [cabezas][n][d] a [n][cabezas * d]. Un hilo por trozo y cabeza.
+INLINE void join(int id, const float* x, float* y, int n, int heads, int d) {
+    int h = id % heads, t = id / heads;
+    if (t >= n) return;
+    for (int j = 0; j < d; j++) y[((long long)t * heads + h) * d + j] = x[((long long)h * n + t) * d + j];
+}
+
 #ifdef __NVPTX__
 // Trabajo de relleno: no calcula nada útil. Mantiene despierta la tarjeta mientras el modelo espera al disco.
 INLINE void tile(int kind, const float* x, const void* weights, const u8* scales, const float* bias, float* y, int rows, int cols, int n) {
@@ -1301,6 +1347,11 @@ KERNEL void kibo_tile4(const float* x, const void* w, const u8* scales, const fl
     tile(TALL, x, w, scales, bias, y, rows, cols, n);
 }
 KERNEL void kibo_tilek(const float* x, const void* w, float* y, int rows, int cols, int n, int kind) { tile(kind, x, w, 0, 0, y, rows, cols, n); }
+KERNEL void kibo_split(const float* raw, const float* norms, const float* turn, float* out, int n, int first, int total, int heads, int d, float eps) {
+    split(ROW, raw, norms, turn, out, n, first, total, heads, d, eps);
+}
+KERNEL void kibo_settle(const float* x, const float* w, const float* add, float* y, int n, int wide, float eps) { settle(ROW, x, w, add, y, n, wide, eps); }
+KERNEL void kibo_join(const float* x, float* y, int n, int heads, int d) { join(ROW, x, y, n, heads, d); }
 KERNEL void kibo_silu2(const float* wide, float* mid, int count, int inner) { silu2(ROW, wide, mid, count, inner); }
 KERNEL void kibo_match(const float* q, const float* keys, float* scores, int queries, int seen, int wide, int d, int each, int start, int first, int n, int window) {
     int id = __nvvm_read_ptx_sreg_tid_x(), block = __nvvm_read_ptx_sreg_ctaid_x(), across = (seen + 63) / 64;
