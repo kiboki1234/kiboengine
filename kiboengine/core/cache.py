@@ -137,7 +137,8 @@ class Lookahead:
 
     BINS = 16
 
-    def __init__(self, reach, top):
+    def __init__(self, reach, top, lib):
+        self.lib = lib
         self.reach, self.top, self.width = reach, top, 2 * top  # candidatos que se miran
         likely = np.arange(self.BINS) >= self.BINS // 2
         self.seen = np.full((reach + 1, self.BINS), 8.0)
@@ -147,23 +148,23 @@ class Lookahead:
 
     def guess(self, layer, distance, logits, here=None):
         """``here``: expertos que ya están. Solo se aprende de los que faltan: aciertan bastante menos que el resto."""
-        best = np.argsort(-logits)[: self.width]
-        value = logits[best]
-        cut = (value[self.top - 1] + value[min(self.top, len(value) - 1)]) / 2
-        bins = np.clip((value - cut) * 2 + self.BINS // 2, 0, self.BINS - 1).astype(int)
-        if here is not None:
-            away = ~here[best]
-            if not away.any():
-                return []
-            best, bins = best[away], bins[away]
-        self.asked.setdefault(layer, []).append((distance, best, bins))
-        chance = self.right[distance, bins] / self.seen[distance, bins]
-        return [int(e) for e, p in zip(best, chance, strict=True) if p > self.limit[min(distance, 3)]]
+        best, bins, want = np.empty((3, self.width + 1), np.int64)
+        logits = np.ascontiguousarray(logits, np.float32)
+        here = None if here is None else np.ascontiguousarray(here)
+        seen, right = self.seen[distance], self.right[distance]
+        n = self.lib.kibo_guess(
+            logits.ctypes.data, len(logits), self.top, None if here is None else here.ctypes.data, self.BINS, seen.ctypes.data, right.ctypes.data, self.limit[min(distance, 3)],
+            best.ctypes.data, bins.ctypes.data, want.ctypes.data,
+        )  # fmt: skip
+        if n:
+            self.asked.setdefault(layer, []).append((distance, best, bins, n))
+        want = want.tolist()
+        return want[: want.index(-1)]
 
     def learn(self, layer, chosen):
-        for distance, best, bins in self.asked.pop(layer, ()):
-            np.add.at(self.seen[distance], bins, 1)
-            np.add.at(self.right[distance], bins, np.isin(best, chosen))
+        chosen = np.ascontiguousarray(chosen, np.int64)
+        for distance, best, bins, n in self.asked.pop(layer, ()):
+            self.lib.kibo_learn(best.ctypes.data, bins.ctypes.data, n, chosen.ctypes.data, len(chosen), self.seen[distance].ctypes.data, self.right[distance].ctypes.data)
 
 
 class Memory:

@@ -25,7 +25,7 @@ class Hybrid(Quant):
 
     def __init__(self, root, **options):
         self.desk, self.lost = None, False
-        self.plain = None
+        self.plain = self.early = None
         self.heard = []  # las tandas leídas: si falla la tarjeta, se repiten en la CPU
         options["memo"] = None  # lo leído no se puede guardar por tramos: las capas lineales solo conservan el resumen final
         super().__init__(root, **options)
@@ -123,6 +123,9 @@ class Hybrid(Quant):
     def forget(self):
         super().forget()
         f, self.heard = self.family, []
+        if self.early:  # una lectura que se interrumpió
+            self.early[1].exception()
+            self.early = None
         if self.seat:
             try:
                 self.card.clear()
@@ -136,7 +139,25 @@ class Hybrid(Quant):
     def memory_bytes(self, tokens):
         return super().memory_bytes(tokens) + sum(a.nbytes + b.nbytes for a, b in self.states.values())
 
+    def foresee(self, l, x):
+        """Al leer: la tarjeta empieza la atención mientras aquí se piden al disco los expertos que harán falta."""
+        n = len(x)
+        if self.seat and self.family.linear[l] and n > 1 and n % PIECE != 1:
+            w, crew = self.layers[l], self.card.crew
+            x1, d = np.ascontiguousarray(self.rms(x, w["norm1"]), np.float32), w["mixer"]
+            small = np.empty((n, 2 * d.heads), np.float32)
+            self.lib.kibo_gates3(self.engine[1], ctypes.byref(d), x1.ctypes.data, n, small.ctypes.data)
+            self.early = l, crew.submit(self.timed_gpu, crew.blend, l, x1, small)
+        super().foresee(l, x)
+
     def attention(self, l, x):
+        if self.early:
+            (_, job), self.early = self.early, None
+            try:
+                return job.result()
+            except GpuError as exc:
+                self.lose_card(str(exc))
+                raise Lost from None
         parts = [self.blend(l, x[a : a + PIECE], self.pos + a) for a in range(0, len(x), PIECE)]
         return parts[0] if len(parts) == 1 else np.concatenate(parts)
 

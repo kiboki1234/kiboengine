@@ -35,7 +35,7 @@ class HybridCrew(QuantCrew):
 
     def blend(self, l, x, small):
         """La atención lineal de la capa ``l`` para todos los tokens de ``x``."""
-        c, out = self.card, self.model.pool.take(x.shape)
+        c, out, trips = self.card, self.model.pool.take(x.shape), []
         (ask, gate), last = c.spots[l]
         for a in range(0, len(x), BATCH):
             part = np.ascontiguousarray(x[a : a + BATCH], np.float32)
@@ -47,7 +47,11 @@ class HybridCrew(QuantCrew):
             for name, threads, group, addresses, numbers in c.blending(l, n, c.small):
                 self.block(name, threads, addresses, [ctypes.c_float(v) if isinstance(v, float) else v for v in numbers], group)
             self.tile(True, c.answer, last[0], self.outs, last[1], c.wide, n, last[2])
-            self.download(out[a : a + n], self.outs)
+            trips.append(self.bring(out[a : a + n], self.outs))
+            c.lib.cuStreamQuery(None)
+        for trip in trips:
+            if trip:
+                trip.finish()
         return out
 
 

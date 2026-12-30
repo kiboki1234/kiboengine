@@ -1591,6 +1591,38 @@ static bool board_attention(const Layer& l, Bench& b) {
     return true;
 }
 
+// Los pronósticos de Lookahead, en cache.py. ``best`` y ``bins`` reciben los candidatos que faltan, con su confianza primero.
+// Devuelve cuántos son. ``want``: los que conviene pedir ya, con -1 detrás del último.
+API int kibo_guess(const float* logits, int n, int top, const uint8_t* here, int bands, const double* seen, const double* right, double limit, int64_t* best,
+                   int64_t* bins, int64_t* want) {
+    const int width = 2 * top < n ? 2 * top : n;
+    std::vector<int> order(n);
+    for (int i = 0; i < n; i++) order[i] = i;
+    std::partial_sort(order.begin(), order.begin() + width, order.end(), [&](int a, int b) { return logits[a] > logits[b] || (logits[a] == logits[b] && a < b); });
+    const float cut = (logits[order[top - 1]] + logits[order[top < width ? top : width - 1]]) / 2;
+    int count = 0, asked = 0;
+    for (int i = 0; i < width; i++) {
+        const int e = order[i];
+        if (here && here[e]) continue;
+        const float place = (logits[e] - cut) * 2 + (float)(bands / 2);
+        const int bin = place <= 0 ? 0 : place >= (float)(bands - 1) ? bands - 1 : (int)place;
+        best[count] = e, bins[count++] = bin;
+        if (right[bin] / seen[bin] > limit) want[asked++] = e;
+    }
+    want[asked] = -1;
+    return count;
+}
+API void kibo_learn(const int64_t* best, const int64_t* bins, int count, const int64_t* chosen, int top, double* seen, double* right) {
+    for (int i = 0; i < count; i++) {
+        seen[bins[i]] += 1;
+        for (int j = 0; j < top; j++)
+            if (chosen[j] == best[i]) {
+                right[bins[i]] += 1;
+                break;
+            }
+    }
+}
+
 // Cuánto pesa el experto fijo en una palabra.
 API float kibo_share(const float* x, const float* w, ptrdiff_t h) {
     float y;
@@ -1605,10 +1637,11 @@ struct Routes {
     ptrdiff_t n, rows;
     static void piece(void* arg, ptrdiff_t part) {
         const Routes& p = *(const Routes*)arg;
-        for (ptrdiff_t t = part * 8; t < p.n && t < part * 8 + 8; t++) {
-            Route one{p.r.x + t * p.r.h, p.r.w, p.r.y + t * p.rows, p.r.h};
-            for (ptrdiff_t i = 0; i < p.rows; i++) Route::piece(&one, i);
-        }
+        for (ptrdiff_t i = 0; i < p.rows; i++)  // cada fila se trae de la RAM una vez para los ocho tokens
+            for (ptrdiff_t t = part * 8; t < p.n && t < part * 8 + 8; t++) {
+                Route one{p.r.x + t * p.r.h, p.r.w, p.r.y + t * p.rows, p.r.h};
+                Route::piece(&one, i);
+            }
     }
 };
 API void kibo_routes(Engine* e, const float* x, ptrdiff_t n, ptrdiff_t h, const float* w, ptrdiff_t rows, float* y) {

@@ -26,6 +26,8 @@ int cuMemFree_v2(uint64_t p){for(int i=0;i<spots;i++)if(from[i]==p){used-=many[i
 int cuMemAlloc_v2(uint64_t*p,size_t n){if(used+n>room)return 2;used+=n;*p=(uintptr_t)malloc(n);note(*p,n);return 0;}
 int cuMemcpyHtoD_v2(uint64_t d,const void*s,size_t n){if(!inside(d,n))return 1;memcpy(M(d),s,n);return 0;}
 int cuMemHostAlloc(void**p,size_t n,unsigned f){*p=malloc(n);return 0;}
+int cuEventCreate(void**e,unsigned f){*e=(void*)3;return 0;} int cuEventRecord(void*e,void*s){return 0;} int cuEventSynchronize(void*e){return 0;}
+int cuMemcpyDtoHAsync_v2(void*d,uint64_t s,size_t n,void*q){if(!inside(s,n))return 1;memcpy(d,M(s),n);return 0;}
 int cuMemcpyHtoDAsync_v2(uint64_t d,const void*s,size_t n,void*q){if(!inside(d,n))return 1;memcpy(M(d),s,n);return 0;}
 int cuMemcpyDtoH_v2(void*d,uint64_t s,size_t n){if(!inside(s,n))return 1;memcpy(d,M(s),n);return 0;}
 // Las fases entre barreras: todos los hilos de un grupo terminan una antes de empezar la siguiente.

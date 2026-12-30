@@ -7,6 +7,7 @@ bits que la CPU, así que el resultado no depende de dónde esté cada uno.
 import ctypes
 import os
 import time
+from collections import deque
 from pathlib import Path
 from typing import NamedTuple
 
@@ -39,39 +40,97 @@ def loose(m):
                     yield one[0]
 
 
+class Trip:
+    """Una copia en marcha entre la tarjeta y la rueda."""
+
+    def __init__(self, crew, start, event):
+        self.crew, self.start, self.event, self.spot, self.data = crew, start, event, crew.pin.value + start, None
+
+    def go(self, data):
+        """``data``: a dónde va lo que llegue. None: era un envío."""
+        self.data = data
+        self.crew.card.call("cuEventRecord", self.event, None)
+        self.crew.busy.append(self)
+
+    def finish(self):
+        if self.event is None:
+            return
+        self.crew.card.call("cuEventSynchronize", self.event)
+        if self.data is not None:
+            ctypes.memmove(self.data.ctypes.data, self.spot, self.data.nbytes)
+        self.crew.marks.append(self.event)
+        self.event = self.data = None
+
+
+class Later:
+    """La salida de un experto que la tarjeta aún puede estar calculando."""
+
+    def __init__(self, crew, out, trips):
+        self.crew, self.out, self.trips = crew, out, trips
+
+    def finish(self):
+        for trip in self.trips:
+            if trip:
+                trip.finish()
+        return self.out
+
+
 class QuantCrew(Crew):
     """La tarjeta al leer un texto: muchos tokens a la vez, con los mismos bits que la CPU."""
 
-    PIN = 8 * MIB
+    PIN = 64 * MIB
     NAMES = "flip", "tilek", "silu2", "pick", "match", "weigh", "mingle"
 
     def __init__(self, card, module, desk):
         self.form = card.model.layers[0]["format"]
         super().__init__(card, module, desk)
-        self.pin, self.used = ctypes.c_void_p(), 0  # RAM que la tarjeta lee sola: de la corriente se copia a la mitad de velocidad
+        # RAM que la tarjeta lee y escribe sola. Se usa en rueda: mientras ella calcula, aquí se prepara lo siguiente.
+        self.pin, self.at, self.busy, self.marks = ctypes.c_void_p(), 0, deque(), []
         try:
             card.call("cuMemHostAlloc", ctypes.byref(self.pin), ctypes.c_size_t(self.PIN), 0)
         except (GpuError, AttributeError):
             self.pin.value = None
 
+    def region(self, size):
+        """Un tramo libre de la rueda. Si hace falta, espera a quien lo tenía."""
+        size = -(-size // 64) * 64
+        if self.at + size > self.PIN:
+            while self.busy and self.busy[0].start >= self.at:  # lo que queda hasta el final
+                self.busy.popleft().finish()
+            self.at = 0
+        while self.busy and self.at <= self.busy[0].start < self.at + size:
+            self.busy.popleft().finish()
+        trip = Trip(self, self.at, self.marks.pop() if self.marks else self.mark())
+        self.at += size
+        return trip
+
+    def mark(self):
+        event = ctypes.c_void_p()
+        self.card.call("cuEventCreate", ctypes.byref(event), 0)
+        return event
+
     def upload(self, place, data):
-        size = data.nbytes
-        if not self.pin or size > self.PIN // 2:
+        if not self.pin or data.nbytes > self.PIN // 4:
             return super().upload(place, data)
-        if self.used + size > self.PIN:
-            self.card.call("cuCtxSynchronize")
-            self.used = 0
-        data, spot = np.ascontiguousarray(data), self.pin.value + self.used
-        ctypes.memmove(spot, data.ctypes.data, size)
-        self.card.call("cuMemcpyHtoDAsync_v2", ctypes.c_uint64(place), ctypes.c_void_p(spot), ctypes.c_size_t(size), None)
-        self.used += -(-size // 64) * 64
+        data = np.ascontiguousarray(data)
+        trip = self.region(data.nbytes)
+        ctypes.memmove(trip.spot, data.ctypes.data, data.nbytes)
+        self.card.call("cuMemcpyHtoDAsync_v2", ctypes.c_uint64(place), ctypes.c_void_p(trip.spot), ctypes.c_size_t(data.nbytes), None)
+        trip.go(None)
+
+    def bring(self, data, place):
+        """Pide ``data`` sin esperar. Devuelve el viaje: ``finish`` lo termina."""
+        if not self.pin or data.nbytes > self.PIN // 4:
+            super().download(data, place)
+            return None
+        trip = self.region(data.nbytes)
+        self.card.call("cuMemcpyDtoHAsync_v2", ctypes.c_void_p(trip.spot), ctypes.c_uint64(place), ctypes.c_size_t(data.nbytes), None)
+        trip.go(data)
+        return trip
 
     def download(self, data, place):
-        if not self.pin or data.nbytes > self.PIN:
-            return super().download(data, place)
-        self.card.call("cuMemcpyDtoH_v2", self.pin, ctypes.c_uint64(place), ctypes.c_size_t(data.nbytes))
-        self.used = 0  # espera a todo lo anterior
-        ctypes.memmove(data.ctypes.data, self.pin, data.nbytes)
+        if trip := self.bring(data, place):
+            trip.finish()
 
     @classmethod
     def sizes(cls, m, shapes, desk):
@@ -103,9 +162,12 @@ class QuantCrew(Crew):
         return True
 
     def expert(self, place, x):
-        """``x``: los valores, o las filas de lo que hay en la mesa."""
+        return self.later(place, x).finish()
+
+    def later(self, place, x):
+        """Encarga un experto y no lo espera. ``x``: los valores, o las filas de lo que hay en la mesa."""
         m, turned, picked = self.model, place != self.staging, x.ndim == 1
-        out = m.pool.take((len(x), m.h))
+        out, trips = m.pool.take((len(x), m.h)), []
         gate, down = self.form >> 8 & 255, self.form >> 24 & 255
         after = place + 2 * m.i * m.h // 256 * BYTES[gate]
         for a in range(0, len(x), self.BATCH):
@@ -119,8 +181,9 @@ class QuantCrew(Crew):
             self.tile(turned, self.xs, place, self.wides, 2 * m.i, m.h, n, gate)
             self.block("silu2", m.i * n, (self.wides, self.mids), (m.i * n, m.i), 128)
             self.tile(turned, self.mids, after, self.outs, m.h, m.i, n, down)
-            self.download(out[a : a + n], self.outs)
-        return out
+            trips.append(self.bring(out[a : a + n], self.outs))
+        self.card.lib.cuStreamQuery(None)  # para que empiece ya
+        return Later(self, out, trips)
 
     def exact(self):
         """Un experto de cada formato con varios tokens, tal como llega del disco y girado, y una atención."""

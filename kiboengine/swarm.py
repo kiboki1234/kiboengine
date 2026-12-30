@@ -173,7 +173,7 @@ class Swarm(Reader):
         self.setup_rope(c)
         self.context, self.trace = context, trace
         self.turn, self.pool = (None, None, None), Pool()
-        self.look = Lookahead(look, self.top) if look else None
+        self.look = Lookahead(look, self.top, self.lib) if look else None
         self.job_kind = f.kind
         self.memo = Memo(memo, root, f.rooms()) if memo and f.kind != 4 else None
         self.longest = stretch  # tokens que se leen juntos como mucho. None: según la RAM libre
@@ -849,7 +849,7 @@ class Swarm(Reader):
                 if slot.ticket is not None and lib.kibo_wait(engine, slot.ticket) != Slot.DONE:
                     raise IOError("No se pudo leer un experto del disco")
                 gpu.store(place, parts)
-            return gpu.expert(place, data)
+            return (gpu.later if hasattr(gpu, "later") else gpu.expert)(place, data)
 
         def give_back(slot, place):
             if slot is not None and place is not None:
@@ -859,7 +859,8 @@ class Swarm(Reader):
             e, slot, place, job = queue.popleft()
             key = l, e
             try:
-                results[e] = job.result()
+                done = job.result()
+                results[e] = gpu.submit(done.finish).result() if hasattr(done, "finish") else done
             except BaseException:
                 give_back(slot, place)
                 raise
