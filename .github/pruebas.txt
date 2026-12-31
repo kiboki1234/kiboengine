@@ -1,0 +1,11 @@
+transformers==5.5.0
+accelerate==1.13.0
+safetensors>=0.7
+gguf==0.19.0
+pillow>=10
+pypdf>=5
+openpyxl>=3.1
+pypdfium2>=4.30
+zstandard>=0.23
+huggingface-hub>=1.9,<2
+pytest>=8
