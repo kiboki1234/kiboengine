@@ -1,5 +1,16 @@
 # Cambios
 
+## 0.33.0
+
+- **Qwen 3.6 35B funciona entero con el núcleo propio, sin llama.cpp**: texto e imágenes. También los demás Qwen 3.5 y 3.6 con expertos, en GGUF. Si algo falla, llama.cpp sigue de respaldo.
+- En un portátil con RTX 3050 Ti de 4 GB y 16 GB de RAM escribe unos 7,3 tokens/s, y la primera palabra de una pregunta corta tarda 3,8 segundos. En la misma sesión llama.cpp dio 4,1 y 7,3; en su mejor día, 6 y 6,2. Leer textos largos quedó parecido: 25 segundos para 2.800 tokens, frente a entre 21 y 28.
+- Con el modelo ya abierto, responder una línea sobre un dibujo, un gráfico y un recibo tardó 20, 19 y 30 segundos. Con llama.cpp, 107, 131 y 204. Son medidas de una ejecución de cada uno.
+- **Varias fotos o preguntas a la vez**: `engine.batch(...)`. Se leen juntas y cada experto se trae del disco una sola vez. Con 20 fotos pequeñas, Qwen 3.6 pasó de 11,5 a 6,8 segundos por foto y Gemma 4 de 7,9 a 6,4, con las mismas respuestas. Vale para los modelos de expertos; los densos responden de una en una.
+- El motor hace sitio en la RAM antes de leer varias fotos y elige cuántas caben.
+- Un GGUF suelto se abre con los datos que lleva dentro, sin archivos aparte.
+- La atención de Qwen 3.6 y su experto fijo van en la tarjeta con los mismos bits que en el procesador. Si la tarjeta falla a mitad de una respuesta, se continúa en el procesador.
+- Límite conocido: sin tarjeta NVIDIA, mirar una imagen con Qwen 3.6 es más lento que con llama.cpp, 59 segundos frente a 22 en una prueba con 4 hilos.
+
 ## 0.32.0
 
 - **Gemma 4 mira y lee las imágenes con el núcleo propio, sin llama.cpp.** Los 1,1 GB de la parte que ve se leen del SSD capa a capa, y en la tarjeta ocupan entre 78 y 128 MB mientras mira. Los demás modelos que ven siguen usando llama.cpp.

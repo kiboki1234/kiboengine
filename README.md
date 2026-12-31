@@ -18,7 +18,9 @@ El motor deja los pesos en el SSD y lee en cada palabra solo los que esa palabra
 | gpt-oss-20b, modo ultra | 6,5 tokens/s con 6,9 GiB de RAM |
 | Qwen3 30B en GGUF de 4 bits, 18,6 GB | Entre 4 y 6,6 tokens/s con 1,7 a 6 GiB de RAM, según la que haya libre. En modo ultra, entre 5,7 y 7,6 |
 | Qwen3-Next 80B en GGUF de 4 bits, 48 GB, con llama.cpp repartido por KiboEngine | Unos 3 tokens/s en modo ultra |
-| Qwen 3.6 35B, 22 GB, y GLM-4.7-Flash, 18 GB, también con llama.cpp | Entre 5 y 8 tokens/s |
+| Qwen 3.6 35B, 22 GB, modo ultra | Unos 7,3 tokens/s con 6,6 GiB de RAM. llama.cpp, entre 4,1 y 6 |
+| Qwen 3.6 35B leyendo una foto de 900 × 600 y respondiendo una línea | 20 s. Con llama.cpp, 107 |
+| GLM-4.7-Flash, 18 GB, con llama.cpp | Entre 5 y 8 tokens/s |
 | OLMoE 1B-7B | 5,9 tokens/s con 6,3 GiB de RAM |
 | Pasar a texto 70 segundos de voz con Whisper, sin tarjeta | 2,8 s con el básico y 9,8 s con el pequeño, que acierta más |
 | Leer una página fotografiada o escaneada con Unlimited-OCR | Entre 47 y 52 s una factura con una tabla |
@@ -36,7 +38,7 @@ KiboEngine no lo calcula todo con código propio. Usa tres caminos:
 
 | Modelos | Quién calcula | Qué pone KiboEngine |
 |---|---|---|
-| Gemma 4, gpt-oss, Qwen3 con expertos, OLMoE, Loyal, Unlimited-OCR y Whisper | Su motor propio | Todo |
+| Gemma 4, Qwen 3.5 y 3.6 con expertos, gpt-oss, Qwen3 con expertos, OLMoE, Loyal, Unlimited-OCR y Whisper | Su motor propio | Todo |
 | Las demás familias de texto en GGUF | [llama.cpp](https://github.com/ggml-org/llama.cpp), de licencia MIT | El reparto entre tarjeta, RAM y disco, los límites de memoria y la aplicación |
 | Modelos sin expertos y sin comprimir, imágenes, vídeo y 3D | PyTorch | La carga por bloques, para que quepan en poca memoria |
 
@@ -48,7 +50,7 @@ KiboEngine no lo calcula todo con código propio. Usa tres caminos:
 
 ## Qué necesitas para usarlo
 
-Para la versión 0.32.0, en un PC con Windows:
+Para la versión 0.33.0, en un PC con Windows:
 
 | | Mínimo | Recomendado |
 |---|---|---|
@@ -107,7 +109,7 @@ with Engine("models/gpt-oss-20b") as engine:
         print(text, end="", flush=True)
 ```
 
-Con un modelo que vea imágenes, como Gemma 4 26B, se le pueden enseñar: `engine.chat("¿Qué ves?", images=["foto.jpg"])`. Gemma las mira y las lee con el núcleo propio; los demás, con llama.cpp.
+Con un modelo que vea imágenes, como Gemma 4 26B o Qwen 3.6 35B, se le pueden enseñar: `engine.chat("¿Qué ves?", images=["foto.jpg"])`. Esos dos las miran y las leen con el núcleo propio; los demás, con llama.cpp. Para muchas fotos o preguntas sueltas, `engine.batch("Lee el precio", images=fotos)` las lee varias a la vez.
 
 También crea agentes: el modelo lee archivos, consulta tablas, ejecuta código o busca en Wikipedia, y pide permiso antes de cambiar algo. Admite herramientas de otros programas con MCP.
 

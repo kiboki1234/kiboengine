@@ -21,7 +21,7 @@ python -m kiboengine run MODELO --prompt "Hola"   una respuesta
 
 | Modo | Modelos | Cómo ahorra |
 |---|---|---|
-| Enjambre | gpt-oss, Qwen3-MoE, OLMoE y Gemma 4 26B | Solo lee los expertos que elige cada palabra |
+| Enjambre | gpt-oss, Qwen3-MoE, Qwen 3.5 y 3.6 con expertos, OLMoE y Gemma 4 26B | Solo lee los expertos que elige cada palabra |
 | GGUF de 4 a 6 bits | Qwen3-MoE en Q4_K, Q5_K y Q6_K | Lo mismo, con pesos que ocupan la cuarta parte. Los expertos más usados viven en la tarjeta |
 | Documentos | Unlimited-OCR | Mira la página con `vision.py` y escribe con el motor de expertos |
 | Tres valores | Loyal 6GB | Últimas capas en la GPU y las demás en la RAM |

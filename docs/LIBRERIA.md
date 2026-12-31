@@ -64,7 +64,7 @@ print(engine.chat(messages))
 
 La respuesta se recorre mientras se escribe. `reply.text` espera al final, `reply.thinking` da el razonamiento, `reply.pieces()` da los dos en orden y `reply.stats` las cifras. `engine.stop()` la detiene, también desde otro hilo.
 
-**Imágenes.** Funcionan con los modelos que tienen al lado su archivo `mmproj`, como Gemma 4 26B:
+**Imágenes.** Funcionan con los modelos que tienen al lado su archivo `mmproj`, como Gemma 4 26B y Qwen 3.6 35B:
 
 ```python
 with Engine("models/gemma-4-26B-A4B-it-qat-q4_0-gguf") as engine:
@@ -72,11 +72,29 @@ with Engine("models/gemma-4-26B-A4B-it-qat-q4_0-gguf") as engine:
     print(engine.chat("¿Qué dice este recibo?", images=["recibo.jpg"]))
 ```
 
-`engine.run` acepta lo mismo. También valen dentro de los mensajes, en el formato de OpenAI (`image_url` con `data:image/…`), y así las recibe el servidor local. Con Gemma 4 26B lo hace todo el núcleo propio. Con los demás modelos, la primera imagen de una conversación vuelve a cargar el modelo, porque la parte que ve la ejecuta llama.cpp. Necesita `pip install pillow`. Las direcciones de internet no se abren: guarda antes la imagen.
+`engine.run` acepta lo mismo. También valen dentro de los mensajes, en el formato de OpenAI (`image_url` con `data:image/…`), y así las recibe el servidor local. Con esos dos lo hace todo el núcleo propio. Con los demás modelos, la primera imagen de una conversación vuelve a cargar el modelo, porque la parte que ve la ejecuta llama.cpp. Necesita `pip install pillow`. Las direcciones de internet no se abren: guarda antes la imagen.
 
 **Una pregunta cada vez.** Si haces otra pregunta con una respuesta a medias, la anterior se corta. Si varios hilos usan el mismo motor, ponlos en cola. Un segundo motor en el mismo equipo duplica la memoria.
 
 Hay un ejemplo completo en [ejemplos/conversar.py](https://github.com/kiboki1234/kiboengine/blob/main/ejemplos/conversar.py).
+
+### Muchas fotos o preguntas sueltas
+
+`batch` lee varias juntas y da una respuesta por cada una, en orden:
+
+```python
+photos = ["1.jpg", "2.jpg", "3.jpg"]
+for photo, answer in zip(photos, engine.batch("Lee el precio", images=photos, system="Responde solo con el número")):
+    print(photo, answer.text)
+```
+
+- Cada pregunta es independiente: no ve a las demás ni continúa la conversación de `chat`.
+- Las instrucciones comunes se leen una vez por tanda, y cada experto se trae del disco una vez para todas. Después las respuestas se escriben una tras otra.
+- El motor elige cuántas caben sin quitar demasiada RAM. Se puede fijar con `at_once`.
+- También acepta una lista de preguntas: `engine.batch(["¿Qué es un átomo?", "¿Qué es una célula?"])`.
+- Los modelos que no usan el núcleo de expertos responden de una en una, con la misma función.
+
+Con 20 fotos pequeñas en un portátil con RTX 3050 Ti de 4 GB y 16 GB de RAM, Qwen 3.6 35B pasó de 11,5 a 6,8 segundos por foto y Gemma 4 26B de 7,9 a 6,4, con las mismas 20 respuestas.
 
 ## Crear un agente
 
@@ -186,10 +204,11 @@ Los modelos van en `CARPETA/models`. La dirección es `http://127.0.0.1:11500/v1
 ## Lo que falta
 
 - Servidores MCP remotos, por HTTP. Solo se admiten los que se abren en el mismo equipo.
-- Entender fotos más allá de su texto, o manejar un navegador.
+- Manejar un navegador.
+- Leer varias preguntas juntas con modelos densos: `batch` las responde de una en una.
 - Obligar al modelo a usar una herramienta: el servidor solo admite `tool_choice` con `auto` o `none`.
 - Imágenes, vídeo y 3D desde la librería.
 - La opción `stop` con textos de parada: el servidor no la tiene en cuenta.
 - La librería no resume conversaciones largas como hace la aplicación: si no caben, da un error.
 
-`Engine`, `Reply`, `Run` y `Call` son la parte que intentaremos no cambiar. El resto de los módulos puede cambiar en cualquier versión.
+`Engine`, `Reply`, `Answer`, `Run` y `Call` son la parte que intentaremos no cambiar. El resto de los módulos puede cambiar en cualquier versión.
