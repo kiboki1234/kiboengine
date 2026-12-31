@@ -283,7 +283,7 @@ def test_many_pictures_at_once(tiny, looks):
     with Engine(tiny[0], context=512) as engine:
         ask = lambda image: engine.chat([dict(role="system", content=rules), dict(role="user", content="mira")], images=[image], max_tokens=6)  # noqa: E731
         want = [ask(p).text for p in photos]
-        for at_once in (1, 2, 4):
+        for at_once in (1, 2, 4, None):
             got = list(engine.batch("mira", images=photos, system=rules, max_tokens=6, at_once=at_once))
             assert [a.text for a in got] == want and all(1 <= a.tokens <= 6 for a in got), at_once
         assert ask(photos[1]).text == want[1]  # después se conversa como siempre

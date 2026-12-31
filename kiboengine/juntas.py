@@ -1,12 +1,15 @@
 """Varias preguntas a la vez, para leer muchas fotos o textos cortos.
 
 En un modelo de expertos cuesta más traer cada experto que usarlo. Con las preguntas juntas, cada uno se trae una vez para
-todas. Y lo que tienen igual al principio, como las instrucciones, se lee una sola vez. Cada conversación conserva su propia
+todas al leer. Y lo que tienen igual al principio, como las instrucciones, se lee una sola vez. Cada conversación conserva su propia
 memoria: ninguna ve a las demás.
 """
 
+import time
+
 from .sights import spans
 
+MOST = 8  # conversaciones en una tanda
 SAME = 16  # desde cuántas palabras iguales compensa leerlas aparte
 
 
@@ -37,26 +40,49 @@ def read(model, parts):
     return out
 
 
+def how_many(model, tokens):
+    """Cuántas conversaciones de ``tokens`` conviene leer juntas: su memoria no pasa de un 1/32 de la RAM del equipo."""
+    import psutil
+
+    each = max(1, model.memory_bytes(tokens + 64))
+    return max(1, min(MOST, psutil.virtual_memory().total // 32 // each))
+
+
 def answer(model, prompts, limit, stops, picks=None, halted=lambda: False):
-    """Tokens que responde el modelo a cada una de ``prompts``. ``picks``: cómo se elige la palabra en cada una; si falta, la más probable."""
+    """Tokens que responde el modelo a cada una de ``prompts``. ``picks``: cómo se elige la palabra en cada una; si falta, la más probable.
+
+    Se leen juntas y se escriben una tras otra: escribir varias a la vez apenas ahorra, porque manda la atención de cada una.
+    """
     same, lanes, out = shared(prompts), [], [[] for _ in prompts]
     base = None
+    begin = time.perf_counter()
+
+    def choose(who, states):
+        words = [picks[i](model.scores(x[None])) for i, x in zip(who, states, strict=True)] if picks else model.words_after(states)
+        for i, word in zip(who, words, strict=True):
+            out[i].append(int(word))
+
+    more = lambda i: out[i][-1] not in stops and len(out[i]) < limit and lanes[i].pos < model.context and not halted()  # noqa: E731
     try:
+        model.make_room(sum(model.memory_bytes(len(p) + 64) for p in prompts) + (model.memory_bytes(same) if same else 0))
         if same:
             base = model.lane()
             read(model, [(base, prompts[0][:same])])
         for _ in prompts:
             lanes.append(model.lane(base))
-        states = read(model, [(own, list(p[same:])) for own, p in zip(lanes, prompts, strict=True)])
         going = list(range(len(prompts)))
-        while going:
-            words = [picks[i](model.scores(x[None])) for i, x in zip(going, states, strict=True)] if picks else model.words_after(states)
-            for i, word in zip(going, words, strict=True):
-                out[i].append(int(word))
-            going = [i for i in going if out[i][-1] not in stops and len(out[i]) < limit and lanes[i].pos < model.context]
-            if not going or halted():
-                break
-            states = model.together([(lanes[i], out[i][-1:]) for i in going])
+        choose(going, read(model, [(own, list(p[same:])) for own, p in zip(lanes, prompts, strict=True)]))
+        model.times["leer juntas"] = model.times.get("leer juntas", 0) + time.perf_counter() - begin
+        begin = time.perf_counter()
+        if base:
+            base.memory = ()
+        for i in going:
+            model.turn_to(lanes[i])
+            while more(i):
+                choose([i], model.step_alone(lanes[i], out[i][-1]))
+            lanes[i].memory = ()  # ya no hace falta: su RAM vuelve a los expertos
+        model.times["escribir juntas"] = model.times.get("escribir juntas", 0) + time.perf_counter() - begin
         return out
     finally:
+        model.turn_to(None)
         model.let_go([own for own in (base, *lanes) if own])

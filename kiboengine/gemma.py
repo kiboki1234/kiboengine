@@ -462,6 +462,10 @@ class Gemma(Sees, Swarm):
             if self.few_dense == 1:
                 self.few_dense = few
 
+    def turn_to(self, own):
+        if self.card:
+            self.card.done = 0  # lo que hay en la tarjeta es de otra conversación: se copia entero
+
     def words_after(self, states):
         return [int(self.scores(x[None]).argmax()) for x in states]
 

@@ -509,8 +509,8 @@ class SwarmChat:
                 reply = dict(role="assistant", content="".join(said), tool_calls=[c.message() for c in calls])
                 self.trail = dict(said=shape([*whole, reply]), calls=len(calls), thought=gemma and thought, tools=tools, effort=effort)
 
-    def batch(self, requests, limit, effort, sampling=None, at_once=4):
-        """Responde a varias listas de mensajes, ``at_once`` en cada pasada. Da (cuál, sus trozos, si se cortó) según terminan."""
+    def batch(self, requests, limit, effort, sampling=None, at_once=None):
+        """Responde a varias listas de mensajes, ``at_once`` en cada tanda, o las que convengan. Da (cuál, sus trozos, si se cortó) según terminan."""
         from . import juntas
         from .swarm import Lost, render
 
@@ -518,10 +518,12 @@ class SwarmChat:
             self.halted, self.seen, self.last, self.trail = False, None, None, None
             self.notes, self.covered = "", 0
             self.talk.clear()
-            for first in range(0, len(requests), at_once):
-                some = requests[first : first + at_once]
+            first = 0
+            while first < len(requests):
                 views, prompts, pictures = [], [], []
-                for messages in some:
+                for messages in requests[first : first + (at_once or juntas.MOST)]:
+                    if prompts and at_once is None and len(prompts) >= juntas.how_many(self.model, max(map(len, prompts))):
+                        break
                     if self.sight:
                         messages = self.sight.place(messages)
                         pictures += self.sight.images
@@ -531,7 +533,7 @@ class SwarmChat:
                     prompts.append(self.encode(text))
                     if len(prompts[-1]) >= self.model.context:
                         raise Full("Una de las preguntas no cabe en la memoria de la conversación")
-                picks = [sampler(sampling) for _ in some] if sampler(sampling) else None
+                picks = [sampler(sampling) for _ in prompts] if sampler(sampling) else None
                 for again in (True, False):
                     try:
                         said = juntas.answer(self.model, prompts, limit, self.talk.stops, picks, lambda: self.halted)
@@ -546,6 +548,7 @@ class SwarmChat:
                 for i, (view, tokens) in enumerate(zip(views, said, strict=True)):
                     parts = [part for token in tokens for part in (*view.add(token), *(view.rest() if token in self.talk.stops else ()))]
                     yield first + i, parts, len(tokens), tokens[-1] not in self.talk.stops
+                first += len(prompts)
                 if self.halted:
                     return
 

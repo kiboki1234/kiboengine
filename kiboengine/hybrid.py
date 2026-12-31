@@ -176,6 +176,15 @@ class Hybrid(Sees, Quant):
             raise Lost
         return out
 
+    def step_alone(self, own, token):
+        if self.lost:
+            raise Lost
+        with self.inside(own):
+            out = self.go([token])  # sin ``run``: lo que hay que repetir si falla la tarjeta no es esta conversación
+        if self.lost:
+            raise Lost
+        return out
+
     def let_go(self, lanes):
         if self.card and (homes := [own.home for own in lanes if own.home]):
             try:

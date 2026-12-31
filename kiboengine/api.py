@@ -344,14 +344,14 @@ class Engine:
         *,
         images: list | None = None,
         system: str | None = None,
-        at_once: int = 4,
+        at_once: int | None = None,
         max_tokens: int = 1024,
         effort: str = "low",
         temperature: float = 0.0,
         top_p: float = 1.0,
         seed: int | None = None,
     ) -> Iterator[Answer]:
-        """Responde a muchas preguntas o fotos sueltas, varias en cada pasada. Da un ``Answer`` por cada una, en orden.
+        """Responde a muchas preguntas o fotos sueltas, leyendo varias juntas. Da un ``Answer`` por cada una, en orden.
 
             for photo, answer in zip(photos, engine.batch("Lee el precio", images=photos)):
                 print(photo, answer.text)
@@ -359,11 +359,11 @@ class Engine:
         ``requests``  preguntas independientes, cada una como en ``chat``. Con un solo texto e ``images``, la misma para cada foto.
         ``images``    una imagen por pregunta.
         ``system``    instrucciones comunes. Se leen una sola vez para cada tanda.
-        ``at_once``   cuántas avanzan juntas. Más van más rápido y ocupan más memoria.
+        ``at_once``   cuántas se leen juntas. Sin decirlo, las que convengan a la memoria del equipo.
 
         No continúa la conversación de ``chat``. Los modelos que no usan el núcleo de expertos las responden de una en una.
         """
-        if isinstance(at_once, bool) or not isinstance(at_once, int) or at_once < 1:
+        if at_once is not None and (isinstance(at_once, bool) or not isinstance(at_once, int) or at_once < 1):
             raise ValueError("at_once debe ser un número entero, de 1 o más")
         images = None if images is None else list(images)
         if isinstance(requests, str):

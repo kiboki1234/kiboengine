@@ -73,10 +73,23 @@ def test_the_words_are_the_same(root):
         want[0] = want[0][: want[0].index(want[0][3]) + 1]
         assert juntas.answer(m, PROMPTS, 9, stop) == want
         assert juntas.answer(m, PROMPTS, 9, stop, [lambda y: y.argmax()] * 4) == want
-        assert juntas.answer(m, PROMPTS[:1], 9, stop) == want[:1]
+        assert juntas.answer(m, PROMPTS[:1], 9, stop) == want[:1] and 1 <= juntas.how_many(m, 100) <= juntas.MOST
         with pytest.raises(ValueError):
             juntas.answer(m, [RULES * 5, RULES], 9, stop)
         assert not m.lanes and m.pos == 0
+
+
+def test_the_words_are_the_same_with_the_card(root, fake):  # noqa: F811
+    fake[0].fake_set(-1, ctypes.c_double(0))
+    with open_model(root, context=300, threads=3, look=1, ahead=0, reserve_mib=0, gpu_mib=None, library=fake[1], cache_mib=20) as m:
+        want = []
+        for p in PROMPTS:
+            m.reset()
+            want.append(list(m.generate(p, 9)))
+        m.reset()
+        for _ in range(2):
+            assert juntas.answer(m, PROMPTS, 9, ()) == want and m.card
+        assert list(m.generate(PROMPTS[1], 9)) == want[1]
 
 
 def test_if_the_card_fails_it_says_so_and_can_be_repeated(tmp_path_factory, fake):  # noqa: F811

@@ -1132,7 +1132,26 @@ class Swarm(Reader):
             for m in own.memory:
                 if m is not None:
                     m.keys, m.values = m.keys.copy(), m.values.copy()
+        for m in own.memory:
+            if m is not None:
+                m.FINE = 32  # hay varias esperando: que no guarden sitio de sobra
         return own
+
+    def make_room(self, size):
+        """Suelta expertos de la RAM antes de ocupar ``size`` bytes con conversaciones."""
+        import psutil
+
+        spare = psutil.virtual_memory().available - self.reserve
+        if spare < size:
+            self.cache.shrink(self.cache.made - math.ceil((size - spare) / self.expert_bytes))
+
+    def step_alone(self, own, token):
+        """Una palabra de esa conversación por la vía rápida de escribir. Devuelve el último estado."""
+        with self.inside(own):
+            return self.run([token])
+
+    def turn_to(self, own):
+        """A partir de aquí se escribe en esa conversación, y no en otra."""
 
     def swap(self, own):
         """Cambia la conversación en curso por ``own``. Otra llamada igual las devuelve a su sitio."""
