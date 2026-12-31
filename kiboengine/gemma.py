@@ -103,6 +103,7 @@ class Gemma(Sees, Swarm):
         return {n: round(v / 1e9, 2) for n, v in zip(names, out.tolist(), strict=True)}
 
     def lose_card(self, reason):
+        self.cache  # noqa: B018 - el bucle nativo suelta las ranuras: sus sitios en la tarjeta ya no valen
         self.gpu_error = reason
         self.card.close()
         self.card = None
@@ -358,6 +359,8 @@ class Gemma(Sees, Swarm):
         memory.trim(self.pos + 1)
         b = time.perf_counter()
 
+        if loop := self.native_loop() if l == 0 or (self.loop and self.loop.held) else None:
+            return self.quick_experts(l, step, loop, soon, a, b)
         cache, chosen, ids = self.cache, self.picked[0].tolist(), self.picked
         places = {}
         if self.card and not self.card.board.broken:
@@ -410,6 +413,23 @@ class Gemma(Sees, Swarm):
         self.times["attention"] += b - a
         self.times["experts"] += time.perf_counter() - b
 
+    def quick_experts(self, l, step, loop, soon, a, b):
+        """El reparto y los expertos en el bucle nativo. Lo que él no puede hacer sigue en Python."""
+        place, board = ctypes.byref(step), step.board if self.card and not self.card.board.broken else None
+        good = loop.lib.bucle_acabar(loop.handle, place) if loop.lib.bucle_pedir(loop.handle, l, place, board, 2, soon) else -1
+        if good < 0:  # falta sitio para algún experto, o falló la tarjeta: la capa se termina en la CPU
+            if self.card and self.card.board.broken:
+                self.lose_card(f"error {self.card.board.broken} de la GPU")
+                step.board = None
+            self.hidden = self.state[None].copy()
+            mixed = np.ascontiguousarray(self.mix(l, self.feed, self.picked.copy(), self.shares.copy()), np.float32)
+            good = self.lib.kibo_layer_end(self.engine[1], place, 0, None, None, None, mixed.ctypes.data, None, 0)
+        if not good:
+            self.wipe()
+            raise IOError("No se pudo leer un experto del disco")
+        self.times["attention"] += b - a
+        self.times["experts"] += time.perf_counter() - b
+
     def run(self, tokens):
         n = len(tokens)
         self.gpu_left = 8 if n == 1 else 10**9
@@ -436,8 +456,11 @@ class Gemma(Sees, Swarm):
             if self.card:
                 self.card.done = self.pos
                 try:
-                    self.use *= 0.985
-                    self.card.refresh(self.use, self.cache)
+                    if self.loop and self.loop.held:
+                        self.loop.refresh(self.card, 0.985)
+                    else:
+                        self.use *= 0.985
+                        self.card.refresh(self.use, self.cache)
                 except GpuError as exc:
                     self.lose_card(str(exc))
             return self.rms(self.state[None], self.norm)

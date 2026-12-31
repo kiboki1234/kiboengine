@@ -50,6 +50,7 @@ class Quant(Swarm):
         super().close()
 
     def lose_card(self, reason):
+        self.cache  # noqa: B018 - el bucle nativo suelta las ranuras: sus sitios en la tarjeta ya no valen
         self.gpu_error = reason
         self.card.close()
         self.card = None
@@ -239,7 +240,37 @@ class Quant(Swarm):
         """Lo que la capa suma además de sus expertos, calculado mientras llegan del disco. None: nada."""
         return None
 
+    def quick_step(self, l, loop):
+        """``step`` con el reparto en el bucle nativo. Lo que él no puede hacer sigue en Python."""
+        step, soon, a = self.steps[l], l + 1 < self.n, time.perf_counter()
+        self.begin(l, step, soon)
+        b = time.perf_counter()
+        ready = self.card and not self.card.board.broken
+        place = ctypes.byref(step)
+        if loop.lib.bucle_pedir(loop.handle, l, place, ctypes.addressof(self.card.board) if ready else None, bool(step.g_fixed), soon):
+            more = self.meanwhile(l)
+            good = loop.lib.bucle_acabar(loop.handle, place)
+            if good < 0:
+                self.lose_card(f"error {self.card.board.broken} de la GPU")
+                step.board = None
+                good = self.in_turns(l, step)
+        else:
+            more = self.meanwhile(l)
+            good = self.in_turns(l, step)
+        self.ending(l, good, more, a, b)
+
+    def ending(self, l, good, more, a, b):
+        if good != 1:
+            self.wipe()
+            raise IOError("No se pudo leer un experto del disco")
+        if more is not None:
+            self.finish(l, more)
+        self.times["attention"] += b - a
+        self.times["experts"] += time.perf_counter() - b
+
     def step(self, l):
+        if loop := self.native_loop() if l == 0 or (self.loop and self.loop.held) else None:
+            return self.quick_step(l, loop)
         step, (lib, engine), cache = self.steps[l], self.engine, self.cache
         a = time.perf_counter()
         soon = self.look is not None and l + 1 < self.n
@@ -291,13 +322,7 @@ class Quant(Swarm):
                 self.lose_card(f"error {self.card.board.broken} de la GPU")
                 step.board = None
                 good = self.in_turns(l, step)
-        if good != 1:
-            self.wipe()
-            raise IOError("No se pudo leer un experto del disco")
-        if more is not None:
-            self.finish(l, more)
-        self.times["attention"] += b - a
-        self.times["experts"] += time.perf_counter() - b
+        self.ending(l, good, more, a, b)
 
     def before_together(self, n):
         super().before_together(n)
@@ -330,8 +355,11 @@ class Quant(Swarm):
         if self.card:
             try:
                 self.card.ready()
-                self.use *= self.slow
-                self.card.refresh(self.use, self.cache)
+                if self.loop and self.loop.held:
+                    self.loop.refresh(self.card, self.slow)
+                else:
+                    self.use *= self.slow
+                    self.card.refresh(self.use, self.cache)
             except GpuError as exc:
                 self.lose_card(str(exc))
 

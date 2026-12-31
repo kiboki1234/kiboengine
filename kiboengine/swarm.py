@@ -38,6 +38,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from . import reading, tuning
+from .bucle import Loop
 from .core.cache import ExpertCache, Forecast, Lookahead, Memory, Pool
 from .core import twin
 from .core.native import MIB, Attend, Job, native  # noqa: F401
@@ -480,6 +481,9 @@ class Swarm(Reader):
         )
 
     def close(self):
+        if self.loop:
+            self.loop.close()
+            self.loop = False
         if self.memo is not None:
             self.memo.close()
             self.memo = None
@@ -1054,6 +1058,35 @@ class Swarm(Reader):
         cache.moving.clear()
         cache.made = 0
 
+    # ----- El bucle nativo: mientras escribe, las ranuras son suyas -----
+
+    native = os.environ.get("KIBO_BUCLE") != "0"  # para comparar con el camino de Python
+    loop = None  # None: sin probar todavía. False: este modelo no lo usa
+
+    @property
+    def cache(self):
+        if self.loop and self.loop.held:
+            self.loop.release()
+        return self._cache
+
+    @cache.setter
+    def cache(self, value):
+        self._cache = value
+
+    def native_loop(self):
+        """El bucle nativo, con las ranuras ya suyas, o None."""
+        if self.loop is None:
+            try:
+                self.loop = Loop(self, FADE if self.habit else 0.87) if self.native else False
+            except ValueError:
+                self.loop = False
+        if not self.loop or not self.loop.same():
+            return None
+        if not self.loop.held:
+            self.loop.take()
+        self.loop.grow()
+        return self.loop
+
     def relieve(self):
         """Suelta caché si las demás aplicaciones necesitan la RAM y la amplía si sobra."""
         now = time.monotonic()
@@ -1066,7 +1099,11 @@ class Swarm(Reader):
         import psutil
 
         spare = psutil.virtual_memory().available - self.reserve
-        if spare < 0:
+        if self.loop and self.loop.held and spare >= 0:
+            counts = self.loop.counts
+            if spare > 640 * MIB and counts.made >= counts.limit < self.most:
+                counts.limit = min(self.most, counts.limit + 8)
+        elif spare < 0:
             self.cache.shrink(self.cache.made - math.ceil(-spare / self.expert_bytes))
         elif spare > 640 * MIB and self.cache.made >= self.cache.limit < self.most:
             self.cache.limit = min(self.most, self.cache.limit + 8)

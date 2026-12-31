@@ -344,6 +344,7 @@ class QuantCard(Card):
         self.reserve += size - before
         if size == before:
             return
+        self.model.cache  # noqa: B018 - el bucle nativo tiene que volver a mirar qué hay en la tarjeta
         self.ready()
         if size > before:
             while self.spare() < size - before + 64 * MIB and self.yield_block():

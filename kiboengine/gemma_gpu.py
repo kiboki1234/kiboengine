@@ -301,6 +301,7 @@ class Card:
 
     def yield_slot(self):
         """Devuelve a la tarjeta el sitio de un experto: uno vacío o el que menos se usa."""
+        self.model.cache  # noqa: B018 - el bucle nativo tiene que volver a mirar qué hay en la tarjeta
         if not self.free:
             if not self.items:
                 return False
