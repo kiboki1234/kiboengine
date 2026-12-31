@@ -5,6 +5,8 @@ leen del disco como en ``quant.py``. Además, cada capa tiene un experto fijo qu
 """
 
 import ctypes
+import os
+import time
 
 import numpy as np
 
@@ -30,6 +32,22 @@ class Hybrid(Sees, Quant):
         if self.seat:  # ya viven en la tarjeta
             for w in self.layers:
                 w["asks"] = w["o"] = None
+        if self.card and self.card.says:  # y la tabla de palabras: su RAM queda para expertos
+            room, self.head = self.head.nbytes // self.expert_bytes, None
+            self.cache.limit = max(self.cache.limit, min(self.most, self.cache.limit + room))
+
+    head_there = os.environ.get("KIBO_PALABRAS") != "0"  # si se intenta elegir la palabra final en la tarjeta
+
+    def scores(self, x):
+        if self.card and self.card.says:
+            t = time.perf_counter()
+            try:
+                y = self.card.scores(np.ascontiguousarray(x[0], np.float32))
+                self.times["head"] += time.perf_counter() - t
+                return y
+            except GpuError as exc:
+                self.lose_card(str(exc))
+        return super().scores(x)
 
     @staticmethod
     def card_class():
@@ -45,6 +63,8 @@ class Hybrid(Sees, Quant):
     def lose_card(self, reason):
         gone = self.seat is not None
         super().lose_card(reason)
+        if self.head is None:
+            self.head = self.packed(self.head_key)
         if gone:
             self.lost = True
             for l, w in enumerate(self.layers):

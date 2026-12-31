@@ -97,3 +97,25 @@ def test_a_failed_read_is_told_or_repeated(root):
         assert told < 13
         m.reset()
         assert np.array_equal(write(m, True, 12)[0], want)
+
+
+def test_the_last_word_is_chosen_in_the_card(tmp_path, fake):  # noqa: F811
+    """La tabla de palabras vive en la tarjeta, con los mismos bits. Si falla, vuelve a la RAM."""
+    tiny_hybrid.write(tmp_path)
+    fake[0].fake_set(-1, ctypes.c_double(0))
+    with open_model(tmp_path, context=300, threads=2, look=1, reserve_mib=0, cache_mib=20, gpu_mib=None, library=fake[1]) as m:
+        assert m.card.says and m.head is None
+        x = np.random.default_rng(3).standard_normal((1, m.h)).astype(np.float32)
+        there = m.scores(x)
+        m.lose_card("prueba")
+        assert m.head is not None and np.array_equal(m.scores(x), there)
+        m.reset()
+        want = list(m.generate(IDS[:20], 12))
+    fake[0].fake_set(-1, ctypes.c_double(0))
+    with open_model(tmp_path, context=300, threads=2, look=1, reserve_mib=0, cache_mib=20, gpu_mib=None, library=fake[1]) as m:
+        m.prefill(IDS[:20], m.run)
+        fake[0].fake_set(0, ctypes.c_double(0))  # falla justo al elegir
+        x = m.run([3])
+        m.scores(x)
+        m.reset()
+        assert m.card is None and list(m.generate(IDS[:20], 12)) == want

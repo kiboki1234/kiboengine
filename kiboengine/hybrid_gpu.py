@@ -96,6 +96,34 @@ class HybridCard(QuantCard):
         self.packet, self.back = np.empty((3 * cols + 8 * hv) // 4, np.float32), np.empty(raw, np.float32)
         self.plans = [self.plan(l) for l in range(m.n)]
         self.clear()
+        self.words()
+
+    says = None  # el encargo que da las puntuaciones de todas las palabras. None: se calculan en la CPU
+
+    def words(self):
+        """La tabla que elige la palabra final, si no le quita más de un tercio del sitio a los expertos y da los mismos bits."""
+        m, head = self.model, self.model.head
+        if not m.head_there or 3 * head.nbytes > self.spare() - self.reserve:
+            return
+        rows, cols = head.shape
+        each, place, logits = head.nbytes // rows, self.alloc(head.nbytes), self.alloc(4 * rows)
+        data, step = head.data.reshape(rows, each), 2 * self.expert_bytes // each
+        for a in range(0, rows, step):
+            part = data[a : a + step]
+            self.upload(self.staging, part)
+            self.run("flip", len(part) * each // 2, (self.staging, place), (a, len(part), rows, each // 2))
+        kept, self.keep_alive = self.keep_alive, []
+        self.says = self.pack([self.product((place, rows, head.code), self.sent, cols, logits)]), rows, logits, self.keep_alive
+        self.keep_alive, self.back = kept, np.empty(max(rows, len(self.back)), np.float32)
+        x = np.random.default_rng(5).standard_normal((1, cols)).astype(np.float32)
+        if not np.array_equal(self.scores(x[0]), m.linear(x, head)[0]):
+            self.says = None
+            for a in (place, logits):
+                self.call("cuMemFree_v2", ctypes.c_uint64(a))
+
+    def scores(self, x):
+        steps, rows, logits, _ = self.says
+        return self.errand(steps, x, rows, logits).copy()
 
     def clear(self):
         """Olvida lo leído."""
