@@ -1,9 +1,9 @@
 __version__ = "0.32.0"
-__all__ = ["Call", "Engine", "Reply", "Run", "__version__"]
+__all__ = ["Answer", "Call", "Engine", "Reply", "Run", "__version__"]
 
 
 def __getattr__(name):
-    if name in ("Call", "Engine", "Reply", "Run"):  # al usarlo, para que importar el paquete no cueste nada
+    if name in ("Answer", "Call", "Engine", "Reply", "Run"):  # al usarlo, para que importar el paquete no cueste nada
         from . import api
 
         return getattr(api, name)

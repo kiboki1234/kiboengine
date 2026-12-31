@@ -272,3 +272,27 @@ def test_which_models_it_reads(tiny, tmp_path):
         assert bool(mirar.own(folder)) == there
     (tmp_path / "config.json").write_text(json.dumps(dict(model_type="gpt_oss")))
     assert mirar.own(tmp_path) is None
+
+
+def test_many_pictures_at_once(tiny, looks):
+    """La misma respuesta que de una en una, y por la librería."""
+    from kiboengine import Engine
+
+    rules = "Lee la etiqueta y responde solo con el precio. " * 2
+    photos = [Image.new("RGB", (336, 480), (r, 0, 0)) for r in (10, 90, 200)]
+    with Engine(tiny[0], context=512) as engine:
+        ask = lambda image: engine.chat([dict(role="system", content=rules), dict(role="user", content="mira")], images=[image], max_tokens=6)  # noqa: E731
+        want = [ask(p).text for p in photos]
+        for at_once in (1, 2, 4):
+            got = list(engine.batch("mira", images=photos, system=rules, max_tokens=6, at_once=at_once))
+            assert [a.text for a in got] == want and all(1 <= a.tokens <= 6 for a in got), at_once
+        assert ask(photos[1]).text == want[1]  # después se conversa como siempre
+        assert [str(a) for a in engine.batch(["hola", "mira"], max_tokens=4)] == [engine.chat(t, max_tokens=4).text for t in ("hola", "mira")]
+        assert list(engine.batch([])) == []
+        for wrong in (dict(at_once=0), dict(images=photos), dict(max_tokens=0), dict(effort="x")):
+            with pytest.raises(ValueError):
+                engine.batch(["a", "b"], **wrong)
+        source = engine.batch("mira", images=photos, max_tokens=3, at_once=1)
+        next(source)
+        source.close()  # se puede dejar a medias
+        assert engine.chat("hola", max_tokens=4).text is not None

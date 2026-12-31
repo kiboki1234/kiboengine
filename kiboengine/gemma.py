@@ -441,13 +441,38 @@ class Gemma(Sees, Swarm):
                 except GpuError as exc:
                     self.lose_card(str(exc))
             return self.rms(self.state[None], self.norm)
-        self.ahead_of = None
+        x = self.through(x)
+        self.pos += n
+        return self.rms(x[-1:], self.norm)
+
+    OWNED = "pos", "memory", "images"
+
+    def lane(self, before=None):
+        own = super().lane(before)
+        own.images = ()
+        return own
+
+    def together(self, parts):
+        few = self.few_dense
+        if getattr(self, "given", False):  # la parte fija no está en la RAM: también las palabras sueltas van a la tarjeta
+            self.few_dense = 1
+        try:
+            return super().together(parts)
+        finally:
+            if self.few_dense == 1:
+                self.few_dense = few
+
+    def words_after(self, states):
+        return [int(self.scores(x[None]).argmax()) for x in states]
+
+    def through(self, x):
+        n, self.ahead_of = len(x), None
         for l, w in enumerate(self.layers):
             if self.card:
                 self.card.touch()
             a = time.perf_counter()
             self.foresee(l, x)
-            x += self.rms(self.attention(l, self.rms(x, w["attn_norm"])), w["post_attention_norm"])
+            x += self.rms(self.heed(l, self.rms(x, w["attn_norm"])), w["post_attention_norm"])
             self.hidden = x[-1:]
             ids, top = self.family.choose(self.route(l, x))
             if n == 1:
@@ -463,8 +488,7 @@ class Gemma(Sees, Swarm):
             self.relieve()
             if self.progress and n > 1:
                 self.progress(l + 1, self.n)
-        self.pos += n
-        return self.rms(x[-1:], self.norm)
+        return x
 
     def scores(self, x):
         t = time.perf_counter()

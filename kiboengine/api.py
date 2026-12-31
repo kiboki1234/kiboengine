@@ -128,6 +128,16 @@ class Reply:
         )
 
 
+class Answer:
+    """Una respuesta de ``batch``, ya completa."""
+
+    def __init__(self, text, thinking, tokens, limited):
+        self.text, self.thinking, self.tokens, self.limited = text, thinking, tokens, limited
+
+    def __str__(self):
+        return self.text
+
+
 class Run:
     """Una tarea en marcha: el modelo pide herramientas, se ejecutan y sigue hasta responder.
 
@@ -327,6 +337,67 @@ class Engine:
                 self._reply._drop()
             self._reply = Reply(self._chat.answer(messages, max_tokens, effort, None, chosen, cards or None), max_tokens, self._filled)
             return self._reply
+
+    def batch(
+        self,
+        requests: list[str | list[dict]] | str,
+        *,
+        images: list | None = None,
+        system: str | None = None,
+        at_once: int = 4,
+        max_tokens: int = 1024,
+        effort: str = "low",
+        temperature: float = 0.0,
+        top_p: float = 1.0,
+        seed: int | None = None,
+    ) -> Iterator[Answer]:
+        """Responde a muchas preguntas o fotos sueltas, varias en cada pasada. Da un ``Answer`` por cada una, en orden.
+
+            for photo, answer in zip(photos, engine.batch("Lee el precio", images=photos)):
+                print(photo, answer.text)
+
+        ``requests``  preguntas independientes, cada una como en ``chat``. Con un solo texto e ``images``, la misma para cada foto.
+        ``images``    una imagen por pregunta.
+        ``system``    instrucciones comunes. Se leen una sola vez para cada tanda.
+        ``at_once``   cuántas avanzan juntas. Más van más rápido y ocupan más memoria.
+
+        No continúa la conversación de ``chat``. Los modelos que no usan el núcleo de expertos las responden de una en una.
+        """
+        if isinstance(at_once, bool) or not isinstance(at_once, int) or at_once < 1:
+            raise ValueError("at_once debe ser un número entero, de 1 o más")
+        images = None if images is None else list(images)
+        if isinstance(requests, str):
+            requests = [requests] * (len(images) if images is not None else 1)
+        requests = list(requests)
+        if images is not None and len(images) != len(requests):
+            raise ValueError("Hace falta una imagen por pregunta")
+        asked = [_messages(r, None if images is None else images[i]) for i, r in enumerate(requests)]
+        if system:
+            asked = [[dict(role="system", content=system), *m] for m in asked]
+        if not self.accepts_images and any(m.get("images") for some in asked for m in some):
+            raise ValueError(f"{self.model.name} no puede ver imágenes: le falta su archivo mmproj, junto al modelo")
+        if effort not in EFFORTS:
+            raise ValueError(f"effort debe ser uno de estos: {', '.join(EFFORTS)}")
+        if isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or max_tokens < 1:
+            raise ValueError("max_tokens debe ser un número entero, de 1 o más")
+        chosen = sampling.check(temperature, top_p, seed)
+        options = dict(max_tokens=max_tokens, effort=effort, temperature=temperature, top_p=top_p, seed=seed)
+        return self._batch(asked, at_once, max_tokens, effort, chosen, options)
+
+    def _batch(self, asked, at_once, max_tokens, effort, chosen, options):
+        if not self._chat.together(any(m.get("images") for some in asked for m in some)):
+            for messages in asked:
+                reply = self.chat(messages, **options)
+                yield Answer(reply.text, reply.thinking, reply.stats["tokens"], reply.stats["limited"])
+            return
+        with self._turn:
+            if self._closed:
+                raise RuntimeError("El motor está cerrado")
+            if self._reply:
+                self._reply._drop()
+            for _, parts, tokens, cut in self._chat.batch(asked, max_tokens, effort, chosen, at_once):
+                said = {kind: "".join(what for k, what in parts if k == kind) for kind in ("text", "think")}
+                yield Answer(said["text"], said["think"], tokens, cut)
 
     def _cards(self, tools):
         cards, functions = tools_.read_tools(tools or [])

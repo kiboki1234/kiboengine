@@ -30,7 +30,10 @@ import threading
 import time
 from collections import OrderedDict, deque
 from concurrent.futures import wait
+from contextlib import contextmanager
+from copy import copy
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -48,6 +51,10 @@ BULK = 24  # Tokens de un experto a partir de los cuales compensa enviarlo a la 
 DENSE = 64  # Lo mismo para las matrices de atención.
 FADE = 0.93  # lo que recuerda la RAM de cada palabra escrita a la siguiente
 HABIT = 0.2  # peso de un texto leído frente a lo aprendido al escribir. Elegido con rutas grabadas de gpt-oss-120b
+
+
+class Lost(Exception):
+    """La tarjeta falló y se llevó el resumen de lo leído."""
 
 
 def yarn(cfg):
@@ -1066,7 +1073,10 @@ class Swarm(Reader):
 
     def forward(self, tokens):
         """Procesa ``tokens`` y devuelve los logits del último."""
-        x = self.run(tokens)
+        return self.scores(self.run(tokens))
+
+    def scores(self, x):
+        """Las puntuaciones de todas las palabras para un estado."""
         t = time.perf_counter()
         if self.head is None:  # solo quien pide todas las puntuaciones necesita la matriz completa
             self.head = self.view(self.head_key)
@@ -1078,11 +1088,7 @@ class Swarm(Reader):
         """Procesa ``tokens`` y devuelve la palabra más probable, la misma que ``forward(...).argmax()``."""
         if self.output is None:
             return int(self.forward(tokens).argmax())
-        x = self.run(tokens)
-        t = time.perf_counter()
-        out = self.output.best(np.ascontiguousarray(x[0], np.float32))
-        self.times["head"] += time.perf_counter() - t
-        return out
+        return self.words_after(self.run(tokens))[0]
 
     def run(self, tokens):
         """Pasa ``tokens`` por todas las capas y devuelve el último estado normalizado."""
@@ -1090,13 +1096,19 @@ class Swarm(Reader):
         self.gpu_left = 8 if n == 1 else 10**9  # copias a la GPU por token
         if not n or self.pos + n > self.context:
             raise ValueError("La entrada supera el contexto")
-        x = self.embedding(tokens)
+        x = self.through(self.embedding(tokens))
+        self.pos += n
+        return self.rms(x[-1:], self.norm)
+
+    def through(self, x):
+        """Todas las capas para las palabras de ``x``. Con ``lanes``, son de varias conversaciones."""
+        n = len(x)
         for l, w in enumerate(self.layers):
             if self.gpu is not None:
                 self.gpu.touch()
             a = time.perf_counter()
             self.foresee(l, x)
-            x += self.attention(l, self.rms(x, w["norm1"]))
+            x += self.heed(l, self.rms(x, w["norm1"]))
             b = time.perf_counter()
             self.hidden = x[-1:]
             x += self.mixture(l, self.rms(x, w["norm2"]))
@@ -1105,8 +1117,89 @@ class Swarm(Reader):
             self.relieve()
             if self.progress and n > 1:
                 self.progress(l + 1, self.n)
-        self.pos += n
-        return self.rms(x[-1:], self.norm)
+        return x
+
+    # ----- Varias conversaciones a la vez: cada una con su memoria y los expertos para todas -----
+
+    lanes = ()  # [(conversación, primera fila, última + 1)] de la pasada en curso
+    OWNED = "pos", "memory"  # lo que tiene cada conversación
+
+    def lane(self, before=None):
+        """La memoria de una conversación aparte. ``before``: empieza como esa otra, sin volver a leerla."""
+        own = SimpleNamespace(pos=0, memory=self.family.memory())
+        if before:
+            own.pos, own.memory = before.pos, [copy(m) for m in before.memory]
+            for m in own.memory:
+                if m is not None:
+                    m.keys, m.values = m.keys.copy(), m.values.copy()
+        return own
+
+    def swap(self, own):
+        """Cambia la conversación en curso por ``own``. Otra llamada igual las devuelve a su sitio."""
+        for name in self.OWNED:
+            mine = getattr(self, name)
+            setattr(self, name, getattr(own, name))
+            setattr(own, name, mine)
+
+    @contextmanager
+    def inside(self, own):
+        self.swap(own)
+        try:
+            yield
+        finally:
+            self.swap(own)
+
+    def heed(self, l, x):
+        """La atención. Cada conversación solo se ve a sí misma."""
+        if not self.lanes:
+            return self.attention(l, x)
+        out = []
+        for own, a, b in self.lanes:
+            with self.inside(own):
+                out.append(self.attention(l, x[a:b]))
+        return np.concatenate(out)
+
+    def settle_in(self, tokens):
+        """Lo que la conversación en curso necesita saber de ``tokens`` antes de leerlos."""
+
+    def let_go(self, lanes):
+        """Devuelve lo que ocupaban esas conversaciones fuera de la RAM."""
+
+    def before_together(self, n):
+        self.gpu_left = 8 if n <= len(self.lanes) else 10**9
+
+    def together(self, parts):
+        """Avanza varias conversaciones en una pasada: cada experto se trae una vez para todas.
+
+        ``parts``: [(memoria de ``lane``, tokens), …]. Devuelve el último estado de cada una, normalizado.
+        """
+        xs, lanes, at = [], [], 0
+        for own, tokens in parts:
+            if not tokens or own.pos + len(tokens) > self.context:
+                raise ValueError("La entrada supera el contexto")
+            with self.inside(own):
+                xs.append(self.embedding(tokens))
+                self.settle_in(tokens)
+            lanes.append((own, at, at + len(tokens)))
+            at += len(tokens)
+        self.lanes = lanes
+        try:
+            self.before_together(at)
+            x = self.through(np.concatenate(xs))
+        finally:
+            self.lanes = ()
+        for own, a, b in lanes:
+            own.pos += b - a
+        return self.rms(x[[b - 1 for _, _, b in lanes]], self.norm)
+
+    def words_after(self, states):
+        """La palabra más probable tras cada estado."""
+        if self.output is None:
+            return [int(self.scores(x[None]).argmax()) for x in states]
+        t = time.perf_counter()
+        out = [self.output.best(np.ascontiguousarray(x, np.float32)) for x in states]
+        self.times["head"] += time.perf_counter() - t
+        return out
 
     def stretch(self):
         """Tokens de una entrada que se leen de una vez. Con todos juntos, cada experto se lee del disco una sola vez."""
@@ -1117,7 +1210,7 @@ class Swarm(Reader):
 
     def note(self, l, memory, start, n):
         """La capa ``l`` ya tiene las claves y los valores de ``n`` tokens desde ``start``."""
-        if self.memo is not None:
+        if self.memo is not None and not self.lanes:
             t = time.perf_counter()
             self.memo.note(l, memory, start, n)
             self.detail["guardar"] += time.perf_counter() - t

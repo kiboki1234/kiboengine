@@ -299,6 +299,42 @@ class Quant(Swarm):
         self.times["attention"] += b - a
         self.times["experts"] += time.perf_counter() - b
 
+    def before_together(self, n):
+        super().before_together(n)
+        if n > len(self.lanes):
+            self.fresh = True
+        else:
+            self.fill_card()
+
+    def together(self, parts):
+        self.ahead_of, self.reading = None, True
+        try:
+            out = super().together(parts)
+        finally:
+            self.reading = False
+        if all(len(tokens) == 1 for _, tokens in parts):
+            self.refresh_card()
+        return out
+
+    def fill_card(self):
+        """Tras leer, los expertos más usados pasan de la RAM a la tarjeta."""
+        if self.fresh and self.card and self.card.free:
+            try:
+                self.card.ready()
+                self.card.fill(self.use, self.cache)
+            except GpuError as exc:
+                self.lose_card(str(exc))
+        self.fresh = False
+
+    def refresh_card(self):
+        if self.card:
+            try:
+                self.card.ready()
+                self.use *= self.slow
+                self.card.refresh(self.use, self.cache)
+            except GpuError as exc:
+                self.lose_card(str(exc))
+
     def run(self, tokens):
         self.ahead_of = None
         if len(tokens) != 1 or self.trace:
@@ -309,13 +345,7 @@ class Quant(Swarm):
                 self.reading = False
         if self.pos >= self.context:
             raise ValueError("La entrada supera el contexto")
-        if self.fresh and self.card and self.card.free:
-            try:
-                self.card.ready()
-                self.card.fill(self.use, self.cache)
-            except GpuError as exc:
-                self.lose_card(str(exc))
-        self.fresh = False
+        self.fill_card()
         self.state[:] = self.embedding(tokens)[0]
         angle = np.float32(self.pos) * self.inv
         turn = (np.cos(angle) * self.rope_scale).astype(np.float32), (np.sin(angle) * self.rope_scale).astype(np.float32)
@@ -326,11 +356,5 @@ class Quant(Swarm):
             self.step(l)
             self.relieve()
         self.pos += 1
-        if self.card:
-            try:
-                self.card.ready()
-                self.use *= self.slow
-                self.card.refresh(self.use, self.cache)
-            except GpuError as exc:
-                self.lose_card(str(exc))
+        self.refresh_card()
         return self.rms(self.state[None], self.norm)

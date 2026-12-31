@@ -509,6 +509,46 @@ class SwarmChat:
                 reply = dict(role="assistant", content="".join(said), tool_calls=[c.message() for c in calls])
                 self.trail = dict(said=shape([*whole, reply]), calls=len(calls), thought=gemma and thought, tools=tools, effort=effort)
 
+    def batch(self, requests, limit, effort, sampling=None, at_once=4):
+        """Responde a varias listas de mensajes, ``at_once`` en cada pasada. Da (cuál, sus trozos, si se cortó) según terminan."""
+        from . import juntas
+        from .swarm import Lost, render
+
+        with self.using:
+            self.halted, self.seen, self.last, self.trail = False, None, None, None
+            self.notes, self.covered = "", 0
+            self.talk.clear()
+            for first in range(0, len(requests), at_once):
+                some = requests[first : first + at_once]
+                views, prompts, pictures = [], [], []
+                for messages in some:
+                    if self.sight:
+                        messages = self.sight.place(messages)
+                        pictures += self.sight.images
+                    text = render(self.root, native(messages, self.harmony, self.marks), effort, None)
+                    gemma = self.model.family.kind == 2
+                    views.append(ChannelCalls(self.tok) if self.harmony else ThoughtCalls(self.tok, text) if gemma else TextCalls(self.tok, text))
+                    prompts.append(self.encode(text))
+                    if len(prompts[-1]) >= self.model.context:
+                        raise Full("Una de las preguntas no cabe en la memoria de la conversación")
+                picks = [sampler(sampling) for _ in some] if sampler(sampling) else None
+                for again in (True, False):
+                    try:
+                        said = juntas.answer(self.model, prompts, limit, self.talk.stops, picks, lambda: self.halted)
+                        break
+                    except Lost:  # la tarjeta falló: se repite entero en el procesador
+                        self.talk.clear()
+                        if not again:
+                            raise
+                if self.sight:
+                    self.sight.images = pictures
+                    self.sight.forget()
+                for i, (view, tokens) in enumerate(zip(views, said, strict=True)):
+                    parts = [part for token in tokens for part in (*view.add(token), *(view.rest() if token in self.talk.stops else ()))]
+                    yield first + i, parts, len(tokens), tokens[-1] not in self.talk.stops
+                if self.halted:
+                    return
+
     def next_text(self, text, effort):
         from .swarm import next_turn
 

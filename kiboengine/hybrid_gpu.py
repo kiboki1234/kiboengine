@@ -106,6 +106,47 @@ class HybridCard(QuantCard):
                 self.upload(state, zero[: self.wide * self.model.family.state])
                 self.upload(past, zero[: 3 * self.both])
 
+    # ----- El resumen de otras conversaciones -----
+
+    def sizes(self):
+        """Por capa lineal: bytes del resumen y de los últimos tokens de la convolución."""
+        return 4 * self.wide * self.model.family.state, 12 * self.both
+
+    def home(self, before=None):
+        """Sitio para el resumen de otra conversación. ``before``: el de la que copia. Devuelve lo que ``move`` intercambia."""
+        sizes = self.sizes()
+        room = sum(-(-s // 256) * 256 for s in sizes)
+        self.lend(self.loans.get("charlas", 0) + room * len(self.homes), "charlas")
+        base = self.alloc(room * len(self.homes))
+        homes, plans, kept, mine = {}, list(self.plans), self.keep_alive, self.homes
+        for i, (l, (conv, norm, *_)) in enumerate(mine.items()):
+            state = base + i * room
+            homes[l] = conv, norm, state, state + room - -(-sizes[1] // 256) * 256
+            for source, target, size in zip(before[0][l][2:] if before else (0, 0), homes[l][2:], sizes, strict=True):
+                part = np.zeros(size // 4, np.float32)
+                if before:
+                    self.call("cuMemcpyDtoH_v2", ctypes.c_void_p(part.ctypes.data), ctypes.c_uint64(source), ctypes.c_size_t(size))
+                self.upload(target, part)
+        self.homes, self.keep_alive = homes, []
+        try:
+            for l in homes:
+                plans[l] = self.plan(l)
+            return homes, plans, self.keep_alive, base
+        finally:
+            self.homes, self.keep_alive = mine, kept
+
+    def move(self, home):
+        """Pone en uso ese resumen y devuelve el que había."""
+        before = self.homes, self.plans, self.keep_alive, home[3]
+        self.homes, self.plans, self.keep_alive = home[:3]
+        return before
+
+    def vacate(self, homes):
+        self.ready()
+        for *_, base in homes:
+            self.call("cuMemFree_v2", ctypes.c_uint64(base))
+        self.lend(0, "charlas")
+
     def expert(self, w):
         """El experto fijo de una capa, en la misma forma que los demás."""
         parts = [w[k][0] for k in ("fixed_gate", "fixed_up", "fixed_down")]

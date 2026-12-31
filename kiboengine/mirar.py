@@ -248,6 +248,12 @@ class Seeing:
             self.chat, self.looking = self.make(), False
             raise
 
+    def together(self, pictures):
+        """Si el motor propio puede atender varias preguntas en cada pasada."""
+        if self.looking or self.blind or (pictures and not getattr(self.chat, "sight", None)):
+            return False
+        return hasattr(self.chat, "batch") and hasattr(self.chat.model, "lane")
+
     def answer(self, messages, *rest, **more):
         self.look(any(m.get("images") for m in messages))
         said = False

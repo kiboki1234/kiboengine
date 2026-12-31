@@ -12,13 +12,10 @@ from .core.native import Dense3, Layer
 from .core.store import Packed
 from .quant import Quant
 from .sights import CELLS, Sees, spans
+from .swarm import Lost
 from .swarm_gpu import GpuError
 
 PIECE = 512  # tokens que pasan juntos por una atención
-
-
-class Lost(Exception):
-    """La tarjeta falló y se llevó el resumen de lo leído."""
 
 
 class Hybrid(Sees, Quant):
@@ -127,7 +124,7 @@ class Hybrid(Sees, Quant):
 
     def forget(self):
         super().forget()
-        f, self.heard = self.family, []
+        self.heard = []
         self.places, self.turned = None, 0  # sitios de las palabras de esta lectura, y el de la próxima
         if self.early:  # una lectura que se interrumpió
             self.early[1].exception()
@@ -138,9 +135,53 @@ class Hybrid(Sees, Quant):
             except GpuError as exc:
                 self.lose_card(str(exc))
         self.lost = False
-        both = (2 * f.state_groups + f.state_heads) * f.state
         # Por capa lineal: los tres últimos tokens de la convolución y el resumen de cada cabeza.
-        self.states = {l: (np.zeros((3, both), np.float32), np.zeros((f.state_heads, f.state, f.state), np.float32)) for l in range(self.n) if f.linear[l]}
+        self.states = self.blank()
+
+    def blank(self):
+        f = self.family
+        both = (2 * f.state_groups + f.state_heads) * f.state
+        return {l: (np.zeros((3, both), np.float32), np.zeros((f.state_heads, f.state, f.state), np.float32)) for l in range(self.n) if f.linear[l]}
+
+    # ----- Varias conversaciones a la vez: el resumen de cada una vive en la tarjeta, si la atención está allí -----
+
+    OWNED = "pos", "memory", "images", "states", "places", "turned"
+
+    def lane(self, before=None):
+        own = super().lane(before)
+        own.images, own.places, own.turned = (), None, before.turned if before else 0
+        own.states = {l: (a.copy(), b.copy()) for l, (a, b) in before.states.items()} if before else self.blank()
+        own.home = None
+        if self.seat:
+            try:
+                own.home = self.card.home(before and before.home)
+            except GpuError as exc:
+                self.lose_card(str(exc))
+                raise Lost from None
+        return own
+
+    def swap(self, own):
+        super().swap(own)
+        if own.home and self.card:
+            own.home = self.card.move(own.home)
+
+    def settle_in(self, tokens):
+        self.places, self.turned = self.place(tokens)
+
+    def together(self, parts):
+        if self.lost:
+            raise Lost
+        out = super().together(parts)
+        if self.lost:
+            raise Lost
+        return out
+
+    def let_go(self, lanes):
+        if self.card and (homes := [own.home for own in lanes if own.home]):
+            try:
+                self.card.vacate(homes)
+            except GpuError as exc:
+                self.lose_card(str(exc))
 
     def memory_bytes(self, tokens):
         return super().memory_bytes(tokens) + sum(a.nbytes + b.nbytes for a, b in self.states.values())
@@ -148,7 +189,7 @@ class Hybrid(Sees, Quant):
     def foresee(self, l, x):
         """Al leer: la tarjeta empieza la atención mientras aquí se piden al disco los expertos que harán falta."""
         n = len(x)
-        if self.seat and self.family.linear[l] and n > 1 and n % PIECE != 1:
+        if self.seat and not self.lanes and self.family.linear[l] and n > 1 and n % PIECE != 1:
             w, crew = self.layers[l], self.card.crew
             x1, d = np.ascontiguousarray(self.rms(x, w["norm1"]), np.float32), w["mixer"]
             small = np.empty((n, 2 * d.heads), np.float32)

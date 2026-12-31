@@ -290,7 +290,7 @@ class QuantCard(Card):
             b.watch = self.vigil.handle
         self.here = np.zeros((m.n, m.experts), bool)
         self.items, self.free, self.hits, self.copies = {}, [], 0, 0
-        self.blocks, self.loan = [], 0  # [(primer sitio, cuántos)], y bytes prestados a la vista
+        self.blocks, self.loans = [], {}  # [(primer sitio, cuántos)], y bytes prestados a cada cual
         # Sitio para leer textos: va antes que los expertos, que se quedan con todo lo demás.
         desk = min(reading.DESK // 2, 6 * MIB + 64 * m.context * m.d)
         free, total = ctypes.c_size_t(), ctypes.c_size_t()
@@ -334,15 +334,19 @@ class QuantCard(Card):
             self.free += [place + i * self.expert_bytes for i in range(n)]
             room -= n
 
-    def lend(self, size):
-        """Aparta ``size`` bytes para la vista, o los recupera con 0."""
-        before, self.loan = self.loan, size
+    @property
+    def loan(self):
+        return sum(self.loans.values())
+
+    def lend(self, size, who="vista"):
+        """Aparta ``size`` bytes para ``who``, o los recupera con 0."""
+        before, self.loans[who] = self.loans.get(who, 0), size
         self.reserve += size - before
         if size == before:
             return
         self.ready()
         if size > before:
-            while self.spare() < size + 64 * MIB and self.yield_block():
+            while self.spare() < size - before + 64 * MIB and self.yield_block():
                 pass
         else:
             self.settle()
