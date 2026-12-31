@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from conftest import FMA
 
 from kiboengine import swarm
 from kiboengine.core import store
@@ -41,7 +42,7 @@ def fake(tmp_path_factory):
     if not shutil.which("gcc"):
         pytest.skip("Sin compilador para el controlador simulado")
     path = tmp_path_factory.mktemp("cuda") / "fake.so"
-    flags = ["-O2", "-ffp-contract=off", "-mfma", "-shared", "-fPIC", "-w"]
+    flags = ["-O2", "-ffp-contract=off", *FMA, "-shared", "-fPIC", "-w"]
     subprocess.run(["gcc", *flags, "-o", str(path), str(HERE / "fake_cuda.c")], check=True)
     return path
 

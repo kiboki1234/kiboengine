@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from conftest import FMA
 
 from kiboengine.core.native import native
 
@@ -167,7 +168,7 @@ def fake(tmp_path_factory):
     if not shutil.which("gcc"):
         pytest.skip("Sin compilador para el controlador simulado")
     out = tmp_path_factory.mktemp("cuda") / "fake.so"
-    subprocess.run(["gcc", "-O2", "-ffp-contract=off", "-mfma", "-shared", "-fPIC", "-w", "-o", str(out), str(Path(__file__).with_name("fake_cuda.c"))], check=True)
+    subprocess.run(["gcc", "-O2", "-ffp-contract=off", *FMA, "-shared", "-fPIC", "-w", "-o", str(out), str(Path(__file__).with_name("fake_cuda.c"))], check=True)
     lib = ctypes.CDLL(str(out))
     lib.fake_set(-1, ctypes.c_double(0))
     return lib, str(out)

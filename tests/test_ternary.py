@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import FMA
 
 pytest.importorskip("gguf")
 
@@ -28,7 +29,7 @@ def tiny(tmp_path_factory):
 @pytest.fixture(scope="module")
 def fake(tmp_path_factory):
     out = tmp_path_factory.mktemp("cuda") / "fake.so"
-    flags = ["-O2", "-ffp-contract=off", "-mfma", "-shared", "-fPIC", "-w"]
+    flags = ["-O2", "-ffp-contract=off", *FMA, "-shared", "-fPIC", "-w"]
     subprocess.run(["gcc", *flags, "-o", str(out), str(Path(__file__).with_name("fake_cuda.c"))], check=True)
     lib = ctypes.CDLL(str(out))
     return lambda fail=-1: lib.fake_set(fail, ctypes.c_double(0)), str(out)

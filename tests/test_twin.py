@@ -1,5 +1,6 @@
 """Copia parcial en un segundo disco: mismas respuestas, reparto real y tolerancia a fallos."""
 
+import os
 import json
 
 import numpy as np
@@ -48,6 +49,8 @@ def test_a_missing_or_foreign_copy_is_ignored(made):
 
 
 def test_losing_the_second_disk_falls_back_to_the_original(made):
+    if os.name == "nt":
+        pytest.skip("Windows no deja recortar un archivo que está abierto")
     root, words = made
     twin.make(root / "model", root / "otro", 10**9, say=lambda _: None)
     with small(root / "model", cache_mib=0, ahead=0) as m:

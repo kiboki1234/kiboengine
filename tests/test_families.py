@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import FMA
 
 torch = pytest.importorskip("torch")
 tr = pytest.importorskip("transformers", minversion="5.5")
@@ -94,7 +95,7 @@ def test_gpu_does_not_change_a_bit(pair, room, tmp_path, monkeypatch):
         pytest.skip("Sin compilador para el controlador simulado")
     root, _ = pair
     fake = tmp_path / "fake.so"
-    flags = ["-O2", "-ffp-contract=off", "-mfma", "-shared", "-fPIC", "-w"]
+    flags = ["-O2", "-ffp-contract=off", *FMA, "-shared", "-fPIC", "-w"]
     subprocess.run(["gcc", *flags, "-o", str(fake), str(Path(__file__).parent / "fake_cuda.c")], check=True)
     ctypes.CDLL(str(fake)).fake_set(-1, ctypes.c_double(0))
     monkeypatch.setattr(swarm, "Gpu", partial(Gpu, library=str(fake)))
@@ -117,7 +118,7 @@ def test_long_texts_with_the_attention_in_the_card(pair, tmp_path, monkeypatch):
         pytest.skip("Sin compilador para el controlador simulado")
     root, _ = pair
     fake = tmp_path / "fake.so"
-    flags = ["-O2", "-ffp-contract=off", "-mfma", "-shared", "-fPIC", "-w"]
+    flags = ["-O2", "-ffp-contract=off", *FMA, "-shared", "-fPIC", "-w"]
     subprocess.run(["gcc", *flags, "-o", str(fake), str(Path(__file__).parent / "fake_cuda.c")], check=True)
     ctypes.CDLL(str(fake)).fake_set(-1, ctypes.c_double(0))
     monkeypatch.setattr(swarm, "Gpu", partial(Gpu, library=str(fake)))

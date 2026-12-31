@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import FMA
 
 pytest.importorskip("gguf")
 pytest.importorskip("transformers", minversion="5.5")
@@ -50,7 +51,7 @@ def test_same_scores_as_transformers(tiny):
 
 def test_gpu_gives_the_same_bits(tiny, tmp_path, monkeypatch):
     fake = tmp_path / "fake.so"
-    flags = ["-O2", "-ffp-contract=off", "-mfma", "-shared", "-fPIC", "-w"]
+    flags = ["-O2", "-ffp-contract=off", *FMA, "-shared", "-fPIC", "-w"]
     subprocess.run(["gcc", *flags, "-o", str(fake), str(Path(__file__).with_name("fake_cuda.c"))], check=True)
     out = []
     monkeypatch.setattr(swarm, "Gpu", partial(swarm.Gpu, library=str(fake)))
@@ -65,7 +66,7 @@ def test_gpu_gives_the_same_bits(tiny, tmp_path, monkeypatch):
 @pytest.fixture(scope="module")
 def fake(tmp_path_factory):
     out = tmp_path_factory.mktemp("cuda") / "fake.so"
-    flags = ["-O2", "-ffp-contract=off", "-mfma", "-shared", "-fPIC", "-w"]
+    flags = ["-O2", "-ffp-contract=off", *FMA, "-shared", "-fPIC", "-w"]
     subprocess.run(["gcc", *flags, "-o", str(out), str(Path(__file__).with_name("fake_cuda.c"))], check=True)
     return ctypes.CDLL(str(out)), str(out)
 

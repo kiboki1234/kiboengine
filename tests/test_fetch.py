@@ -31,7 +31,10 @@ class Hub(BaseHTTPRequestHandler):
 
     def do_GET(self):  # noqa: N802
         if "/resolve/" not in self.path:
-            body = json.dumps(dict(id="a/b", sha=SHA, siblings=[dict(rfilename="pesos.safetensors", size=len(DATA))])).encode()
+            said = dict(id="a/b", sha=SHA, siblings=[dict(rfilename="pesos.safetensors", size=len(DATA))])
+            if "/tree/" in self.path:  # así lo pregunta huggingface_hub en sus versiones nuevas
+                said = [dict(type="file", oid="b" * 40, size=len(DATA), path="pesos.safetensors", lfs=dict(oid="b" * 64, size=len(DATA), pointerSize=134), xetHash="c" * 64)]
+            body = json.dumps(said).encode()
             return self.answer(body, Content_Type="application/json") and self.wfile.write(body)
         begin = int(self.headers.get("Range", "bytes=0-").split("=")[1].split("-")[0])
         part = DATA[begin:]

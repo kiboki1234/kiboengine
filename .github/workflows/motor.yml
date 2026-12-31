@@ -39,4 +39,4 @@ jobs:
           pip install --no-deps -e .
       - name: Probar
         shell: bash
-        run: python -m pytest -q -rs --durations=15
+        run: python -m pytest -q -rfE --tb=short --durations=15

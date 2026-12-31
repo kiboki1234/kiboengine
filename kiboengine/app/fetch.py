@@ -27,6 +27,7 @@ def offline(exc):
 
 def main():
     os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+    # Desde la 1.20, o antes, huggingface_hub tampoco continúa por HTTP: por eso se usa una anterior a la 1.17.
     # hf_xet vacía al reanudar los archivos que estaban a medias. Por HTTP se sigue desde el último byte.
     os.environ["HF_HUB_DISABLE_XET"] = "1"
     from huggingface_hub import HfApi, snapshot_download

@@ -9,6 +9,7 @@ from pathlib import Path
 
 import psutil
 
+from ..core.native import ARM
 from .jobs import HIDDEN
 
 PROGRAM = Path(__file__).parents[1] / ("_micro.exe" if os.name == "nt" else "_micro")
@@ -48,6 +49,8 @@ class Micro:
             if self.running or self.app.busy():
                 raise ValueError("Espera a que termine el trabajo en curso")
             folder, _ = self.app.library.ready(name, "enjambre")
+            if ARM:
+                raise ValueError("KiboMicro aún no trae su programa para procesadores ARM. Se puede compilar desde la carpeta micro")
             if not PROGRAM.exists():
                 raise ValueError("Falta el programa de KiboMicro")
             self.app.unload()  # los dos leerían del mismo disco a la vez

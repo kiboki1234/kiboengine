@@ -629,6 +629,8 @@ def test_measuring_the_computer_gives_a_report_to_share(client, monkeypatch):
 
 
 def test_electricity_is_measured_or_declared_unknown(tmp_path, monkeypatch):
+    if os.name == "nt":
+        pytest.skip("La herramienta de mentira es un guion de Linux")
     from kiboengine.app import bench, energy
 
     assert energy.package({"RAPL_Package0_PKG": 15000.0, "RAPL_Package0_Core0_CORE": 4000.0, "_Total": 19000.0}) == 15
@@ -712,6 +714,8 @@ def test_opening_another_version_replaces_the_one_that_is_idle(tmp_path, monkeyp
 
 
 def test_experimental_section_continues_a_sentence(client, tmp_path):
+    if platform.machine().lower() in ("arm64", "aarch64"):
+        pytest.skip("KiboMicro viene compilado para x86")
     pytest.importorskip("torch")
     pytest.importorskip("transformers", minversion="5.5")
     from test_swarm import fixture

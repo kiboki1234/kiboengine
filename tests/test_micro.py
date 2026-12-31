@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import FMA
 
 pytest.importorskip("torch")
 pytest.importorskip("transformers", minversion="5.5")
@@ -21,7 +22,7 @@ def made(tmp_path_factory):
         pytest.skip("Sin compilador")
     root = tmp_path_factory.mktemp("micro")
     program = root / "kibo_micro"
-    flags = ["-std=c11", "-O2", "-mfma", "-ffp-contract=off", "-Wall", "-Wextra", "-Werror"]
+    flags = ["-std=c11", "-O2", *FMA, "-ffp-contract=off", "-Wall", "-Wextra", "-Werror"]
     subprocess.run(["gcc", *flags, "-o", program, ROOT / "micro/main.c", ROOT / "micro/kibo_micro.c", "-lm"], check=True)
     fixture(root / "model")
     build(root / "model", root / "m.kibo", 64)
