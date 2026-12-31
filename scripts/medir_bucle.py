@@ -34,19 +34,14 @@ def main():
         engine.chat(ASK, max_tokens=a.tokens, temperature=0).text  # noqa: B018 - la primera carga expertos: no cuenta
         for turn in range(2 * a.rounds):
             native = turn % 4 in (1, 2)  # Python, nativo, nativo, Python: ninguno va siempre primero
-            model.cache  # noqa: B018 - suelta las ranuras antes de cambiar
-            model.native, model.loop = native, None if native and not model.loop else model.loop
-            if not native and model.loop:
-                kept, model.loop = model.loop, False
+            model.native = native
             begin = {k: v for k, v in model.times.items()}
             misses = model.cache.misses
             reply = engine.chat(ASK, max_tokens=a.tokens, temperature=0)
             texts.add(reply.text)
-            worked = bool(model.loop and model.loop.held)
+            worked = bool(model.loop and model.loop.held)  # antes de mirar la caché, que la devuelve a Python
             row = dict(nativo=native, trabajo=worked, velocidad=reply.stats["speed"], primera=reply.stats["first_s"], tokens=reply.stats["tokens"], fallos=model.cache.misses - misses)
             row["partes"] = {k: round(v - begin.get(k, 0), 2) for k, v in model.times.items()}
-            if not native and model.loop is False and "kept" in locals():
-                model.loop = kept
             rows.append(row)
             print("nativo" if native else "Python", {k: v for k, v in row.items() if k != "nativo"}, flush=True)
             out.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")

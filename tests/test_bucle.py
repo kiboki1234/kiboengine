@@ -53,8 +53,9 @@ def test_same_bits_and_same_books(root, fake, card, cache):  # noqa: F811
             assert not (m.loop and m.loop.held) and not c.busy
             assert len(c.items) + len(c.free) + len(c.leaving) == c.made <= c.limit
             assert [tuple(k) for k in np.argwhere(c.items.here).tolist()] == sorted(c.items) and all(s.parts[0] is not None for s in c.items.values())
-            more, _ = write(m, not native, 20)  # se puede cambiar de uno a otro a mitad
-            again, _ = write(m, native, 20)
+            more, other = write(m, not native, 20)  # se puede cambiar de uno a otro a mitad
+            again, back = write(m, native, 20)
+            assert other != native and back == native
             c = m.cache
             seen.append((out, more, again, m.score.sum() + m.use.sum(), c.hits + c.misses + (m.card.hits if card else 0)))
     for a, b in zip(*seen, strict=True):

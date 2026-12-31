@@ -1075,9 +1075,11 @@ class Swarm(Reader):
 
     def native_loop(self):
         """El bucle nativo, con las ranuras ya suyas, o None."""
+        if not self.native:
+            return None
         if self.loop is None:
             try:
-                self.loop = Loop(self, FADE if self.habit else 0.87) if self.native else False
+                self.loop = Loop(self, FADE if self.habit else 0.87)
             except ValueError:
                 self.loop = False
         if not self.loop or not self.loop.same():
