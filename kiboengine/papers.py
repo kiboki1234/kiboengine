@@ -14,7 +14,7 @@ from . import tuning
 from .core.gguf import header
 from .core.store import gguf_file
 
-FORMAT = 2  # cambia si cambia lo que se escribe
+FORMAT = 3  # cambia si cambia lo que se escribe
 WORDS = r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?LETRAS+|\p{N}| ?[^\s\p{L}MARCAS\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+"
 SPLITS = {  # cómo parte el texto cada vocabulario antes de buscar sus trozos
     "qwen2": WORDS.replace("LETRAS", r"\p{L}").replace("MARCAS", ""),
@@ -33,7 +33,7 @@ def qwen35moe(get):
         linear_conv_kernel_dim=get("ssm.conv_kernel"), linear_key_head_dim=get("ssm.state_size"), linear_value_head_dim=get("ssm.state_size"),
         linear_num_key_heads=get("ssm.group_count"), linear_num_value_heads=get("ssm.time_step_rank"),
         layer_types=["linear_attention" if (i + 1) % gap else "full_attention" for i in range(layers)],
-        rope_parameters=dict(rope_type="default", rope_theta=get("rope.freq_base"), partial_rotary_factor=turned / get("attention.key_length")),
+        rope_parameters=dict(rope_type="default", rope_theta=get("rope.freq_base"), partial_rotary_factor=turned / get("attention.key_length"), mrope_section=list(get("rope.dimension_sections", (11, 11, 10))[:3])),
     )  # fmt: skip
 
 

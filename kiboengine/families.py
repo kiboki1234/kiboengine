@@ -336,6 +336,7 @@ class Qwen35Moe(PackedQwen3Moe):
             raise ValueError("Qwen3.5 con expertos solo se admite en GGUF, con pesos Q4_K, Q5_K, Q6_K o Q8_0")
         Qwen35.mixing(self, c)
         self.shared = c.get("shared_expert_intermediate_size") or self.inner
+        self.sections = (c.get("rope_parameters") or {}).get("mrope_section") or (11, 11, 10)
         if self.shared % 256 or self.state_heads * self.state % 256:
             raise ValueError("Dimensiones no admitidas por el motor nativo")
 

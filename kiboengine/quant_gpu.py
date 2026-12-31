@@ -290,6 +290,7 @@ class QuantCard(Card):
             b.watch = self.vigil.handle
         self.here = np.zeros((m.n, m.experts), bool)
         self.items, self.free, self.hits, self.copies = {}, [], 0, 0
+        self.blocks, self.loan = [], 0  # [(primer sitio, cuántos)], y bytes prestados a la vista
         # Sitio para leer textos: va antes que los expertos, que se quedan con todo lo demás.
         desk = min(reading.DESK // 2, 6 * MIB + 64 * m.context * m.d)
         free, total = ctypes.c_size_t(), ctypes.c_size_t()
@@ -319,17 +320,51 @@ class QuantCard(Card):
         """Reparte entre los expertos la memoria que queda por encima de la reserva."""
         free, total = ctypes.c_size_t(), ctypes.c_size_t()
         self.call("cuMemGetInfo_v2", ctypes.byref(free), ctypes.byref(total))
-        room = min((free.value - self.reserve) // self.expert_bytes, self.model.n * self.model.experts)
+        have = sum(n for _, n in self.blocks)
+        room = min((free.value - self.reserve) // self.expert_bytes, self.model.n * self.model.experts - have)
         if self.model.gpu_mib:
-            room = min(room, self.model.gpu_mib * MIB // self.expert_bytes)
+            room = min(room, self.model.gpu_mib * MIB // self.expert_bytes - have)
         while room > 0:
             n = min(room, GROUP)
             try:
                 place = self.alloc(n * self.expert_bytes)
             except GpuError:
                 break  # otra aplicación tomó memoria entretanto
+            self.blocks.append((place, n))
             self.free += [place + i * self.expert_bytes for i in range(n)]
             room -= n
+
+    def lend(self, size):
+        """Aparta ``size`` bytes para la vista, o los recupera con 0."""
+        before, self.loan = self.loan, size
+        self.reserve += size - before
+        if size == before:
+            return
+        self.ready()
+        if size > before:
+            while self.spare() < size + 64 * MIB and self.yield_block():
+                pass
+        else:
+            self.settle()
+        self.slots = sum(n for _, n in self.blocks)
+        self.used = self.slots * self.expert_bytes
+
+    def yield_block(self):
+        """Devuelve a la tarjeta el bloque de sitios cuyos expertos se usan menos."""
+        if not self.blocks:
+            return False
+        use, owner = self.model.use, {place: key for key, place in self.items.items()}
+        each = self.expert_bytes
+        inside = lambda block: [owner[p] for p in range(block[0], block[0] + block[1] * each, each) if p in owner]  # noqa: E731
+        block = min(self.blocks, key=lambda b: sum(float(use[k]) for k in inside(b)))
+        for key in inside(block):
+            self.here[key] = False
+            del self.items[key]
+        first, last = block[0], block[0] + block[1] * each
+        self.free = [p for p in self.free if not first <= p < last]
+        self.blocks.remove(block)
+        self.call("cuMemFree_v2", ctypes.c_uint64(first))
+        return True
 
     def put(self, place, parts):
         """Gira las tres matrices: compuerta y valor quedan como una sola, y detrás la salida."""

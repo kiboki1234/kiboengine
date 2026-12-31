@@ -13,10 +13,10 @@ void fake_set(int f, double s) { fail = f; launches = 0; skew = s; used = 0; roo
 int cuInit(unsigned f){return 0;} int cuDeviceGet(int*d,int i){*d=0;return 0;}
 int cuCtxCreate_v2(void**c,unsigned f,int d){*c=(void*)1;return 0;} int cuCtxDestroy_v2(void*c){used=0;return 0;}
 int cuModuleLoadData(void**m,const char*p){*m=(void*)2;return strstr(p,".entry kibo_row(")?0:218;}
-static const char* names[] = {"", "kibo_row", "kibo_lanes", "kibo_dense", "kibo_fold", "kibo_gate", "kibo_silu", "kibo_row4", "kibo_lanes4", "kibo_gelu", "kibo_flip", "kibo_flat4", "kibo_flat6", "kibo_heads", "kibo_keep", "kibo_score", "kibo_peak", "kibo_soft", "kibo_blend", "kibo_shrink", "kibo_crowd", "kibo_narrow", "kibo_tall", "kibo_lanes_tall", "kibo_vigil", "kibo_turn3", "kibo_walk1", "kibo_walk2", "kibo_bytes3", "kibo_trit4", "kibo_fold3", "kibo_add3", "kibo_slim3", "kibo_conv3", "kibo_delta3", "kibo_close3", "kibo_asks3", "kibo_leave3", "kibo_flat3", "kibo_tile0", "kibo_tile1", "kibo_tile2", "kibo_tile3", "kibo_match", "kibo_weigh", "kibo_mingle", "kibo_tile4", "kibo_crowdk", "kibo_narrowk", "kibo_tilek", "kibo_silu2", "kibo_split", "kibo_settle", "kibo_join", "kibo_slender", "kibo_stir", "kibo_recall", "kibo_level", "kibo_drift", "kibo_seal", "kibo_pick"};
+static const char* names[] = {"", "kibo_row", "kibo_lanes", "kibo_dense", "kibo_fold", "kibo_gate", "kibo_silu", "kibo_row4", "kibo_lanes4", "kibo_gelu", "kibo_flip", "kibo_flat4", "kibo_flat6", "kibo_heads", "kibo_keep", "kibo_score", "kibo_peak", "kibo_soft", "kibo_blend", "kibo_shrink", "kibo_crowd", "kibo_narrow", "kibo_tall", "kibo_lanes_tall", "kibo_vigil", "kibo_turn3", "kibo_walk1", "kibo_walk2", "kibo_bytes3", "kibo_trit4", "kibo_fold3", "kibo_add3", "kibo_slim3", "kibo_conv3", "kibo_delta3", "kibo_close3", "kibo_asks3", "kibo_leave3", "kibo_flat3", "kibo_tile0", "kibo_tile1", "kibo_tile2", "kibo_tile3", "kibo_match", "kibo_weigh", "kibo_mingle", "kibo_tile4", "kibo_crowdk", "kibo_narrowk", "kibo_tilek", "kibo_silu2", "kibo_split", "kibo_settle", "kibo_join", "kibo_slender", "kibo_stir", "kibo_recall", "kibo_level", "kibo_drift", "kibo_seal", "kibo_pick", "kibo_tile5", "kibo_poise", "kibo_allot", "kibo_bulge", "kibo_hoard"};
 int cuCtxSynchronize(void){return 0;}
 int cuCtxSetCurrent(void*c){return 0;} int cuStreamQuery(void*s){return 0;}
-int cuModuleGetFunction(void**f,void*m,const char*n){for(int i=1;i<61;i++)if(!strcmp(n,names[i])){*f=(void*)(uintptr_t)i;return 0;}return 500;}
+int cuModuleGetFunction(void**f,void*m,const char*n){for(int i=1;i<66;i++)if(!strcmp(n,names[i])){*f=(void*)(uintptr_t)i;return 0;}return 500;}
 int cuMemGetInfo_v2(size_t*f,size_t*t){*f=room-used;*t=room;return 0;}
 // Como la de verdad: rechaza copias que se salen de lo reservado.
 static uint64_t from[65536]; static size_t many[65536]; static int spots=0;
@@ -110,6 +110,11 @@ int cuLaunchKernel(void*f,unsigned gx,unsigned gy,unsigned gz,unsigned bx,unsign
   case 37: EACH(leave3(i,P(0),P(1),P(2),N(3),N(4)))
   case 38: EACH(flat3(i,P(0),P(1),P(2),P(3),N(4),N(5)))
   case 39: case 40: case 41: case 42: if(bx!=TILE)return 1; tiles((int)(uintptr_t)f-39,gx,P(0),P(1),P(2),P(3),P(4),N(5),N(6),N(7)); return 0;
+  case 61: if(bx!=TILE)return 1; tiles(HALF,gx,P(0),P(1),P(2),P(3),P(4),N(5),N(6),N(7)); return 0;
+  case 62: EACH(poise(i,P(0),P(1),P(2),N(3),N(4),R(5)))
+  case 63: EACH(allot(i,P(0),P(1),P(2),P(3),N(4),N(5),N(6),N(7),N(8)))
+  case 64: EACH(bulge(i,P(0),P(1),N(2),N(3)))
+  case 65: EACH(hoard(i,P(0),P(1),P(2),N(3),N(4)))
   case 46: if(bx!=TILE)return 1; tiles(TALL,gx,P(0),P(1),P(2),P(3),P(4),N(5),N(6),N(7)); return 0;
   case 43: if(bx!=TILE)return 1; match(gx,P(0),P(1),P(2),N(3),N(4),N(5),N(6),N(7),N(8),N(9),N(10),N(11)); return 0;
   case 44: if(bx!=TILE)return 1; weigh(gx,P(0),P(1),P(2),N(3),N(4),N(5),N(6),N(7),N(8),*(float*)p[9]); return 0;

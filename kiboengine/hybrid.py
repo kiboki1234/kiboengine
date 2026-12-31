@@ -11,6 +11,7 @@ import numpy as np
 from .core.native import Dense3, Layer
 from .core.store import Packed
 from .quant import Quant
+from .sights import CELLS, Sees, spans
 from .swarm_gpu import GpuError
 
 PIECE = 512  # tokens que pasan juntos por una atención
@@ -20,7 +21,7 @@ class Lost(Exception):
     """La tarjeta falló y se llevó el resumen de lo leído."""
 
 
-class Hybrid(Quant):
+class Hybrid(Sees, Quant):
     card = None
 
     def __init__(self, root, **options):
@@ -63,6 +64,10 @@ class Hybrid(Quant):
         f = self.family
         self.rope_scale = 1.0
         self.inv = np.float32(1) / np.float32(f.theta) ** (np.arange(0, f.turn, 2, dtype=np.float32) / f.turn)
+        # Cada giro sigue uno de los tres números del sitio de una palabra: orden, fila o columna. En el texto los tres son iguales.
+        self.side = np.zeros(len(self.inv), np.int64)
+        for k in (1, 2):
+            self.side[k : 3 * f.sections[k] : 3] = k
 
     def matrix(self, name, shape):
         if self.files.info.get(name, (0, 0, ()))[2] != shape:
@@ -123,6 +128,7 @@ class Hybrid(Quant):
     def forget(self):
         super().forget()
         f, self.heard = self.family, []
+        self.places, self.turned = None, 0  # sitios de las palabras de esta lectura, y el de la próxima
         if self.early:  # una lectura que se interrumpió
             self.early[1].exception()
             self.early = None
@@ -203,7 +209,11 @@ class Hybrid(Quant):
             memory = self.memory[l]
             d.at = memory.room(start, n)
             d.keys, d.values, d.room = memory.keys.ctypes.data, memory.values.ctypes.data, memory.keys.shape[1]
-            angle = np.arange(start, start + n, dtype=np.float32)[:, None] * self.inv
+            if self.places is None:
+                angle = np.arange(start, start + n, dtype=np.float32)[:, None] * self.inv
+            else:
+                first = start - self.pos
+                angle = np.ascontiguousarray(self.places[first : first + n, self.side]) * self.inv  # escoger columnas las deja giradas en la memoria
             cos, sin = np.cos(angle), np.sin(angle)
             d.cos, d.sin = cos.ctypes.data, sin.ctypes.data
             if n > 1:  # comparar muchos con muchos también puede ir a la tarjeta
@@ -245,18 +255,42 @@ class Hybrid(Quant):
         self.lib.kibo_picks(self.engine[1], logits.ctypes.data, len(x), self.experts, self.top, ids.ctypes.data, share.ctypes.data)
         return self.mix(l, x, ids, share) + self.fixed(l, x)
 
+    def embedding(self, tokens):
+        return self.mixed(tokens, super().embedding)
+
+    def place(self, tokens):
+        """Los tres números del sitio de cada palabra. Las casillas de una imagen comparten orden, y detrás se sigue por su lado mayor."""
+        out, at = np.empty((len(tokens), 3), np.float32), self.turned
+        last = 0
+        for a, b in (*spans(tokens), (len(tokens), len(tokens))):
+            out[last:a] = np.arange(at, at + a - last, dtype=np.float32)[:, None]
+            at += a - last
+            if b > a:
+                rows, cols = self.shapes[tokens[a] // CELLS]
+                cell = np.asarray(tokens[a:b]) % CELLS
+                out[a:b] = np.stack([np.zeros(b - a), cell // cols, cell % cols], 1) + at
+                at += max(rows, cols)
+            last = b
+        return out, at
+
+    def go(self, tokens):
+        self.places, after = self.place(tokens)
+        out = super().run(tokens)
+        self.turned = after
+        return out
+
     def run(self, tokens):
         try:
             if self.lost:
                 raise Lost
-            out = super().run(tokens)
+            out = self.go(tokens)
             if self.lost:
                 raise Lost
         except Lost:  # todo desde el principio, en la CPU y con las mismas tandas
             before = self.heard
             self.forget()
             for some in (*before, tokens):
-                out = super().run(some)
+                out = self.go(some)
             self.heard = before
         self.heard.append(list(tokens))
         return out

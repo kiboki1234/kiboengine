@@ -3,7 +3,7 @@
 Muchos modelos de texto se publican con una segunda pieza, un GGUF «mmproj», que convierte una imagen en algo que el modelo
 entiende.
 
-- Con Gemma 4 lo hace todo el motor propio: calcula la vista (``gemma_vision.py``) y lee el resultado en el sitio de las palabras: ``Sight``.
+- Con Gemma 4 y Qwen 3.6 lo hace todo el motor propio: calcula la vista (``gemma_vision.py`` y ``qwen_vision.py``) y lee el resultado en el sitio de las palabras: ``Sight``.
 - Con los demás modelos, la primera imagen de una conversación abre el modelo entero en llama.cpp: ``Seeing``.
 """
 
@@ -18,11 +18,16 @@ import uuid
 from pathlib import Path
 
 from .core.store import gguf_file
-from .gemma_vision import GemmaVision, readable
+from .gemma_vision import GemmaVision
+from .qwen_vision import QwenVision
 
 SIDE, MOST = 1600, 8  # píxeles del lado mayor y cuántas imágenes caben en un mensaje
 START = "data:image/"
 SHORT = re.compile("OutOfDeviceMemory|mtmd chunk|failed to allocate", re.IGNORECASE)  # a la tarjeta le faltó memoria
+
+
+# Por modelo: con qué mira y las marcas que rodean una imagen en el texto.
+VIEWS = {"gemma4_text": (GemmaVision, ("<|image>", "<image|>")), "qwen3_5_moe_text": (QwenVision, ("<|vision_start|>", "<|vision_end|>"))}
 
 
 class Blind(RuntimeError):
@@ -48,13 +53,16 @@ def eyes(root):
 def own(root):
     """La pieza que ve, si el motor propio puede leer sus imágenes, o None."""
     try:
-        text = json.loads((Path(root) / "config.json").read_text(encoding="utf-8")).get("text_config") or {}
-        if text.get("model_type") != "gemma4_text" or not text.get("num_experts"):
+        from .papers import papers
+
+        config = json.loads((papers(root) / "config.json").read_text(encoding="utf-8"))
+        text = config.get("text_config") or config
+        if text.get("model_type") not in VIEWS or not text.get("num_experts"):
             return None
         path, piece = gguf_file(root), eyes(root)
         if path is None or piece is None:
             return None
-        sight = readable(piece)
+        sight = VIEWS[text["model_type"]][0].read(piece)
     except (ValueError, OSError, AttributeError, KeyError, TypeError):
         return None
     return piece if sight and sight["out"] == text["hidden_size"] else None
@@ -127,8 +135,9 @@ class Sight:
     def __init__(self, model, tok, found, tell):
         self.model, self.tok, self.tell = model, tok, tell
         self.mark, self.images, self.known = f"KIBO-IMAGEN-{uuid.uuid4().hex}-", [], {}
-        self.eyes, self.used, self.took = GemmaVision(model, found), 0, 0  # took: segundos en mirar la última
-        self.edges = [tok.token_to_id(n) for n in ("<|image>", "<image|>")]
+        view, marks = VIEWS["gemma4_text" if QwenVision.read(found) is None else "qwen3_5_moe_text"]
+        self.eyes, self.used, self.took = view(model, found), 0, 0  # took: segundos en mirar la última
+        self.edges = [tok.token_to_id(n) for n in marks]
         if None in self.edges:
             raise ValueError("El vocabulario del modelo no tiene las marcas de imagen")
 
@@ -159,7 +168,7 @@ class Sight:
 
             begin = time.monotonic()
             seen = self.look(Image.open(io.BytesIO(base64.b64decode(image.split(",", 1)[1]))).convert("RGB"))
-            self.known[name] = self.model.show(name, seen)
+            self.known[name] = self.model.show(name, seen, self.eyes.grid)
             self.took = time.monotonic() - begin
         self.used = time.monotonic()
         return self.known[name]

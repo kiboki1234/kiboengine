@@ -56,6 +56,7 @@ def readable(path):
 class Bench:
     """La vista en la tarjeta. La imagen entra una vez y solo sale al final; por el camino solo llegan los pesos de cada capa."""
 
+    scale = 1  # entre qué se dividen los parecidos de la atención
     BATCH = 256  # trozos de imagen por tanda en los productos anchos
 
     def __init__(self, card, wide, inner, heads, n):
@@ -65,7 +66,7 @@ class Bench:
         self.asks = min(n, (desk - 1024) // row // 32 * 32)  # preguntas por tanda en la atención
         if self.asks < min(n, 32):
             raise GpuError("La imagen es demasiado grande para la tarjeta")
-        sizes = dict(ask=6 * wide * wide, out=2 * wide * wide, up=4 * inner * wide, down=2 * wide * inner, norms=4 * (4 * wide + 3 * self.d))
+        sizes = self.weights()
         sizes |= dict(x=4 * n * wide, a=4 * n * wide, b=4 * n * wide, parts=12 * n * wide, turn=4 * n * self.d)
         sizes |= dict(wides=4 * batch * max(3 * wide, 2 * inner), mids=4 * batch * inner)
         self.size = sum(-(-s // 256) * 256 for s in sizes.values())
@@ -82,6 +83,11 @@ class Bench:
         self.sinks = self.crew.desk
         self.inverse = self.sinks + 4 * self.asks
         self.scores = self.sinks + -(-8 * self.asks // 256) * 256
+
+    def weights(self):
+        """Bytes de los pesos de una capa."""
+        wide, inner = self.wide, self.inner
+        return dict(ask=6 * wide * wide, out=2 * wide * wide, up=4 * inner * wide, down=2 * wide * inner, norms=4 * (4 * wide + 3 * self.d))
 
     def begin(self, x, cos, sin):
         self.crew.upload(self.at["x"], x)
@@ -143,7 +149,7 @@ class Bench:
                 m, skip = min(each, n - t), 4 * t * d
                 blocks = -(-m // 32)
                 crew.block("match", 256 * blocks * -(-n // 64), (q + skip, k, self.scores), (m, n, wide, d, each, last, 0, 1, 0))
-                crew.block("weigh", 256 * blocks, (self.scores, self.sinks, self.inverse), (m, wide, each, last, 0, 0, ctypes.c_float(1)))
+                crew.block("weigh", 256 * blocks, (self.scores, self.sinks, self.inverse), (m, wide, each, last, 0, 0, ctypes.c_float(self.scale)))
                 crew.block("mingle", 256 * -(-m // 128) * -(-d // 64), (self.scores, self.inverse, v, self.at["b"] + h * step + skip), (m, n, wide, d, each, last, 0, 0))
 
     def close(self):
@@ -155,9 +161,11 @@ class GemmaVision:
     """``model``: el motor de texto, que presta sus hilos y su tarjeta. ``path``: el archivo ``mmproj``."""
 
     EARLY = 3  # capas que se leen por adelantado
+    bench_class, read, size = Bench, staticmethod(readable), staticmethod(shape)
+    grid = None  # casillas a lo alto y a lo ancho, si el modelo lo necesita
 
     def __init__(self, model, path):
-        self.model, self.path, self.set = model, Path(path), readable(path)
+        self.model, self.path, self.set = model, Path(path), self.read(path)
         self.bench, self.error = None, ""
         self.times = {}  # segundos de cada parte en la última imagen
         model.number(self.path)  # se abre aquí, antes de que lean varios hilos a la vez
@@ -167,7 +175,7 @@ class GemmaVision:
         """Tensores enteros, leídos a la vez y sin pasar por la caché del sistema."""
         info = self.set["info"]
         found = [info[n + ".weight"] if n + ".weight" in info else info[n] for n in names]
-        kinds = [dict(BF16=np.uint16, F32=np.float32)[kind] for _, _, kind in found]
+        kinds = [dict(BF16=np.uint16, F16=np.float16, F32=np.float32)[kind] for _, _, kind in found]
         places = [(self.path, at, math.prod(size) * np.dtype(k).itemsize) for (at, size, _), k in zip(found, kinds, strict=True)]
         out = []
         for part, (_, size, _), kind in zip(self.model.pull(places), found, kinds, strict=True):
@@ -201,7 +209,7 @@ class GemmaVision:
         if self.bench or self.error or card is None or card.crew is None:
             return
         try:
-            self.bench = Bench(card, self.set["wide"], self.set["inner"], self.set["heads"], n)
+            self.bench = self.bench_class(card, self.set["wide"], self.set["inner"], self.set["heads"], n)
         except GpuError as exc:
             self.error = str(exc)
 
@@ -262,7 +270,7 @@ class GemmaVision:
 
     def look(self, image):
         """``image``: imagen de Pillow en RGB. [casillas, ancho del modelo]"""
-        w, h = shape(*image.size, self.set["patch"] * self.set["merge"])
+        w, h = self.size(*image.size, self.set["patch"] * self.set["merge"])
         self.ready(w * h // self.set["patch"] ** 2)
         try:
             return self.see(image)
@@ -288,23 +296,28 @@ class GemmaVision:
                     coming.append(self.fetch(self.layer, l + self.EARLY))
                 if bench:
                     m.card.touch()  # sin trabajo seguido la tarjeta se duerme y cuesta más despertarla
-                    self.on_card("capas", bench.layer, matrices, norms, len(x), m.eps)
+                    self.on_card("capas", bench.layer, matrices, norms, len(x), s.get("eps") or m.eps)
                 else:
                     self.layer_here(x, matrices, norms, turns)
             if bench:
                 x = self.on_card("bajar", bench.give)
         finally:
             wait([f for f in coming if not f.cancel()])
+        out = self.finish(x, rows, cols)
+        if not np.isfinite(out).all():
+            raise ValueError("La imagen no dio un resultado válido")
+        return out
+
+    def finish(self, x, rows, cols):
+        """De los trozos a las casillas que lee el modelo."""
+        m, s = self.model, self.set
         k, wide = s["merge"], s["wide"]
         x = x.reshape(rows // k, k, cols // k, k, wide).mean((1, 3), dtype=np.float32).reshape(-1, wide) * np.float32(math.sqrt(wide))
         if "v.std_bias" in s["info"]:
             bias, scale = self.raw("v.std_bias", "v.std_scale")
             x = (x - bias) * scale
         x = np.ascontiguousarray(x, np.float32)
-        out = m.linears(m.rms(x, np.ones(1, np.float32)), (self.raw("mm.input_projection")[0], None))[0]
-        if not np.isfinite(out).all():
-            raise ValueError("La imagen no dio un resultado válido")
-        return out
+        return m.linears(m.rms(x, np.ones(1, np.float32)), (self.raw("mm.input_projection")[0], None))[0]
 
     def rest(self):
         """Devuelve el sitio de la tarjeta."""

@@ -1143,7 +1143,7 @@ INLINE void eight(const SHARED float* from, float* to) {
     for (int i = 0; i < 4; i++) to[i] = a[i], to[4 + i] = b[i];
 }
 // PACKED más el tipo de GGUF, y 32 más si está girada.
-enum { MXFP4, BF16, Q4, TURNED, TALL, PACKED = 64 };  // TURNED y TALL: Q4 y BF16 con la matriz girada, como la deja kibo_flip
+enum { MXFP4, BF16, Q4, TURNED, TALL, HALF, PACKED = 64 };  // TURNED y TALL: Q4 y BF16 con la matriz girada, como la deja kibo_flip
 
 // La memoria interna atiende a la vez a 32 hilos vecinos solo si piden 32 posiciones distintas de una misma fila de
 // 128 bytes. Por eso los hilos vecinos comparten carril y se reparten las filas y los tokens, y no al revés.
@@ -1199,6 +1199,10 @@ INLINE void tile_load(int id, int kind, const float* x, const void* weights, con
             const unsigned short* p = (const unsigned short*)weights + (long long)d * rows + r;
 #pragma unroll
             for (int i = 0; i < 16; i++) w[i] = d + i / 8 * 8 < cols ? bf16(p[(long long)i * rows]) : 0.0f;
+        } else if (kind == HALF) {
+            const unsigned short* p = (const unsigned short*)weights + (long long)r * cols + d;
+#pragma unroll
+            for (int i = 0; i < 16; i++) w[i] = d + i / 8 * 8 < cols ? half_float(p[i]) : 0.0f;
         } else if (kind == BF16) {
             const u64* p = (const u64*)((const unsigned short*)weights + (long long)r * cols + d);
             u64 lo = p[0], hi = p[1];
@@ -1461,6 +1465,48 @@ INLINE void split(int id, const float* raw, const float* norms, const float* tur
         y[j] = late ? a * c[0] + b * sine : a * c[0] - b * sine;
     }
 }
+// ----- La vista de Qwen3.5 y 3.6: normas con media, sesgos y giros de la cabeza entera -----
+
+// y = x con media cero y varianza uno, por ``w`` y más ``b``. Un hilo por trozo.
+INLINE void poise(int t, const float* x, const float* w, float* y, int n, int wide, float eps) {
+    if (t >= n) return;
+    const four *p = (const four*)(x + (long long)t * wide), *g = (const four*)w, *b = (const four*)(w + wide);
+    four sum = {0, 0, 0, 0}, *to = (four*)(y + (long long)t * wide);
+    for (int j = 0; j < wide / 4; j++) sum += p[j];
+    const float mean = (sum[0] + sum[1] + sum[2] + sum[3]) / wide;
+    four m = {mean, mean, mean, mean}, all = {0, 0, 0, 0};
+    for (int j = 0; j < wide / 4; j++) {
+        four v = p[j] - m;
+        all += v * v;
+    }
+    const float f = 1.0f / __builtin_sqrtf((all[0] + all[1] + all[2] + all[3]) / wide + eps);
+    for (int j = 0; j < wide / 4; j++) to[j] = (p[j] - m) * f * g[j] + b[j];
+}
+
+// Un hilo por trozo, cabeza y clase. ``turn``: cosenos y luego senos, [total][d / 2]: valen para las dos mitades de la cabeza.
+INLINE void allot(int id, const float* raw, const float* bias, const float* turn, float* out, int n, int first, int total, int heads, int d) {
+    int kind = id % 3, h = id / 3 % heads, t = id / 3 / heads, half = d / 2, at = (kind * heads + h) * d;
+    if (t >= n) return;
+    const float *x = raw + (long long)t * 3 * heads * d + at, *w = bias + at, *c = turn + (long long)(first + t) * half, *s = c + (long long)total * half;
+    float* y = out + ((long long)kind * heads + h) * total * d + (long long)(first + t) * d;
+    for (int j = 0; j < half; j++) {
+        float a = x[j] + w[j], b = x[half + j] + w[half + j];
+        y[j] = kind == 2 ? a : a * c[j] - b * s[j], y[half + j] = kind == 2 ? b : b * c[j] + a * s[j];
+    }
+}
+
+// GELU sin compuerta, sobre el propio ``x`` y después del sesgo.
+INLINE void bulge(int id, float* x, const float* bias, int count, int inner) {
+    if (id >= count) return;
+    float g = x[id] + bias[id % inner];
+    float z = (g * 1.5957691216f) * __builtin_fmaf(g * g, 0.044715f, 1.0f);
+    x[id] = g * (1.0f / (1.0f + exponential(0.0f - (z > 87.0f ? 87.0f : z < -87.0f ? -87.0f : z))));
+}
+
+INLINE void hoard(int id, float* x, const float* add, const float* bias, int count, int wide) {
+    if (id < count) x[id] += add[id] + bias[id % wide];
+}
+
 // y = x normalizada por ``w``, más ``add`` si la hay. Un hilo por trozo. ``wide``: múltiplo de 4.
 INLINE void settle(int t, const float* x, const float* w, const float* add, float* y, int n, int wide, float eps) {
     if (t >= n) return;
@@ -1524,6 +1570,15 @@ KERNEL void kibo_tile3(const float* x, const void* w, const u8* scales, const fl
 KERNEL void kibo_tile4(const float* x, const void* w, const u8* scales, const float* bias, float* y, int rows, int cols, int n) {
     tile(TALL, x, w, scales, bias, y, rows, cols, n);
 }
+KERNEL void kibo_tile5(const float* x, const void* w, const u8* scales, const float* bias, float* y, int rows, int cols, int n) {
+    tile(HALF, x, w, scales, bias, y, rows, cols, n);
+}
+KERNEL void kibo_poise(const float* x, const float* w, float* y, int n, int wide, float eps) { poise(ROW, x, w, y, n, wide, eps); }
+KERNEL void kibo_allot(const float* raw, const float* bias, const float* turn, float* out, int n, int first, int total, int heads, int d) {
+    allot(ROW, raw, bias, turn, out, n, first, total, heads, d);
+}
+KERNEL void kibo_bulge(float* x, const float* bias, int count, int inner) { bulge(ROW, x, bias, count, inner); }
+KERNEL void kibo_hoard(float* x, const float* add, const float* bias, int count, int wide) { hoard(ROW, x, add, bias, count, wide); }
 KERNEL void kibo_tilek(const float* x, const void* w, float* y, int rows, int cols, int n, int kind) { tile(kind, x, w, 0, 0, y, rows, cols, n); }
 KERNEL void kibo_split(const float* raw, const float* norms, const float* turn, float* out, int n, int first, int total, int heads, int d, float eps) {
     split(ROW, raw, norms, turn, out, n, first, total, heads, d, eps);

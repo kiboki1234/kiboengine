@@ -33,7 +33,7 @@ def test_the_whole_model_matches_transformers(pair, pieces):
             for n in pieces:
                 got = m.forward(IDS[at : at + n])
                 at += n
-                assert np.abs(got - expected[at - 1]).max() < 1e-3 * np.abs(expected).max(), (pieces, at)
+                assert np.abs(got - expected[at - 1]).max() < 3e-4 * np.abs(expected).max(), (pieces, at)
             m.reset()
 
 

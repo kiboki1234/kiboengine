@@ -19,7 +19,7 @@ class Errand(ctypes.Structure):
 
 
 class HybridCrew(QuantCrew):
-    NAMES = (*QuantCrew.NAMES, "stir", "recall", "level", "drift", "seal")
+    NAMES = (*QuantCrew.NAMES, "stir", "recall", "level", "drift", "seal", "tile5", "poise", "allot", "bulge", "hoard", "join")
 
     def fixed(self, places, x):
         """Productos de ``x`` con matrices que viven en la tarjeta: ``places`` son (dirección, filas, formato)."""
