@@ -141,7 +141,7 @@ with open_model(root, context=int(more.get("context", 4096)), look=1, **options)
     if card and card.spots:  # otra vez, parando tras cada paso: dice cuánto cuesta cada uno, aunque el total sube
         usual = {k: getattr(crew, k) for k in ("block", "upload", "download")}
         crew.block = timed("paso", crew.block, lambda n, threads, a, v, *g: f"{n} {[x for x in v if isinstance(x, int)][:4] if n.startswith('tile') else ''}")
-        crew.upload, crew.download = timed("subir", crew.upload, lambda p, d: f"{d.nbytes >> 10} KiB"), timed("bajar", crew.download, lambda d, p: f"{d.nbytes >> 10} KiB")
+        crew.upload, crew.download = timed("subir", crew.upload, lambda p, d, *_: f"{d.nbytes >> 10} KiB"), timed("bajar", crew.download, lambda d, p: f"{d.nbytes >> 10} KiB")
         m.reset()
         m.forward(ids[:long])
         for k in usual:
