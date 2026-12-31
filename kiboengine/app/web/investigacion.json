@@ -1775,5 +1775,86 @@
    "blurred": 10,
    "guessed": 0
   }
+ },
+ "qwen": {
+  "text": {
+   "own": {
+    "first": 3.79,
+    "speed": 7.3,
+    "read": 24.78,
+    "after": 7.41,
+    "ram": 6.6
+   },
+   "general": {
+    "first": 7.26,
+    "speed": 4.12,
+    "read": 27.65,
+    "after": 5.77,
+    "ram": 6.65
+   }
+  },
+  "pictures": [
+   {
+    "label": "Dibujo, 900 × 600",
+    "general": 106.8,
+    "own": 19.6,
+    "look": 3.67,
+    "right": [
+     true,
+     true
+    ]
+   },
+   {
+    "label": "Gráfico, 1.000 × 640",
+    "general": 130.5,
+    "own": 18.9,
+    "look": 4.53,
+    "right": [
+     true,
+     true
+    ]
+   },
+   {
+    "label": "Recibo, 900 × 1.200",
+    "general": 203.7,
+    "own": 29.8,
+    "look": 8.25,
+    "right": [
+     true,
+     true
+    ]
+   },
+   {
+    "label": "Foto pequeña, mediana de 20",
+    "general": 25.0,
+    "own": 10.9,
+    "look": 0.9,
+    "right": null
+   }
+  ],
+  "together": [
+   {
+    "label": "Qwen 3.6 35B",
+    "alone": 11.46,
+    "four": 8.47,
+    "auto": 6.78,
+    "most": 6,
+    "ram": [
+     0.75,
+     0.89
+    ]
+   },
+   {
+    "label": "Gemma 4 26B",
+    "alone": 7.85,
+    "four": 6.36,
+    "auto": 6.37,
+    "most": 4,
+    "ram": [
+     0.87,
+     0.77
+    ]
+   }
+  ]
  }
 }

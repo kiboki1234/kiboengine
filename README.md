@@ -247,6 +247,15 @@ Con Gemma 4 26B, el núcleo propio mira la imagen y la lee. La parte que ve ocup
 
 *Mediana de 48 fotos en modo Ultra, 29 y 30 de diciembre, con el modelo ya abierto. Las tres formas acertaron los 17 textos que se leían con claridad.*
 
+Qwen 3.6 35B funciona igual desde la versión 0.33:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="imagenes/informe/qwen-oscuro.png">
+  <img alt="Segundos en leer una imagen y contestar con Qwen 3.6, llama.cpp y el núcleo de KiboEngine: dibujo, 107 y 20; gráfico, 131 y 19; recibo, 204 y 30; foto pequeña, 25 y 11" src="imagenes/informe/qwen-claro.png" width="720">
+</picture>
+
+*Una ejecución de cada programa en modo Ultra, 30 de diciembre, con el modelo ya abierto.*
+
 ### Conversaciones largas
 
 Cada chat dispone de hasta 32.768 tokens. Al llegar al 75 %, el modelo resume lo antiguo en un grafo de datos. El texto original queda entero, con un índice para buscar en él.
