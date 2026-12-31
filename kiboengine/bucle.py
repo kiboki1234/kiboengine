@@ -14,6 +14,7 @@ from .core.native import ARM, Layer
 from .core.store import CHUNK, SECTOR, Slot
 
 CALLS = "load", "state", "wait", "raise", "cancel", "forget", "guess", "learn", "board_experts", "layer_end"
+CALLS += "layer_begin", "layer_choose", "norm", "brief_input", "gates3", "blend3", "errand", "vigil_touch"
 READY = 24  # ranuras vacías que se preparan de antemano, si aún caben más
 
 
@@ -26,6 +27,30 @@ class Fixed(ctypes.Structure):
     ]
 
 
+class Start(ctypes.Structure):
+    """Cómo empieza una capa."""
+
+    _fields_ = [
+        ("kind", ctypes.c_int64),
+        *((k, ctypes.c_void_p) for k in ("step", "norm", "mixer", "first")),
+        ("firsts", ctypes.c_int64),
+        ("second", ctypes.c_void_p),
+        *((k, ctypes.c_int64) for k in ("seconds", "stride", "wide", "gates")),
+    ]
+
+
+class Word(ctypes.Structure):
+    """Lo común a todas las capas de una palabra."""
+
+    _fields_ = [
+        *((k, ctypes.c_void_p) for k in ("state", "plain", "mixed", "packet", "back", "desk", "board", "broken", "vigil")),
+        *((k, ctypes.c_uint64) for k in ("sent", "raw", "reply")),
+        *((k, ctypes.c_int64) for k in ("h", "more")),
+        ("eps", ctypes.c_double),
+        *((k, ctypes.c_int64) for k in ("stage", "code", "attention", "experts")),
+    ]
+
+
 class Counts(ctypes.Structure):
     _fields_ = [(k, ctypes.c_int64) for k in ("limit", "made", "hits", "misses", "guessed", "guessed_right", "card_hits", "spare")]
 
@@ -35,7 +60,7 @@ def library():
     name = "_bucle.dll" if os.name == "nt" else "_bucle-arm64.so" if ARM else "_bucle.so"
     try:
         lib = ctypes.CDLL(str(Path(__file__).with_name(name)))
-        if lib.bucle_version() != 1:
+        if lib.bucle_version() != 2:
             return None
     except (OSError, AttributeError):
         return None
@@ -46,6 +71,7 @@ def library():
         ("devolver", L, P, P, P, P, P, P, P, P),
         ("pedir", I, P, L, P, P, I, I),
         ("acabar", I, P, P),
+        ("palabra", L, P, P, L, P),
         ("cuentas", P, P),
         ("crecer", None, P, P),
         ("tarjeta", L, P, ctypes.c_double, L, L, P),

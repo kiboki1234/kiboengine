@@ -10,8 +10,10 @@ import time
 
 import numpy as np
 
+from .bucle import Start, Word
 from .core.native import Dense3, Layer
 from .core.store import Packed
+from .gemma_gpu import Board
 from .quant import Quant
 from .sights import CELLS, Sees, spans
 from .swarm import Lost
@@ -36,7 +38,7 @@ class Hybrid(Sees, Quant):
             room, self.head = self.head.nbytes // self.expert_bytes, None
             self.cache.limit = max(self.cache.limit, min(self.most, self.cache.limit + room))
 
-    head_there = os.environ.get("KIBO_PALABRAS") != "0"  # si se intenta elegir la palabra final en la tarjeta
+    head_there = os.environ.get("KIBO_PALABRAS") == "1"  # la palabra final en la tarjeta: medido, solo empata y quita sitio a los expertos
 
     def scores(self, x):
         if self.card and self.card.says:
@@ -383,6 +385,51 @@ class Hybrid(Sees, Quant):
         got = np.ascontiguousarray(self.blend(l, plain, self.pos), np.float32)
         step.next = self.layers[l + 1]["router"].ctypes.data if soon else None
         self.lib.kibo_layer_choose(self.engine[1], ctypes.byref(step), got.ctypes.data)
+
+    def starts(self):
+        """Para el bucle nativo: cómo empieza cada capa. None si algo sigue en la CPU."""
+        card = self.seat
+        if not card or card.board.broken or not all(s.g_fixed for s in self.steps):
+            return None
+        if self.table is None or self.table[0] is not card.plans:  # cada conversación tiene los suyos
+            rows = (Start * self.n)()
+            for l, (row, w, plan) in enumerate(zip(rows, self.layers, card.plans, strict=True)):
+                d, step = w["mixer"], self.steps[l]
+                row.kind, row.step, row.norm, row.mixer = 2 if d.linear else 3, ctypes.addressof(step), w["norm1"].ctypes.data, ctypes.addressof(d)
+                row.first, row.firsts, row.stride, row.wide, row.gates = ctypes.addressof(plan[0]), len(plan[0]), sum(d.ask_rows), d.wide, 8 * d.heads
+                if len(plan) > 1:
+                    row.second, row.seconds = ctypes.addressof(plan[1]), len(plan[1])
+                step.next = self.layers[l + 1]["router"].ctypes.data if l + 1 < self.n else None
+            mixed = np.empty(max(w["mixer"].wide for w in self.layers), np.float32)
+            if self.plain is None:
+                self.plain = np.empty((1, self.h), np.float32)
+            word = Word(
+                state=self.state.ctypes.data, plain=self.plain.ctypes.data, mixed=mixed.ctypes.data, packet=card.packet.ctypes.data, back=card.back.ctypes.data, desk=self.desk,
+                board=ctypes.addressof(card.board), broken=ctypes.addressof(card.board) + Board.broken.offset, vigil=card.vigil.handle if card.vigil else None,
+                sent=card.sent, raw=card.raw, reply=card.reply, h=self.h, more=1, eps=self.eps,
+            )  # fmt: skip
+            self.table = card.plans, rows, word, mixed
+        return self.table[1:3]
+
+    def all_layers(self):
+        ready = self.starts() if self.native and self.whole else None
+        if not ready:
+            return super().all_layers()
+        angle = np.float32(self.pos) * self.inv if self.places is None else np.ascontiguousarray(self.places[0, self.side]) * self.inv
+        cos, sin = np.cos(angle), np.sin(angle)
+        for l, w in enumerate(self.layers):
+            if not self.family.linear[l]:
+                d, memory = w["mixer"], self.memory[l]
+                d.at = memory.room(self.pos, 1)
+                d.keys, d.values, d.room, d.cos, d.sin = memory.keys.ctypes.data, memory.values.ctypes.data, memory.keys.shape[1], cos.ctypes.data, sin.ctypes.data
+        l, stage = self.whole_word(*ready)
+        if stage == 1:
+            self.lose_card(f"error {ready[1].code} de la GPU en la atención")
+            raise Lost
+        self.after_word(l, stage)
+
+    table = None
+    whole = True  # toda la palabra en una llamada al bucle nativo
 
     def meanwhile(self, l):
         """El experto fijo, si no lo lleva la tarjeta."""

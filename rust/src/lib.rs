@@ -8,6 +8,7 @@
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Instant;
 
 const SECTOR: i64 = 4096;
 const LOADING: i32 = 0;
@@ -30,6 +31,55 @@ pub struct Nucleo {
     learn: extern "C" fn(*const i64, *const i64, i32, *const i64, i32, *mut f64, *mut f64),
     board_experts: extern "C" fn(Ptr, Ptr, i32, *const u64),
     layer_end: extern "C" fn(Ptr, Ptr, i32, *const Ptr, *const *const u8, *const *const u8, *const f32, *const i32, i32) -> i32,
+    layer_begin: extern "C" fn(Ptr, Ptr),
+    layer_choose: extern "C" fn(Ptr, Ptr, *const f32),
+    norm: extern "C" fn(Ptr, *const f32, isize, isize, *const f32, isize, f32, *mut f32),
+    brief_input: extern "C" fn(*const f32, isize, *mut u8, *mut u8, *mut u8),
+    gates3: extern "C" fn(Ptr, Ptr, *const f32, i64, *mut u8),
+    blend3: extern "C" fn(Ptr, Ptr, Ptr, *const f32, *const f32, i64, *mut f32),
+    errand: extern "C" fn(Ptr, u64, *const u8, i64, Ptr, i64, *mut f32, u64, i64) -> i32,
+    vigil_touch: extern "C" fn(Ptr, i64),
+}
+
+/// Cómo empieza una capa. Igual que `Start` en `bucle.py`.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Comienzo {
+    kind: i64, // 1: la hace `kibo_layer_begin`. 2: atención lineal, un viaje a la tarjeta. 3: atención normal, dos viajes
+    step: Ptr,
+    norm: *const f32,
+    mixer: Ptr,
+    first: Ptr, // encargos del primer viaje, y cuántos
+    firsts: i64,
+    second: Ptr,
+    seconds: i64,
+    stride: i64, // números que vuelven del primer viaje, si hay dos
+    wide: i64,   // ancho de lo que sale de la atención
+    gates: i64,  // bytes que calcula `gates3`
+}
+
+/// Lo común a todas las capas de una palabra. Igual que `Word` en `bucle.py`.
+#[repr(C)]
+pub struct Palabra {
+    state: *const f32,
+    plain: *mut f32,
+    mixed: *mut f32,
+    packet: *mut u8,
+    back: *mut f32,
+    desk: Ptr,
+    board: Ptr,
+    broken: *const i64,
+    vigil: Ptr,
+    sent: u64,
+    raw: u64,
+    reply: u64,
+    h: i64,
+    more: i64,  // como en `bucle_pedir`
+    eps: f64,
+    stage: i64, // por qué se paró: ver `bucle_palabra`
+    code: i64,
+    attention: i64, // nanosegundos
+    experts: i64,
 }
 
 /// Lo que no cambia durante una conversación. Igual que `Fijo` en `bucle.py`.
@@ -345,6 +395,91 @@ impl Bucle {
     }
 }
 
+impl Bucle {
+    /// Un viaje: `cols` números en enteros, con `extra` bytes que ya están detrás, y `floats` de vuelta en `back`.
+    fn errand(&self, p: &Palabra, x: *const f32, cols: i64, extra: i64, steps: (Ptr, i64), floats: i64, source: u64) -> i32 {
+        let (at, c) = (p.packet, cols as usize);
+        unsafe { (self.n.brief_input)(x, cols as isize, at, at.add(2 * c), at.add(2 * c + c / 8)) };
+        (self.n.errand)(p.board, p.sent, at, 3 * cols + extra, steps.0, steps.1, p.back, source, floats)
+    }
+
+    /// Hasta la elección de expertos. Devuelve el error de la tarjeta, o 0.
+    fn begin(&self, c: &Comienzo, p: &Palabra) -> i32 {
+        let e = self.f.engine;
+        if c.kind == 1 {
+            (self.n.layer_begin)(e, c.step);
+            return 0;
+        }
+        (self.n.norm)(e, p.state, 1, p.h as isize, c.norm, p.h as isize, p.eps as f32, p.plain);
+        if c.kind == 2 {
+            (self.n.gates3)(e, c.mixer, p.plain, 1, unsafe { p.packet.add(3 * p.h as usize) });
+            let code = self.errand(p, p.plain, p.h, c.gates, (c.first, c.firsts), p.h, p.reply);
+            if code != 0 {
+                return code;
+            }
+        } else {
+            let code = self.errand(p, p.plain, p.h, 0, (c.first, c.firsts), c.stride, p.raw);
+            if code != 0 {
+                return code;
+            }
+            (self.n.blend3)(e, c.mixer, p.desk, p.plain, p.back, 1, p.mixed);
+            let code = self.errand(p, p.mixed, c.wide, 0, (c.second, c.seconds), p.h, p.reply);
+            if code != 0 {
+                return code;
+            }
+        }
+        (self.n.layer_choose)(e, c.step, p.back);
+        0
+    }
+}
+
+/// Todas las capas de una palabra desde `first`. Devuelve en cuál se paró, o el número de capas si terminó. `stage` dice por qué:
+/// 1, la tarjeta falló en la atención; 2, no hay sitio para los expertos; 3, la tarjeta falló en ellos; 4, falló el disco;
+/// 5, la capa se terminó pero la tarjeta ya no responde.
+/// # Safety
+/// `starts` tiene una fila por capa y todo lo que nombran sigue vivo.
+#[no_mangle]
+pub unsafe extern "C" fn bucle_palabra(b: *mut Bucle, starts: *const Comienzo, first: i64, p: *mut Palabra) -> i64 {
+    let (b, p) = (&mut *b, &mut *p);
+    let layers = b.f.layers;
+    p.stage = 0;
+    for l in first..layers {
+        let c = &*starts.add(l as usize);
+        if !p.vigil.is_null() {
+            (b.n.vigil_touch)(p.vigil, 400);
+        }
+        let start = Instant::now();
+        p.code = b.begin(c, p) as i64;
+        if p.code == 0 && c.kind != 1 && *p.broken != 0 {
+            p.code = *p.broken; // sin tarjeta, a esta capa le faltaría su experto fijo
+        }
+        let middle = Instant::now();
+        p.attention += (middle - start).as_nanos() as i64;
+        p.stage = if p.code != 0 {
+            1
+        } else {
+            let board = if p.board.is_null() || *p.broken != 0 { std::ptr::null_mut() } else { p.board };
+            if !b.ask(l, c.step, board, p.more as i32) {
+                2
+            } else {
+                b.plan(l, l + 1 < layers);
+                match b.close(c.step) {
+                    1 => if p.more & 2 != 0 && !p.board.is_null() && *p.broken != 0 { 5 } else { 0 },
+                    0 => 4,
+                    _ => 3,
+                }
+            }
+        };
+        p.experts += middle.elapsed().as_nanos() as i64;
+        if p.stage != 0 {
+            b.counts.spare = b.free.len() as i64;
+            return l;
+        }
+    }
+    b.counts.spare = b.free.len() as i64;
+    layers
+}
+
 /// Dónde están estos campos dentro de `Layer`: lo dice Python, que tiene la definición.
 static THIRD: AtomicUsize = AtomicUsize::new(0);
 static BOARD: AtomicUsize = AtomicUsize::new(0);
@@ -376,7 +511,7 @@ pub unsafe extern "C" fn bucle_abrir(n: *const Nucleo, f: *const Fijo, third: i6
 
 #[no_mangle]
 pub extern "C" fn bucle_version() -> i32 {
-    1
+    2
 }
 
 /// Recibe las ranuras. `kind`: 0 con un experto (`key`), 1 libre, 2 anulada a medias. `bases` y `address`: [ranuras, partes].

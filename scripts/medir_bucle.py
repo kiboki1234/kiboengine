@@ -1,4 +1,4 @@
-"""Escribir con el reparto en Python y en el bucle nativo, alternando para que el equipo esté igual en los dos. Con mediana y margen."""
+"""Escribir con el reparto en Python y en el bucle nativo (o, con --entera, capa a capa y la palabra entera en el bucle), alternando para que el equipo esté igual en los dos. Con mediana y margen."""
 
 import argparse
 import json
@@ -22,7 +22,9 @@ def main():
     p.add_argument("model", type=Path)
     p.add_argument("--rounds", type=int, default=5)
     p.add_argument("--tokens", type=int, default=100)
+    p.add_argument("--entera", action="store_true")
     a = p.parse_args()
+    names = ("Capa a capa", "Palabra entera") if a.entera else ("Python", "Bucle nativo")
     while (b := getattr(psutil, "sensors_battery", lambda: None)()) and not b.power_plugged:
         print("Conecta el cargador: sin él la medida no vale.", flush=True)
         time.sleep(5)
@@ -34,7 +36,10 @@ def main():
         engine.chat(ASK, max_tokens=a.tokens, temperature=0).text  # noqa: B018 - la primera carga expertos: no cuenta
         for turn in range(2 * a.rounds):
             native = turn % 4 in (1, 2)  # Python, nativo, nativo, Python: ninguno va siempre primero
-            model.native = native
+            if a.entera:
+                model.whole = native
+            else:
+                model.native = native
             begin = {k: v for k, v in model.times.items()}
             misses = model.cache.misses
             reply = engine.chat(ASK, max_tokens=a.tokens, temperature=0)
@@ -43,12 +48,12 @@ def main():
             row = dict(nativo=native, trabajo=worked, velocidad=reply.stats["speed"], primera=reply.stats["first_s"], tokens=reply.stats["tokens"], fallos=model.cache.misses - misses)
             row["partes"] = {k: round(v - begin.get(k, 0), 2) for k, v in model.times.items()}
             rows.append(row)
-            print("nativo" if native else "Python", {k: v for k, v in row.items() if k != "nativo"}, flush=True)
+            print(names[native], {k: v for k, v in row.items() if k != "nativo"}, flush=True)
             out.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
     print()
     for native in (False, True):
         speeds = sorted(r["velocidad"] for r in rows if r["nativo"] == native)
-        print(f"{'Bucle nativo' if native else 'Python':>13}: mediana {statistics.median(speeds):.2f} tokens/s, de {speeds[0]:.2f} a {speeds[-1]:.2f}, en {len(speeds)} respuestas")
+        print(f"{names[native]:>14}: mediana {statistics.median(speeds):.2f} tokens/s, de {speeds[0]:.2f} a {speeds[-1]:.2f}, en {len(speeds)} respuestas")
     print("Textos distintos:", len(texts), "(1 es lo correcto)" if len(texts) == 1 else "(REVISAR)")
     print("Listo. Resultados en", out)
 

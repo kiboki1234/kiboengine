@@ -1089,6 +1089,21 @@ class Swarm(Reader):
         self.loop.grow()
         return self.loop
 
+    def whole_word(self, starts, word):
+        """Todas las capas de una palabra en el bucle nativo. Devuelve la capa que hay que terminar aquí, o ninguna si acabó."""
+        loop = self.native_loop()
+        if not loop:
+            return 0, 0  # la primera capa, desde el principio
+        word.attention = word.experts = 0
+        l = loop.lib.bucle_palabra(loop.handle, starts, 0, ctypes.byref(word))
+        self.times["attention"] += word.attention / 1e9
+        self.times["experts"] += word.experts / 1e9
+        return l, word.stage
+
+    def growth(self, spare):
+        """Ranuras que se añaden de una vez: más deprisa cuanta más RAM sobra."""
+        return max(8, min(128, int(spare - 640 * MIB) // (8 * self.expert_bytes)))
+
     def relieve(self):
         """Suelta caché si las demás aplicaciones necesitan la RAM y la amplía si sobra."""
         now = time.monotonic()
@@ -1104,11 +1119,11 @@ class Swarm(Reader):
         if self.loop and self.loop.held and spare >= 0:
             counts = self.loop.counts
             if spare > 640 * MIB and counts.made >= counts.limit < self.most:
-                counts.limit = min(self.most, counts.limit + 8)
+                counts.limit = min(self.most, counts.limit + self.growth(spare))
         elif spare < 0:
             self.cache.shrink(self.cache.made - math.ceil(-spare / self.expert_bytes))
         elif spare > 640 * MIB and self.cache.made >= self.cache.limit < self.most:
-            self.cache.limit = min(self.most, self.cache.limit + 8)
+            self.cache.limit = min(self.most, self.cache.limit + self.growth(spare))
 
     def forward(self, tokens):
         """Procesa ``tokens`` y devuelve los logits del último."""

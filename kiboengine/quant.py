@@ -324,6 +324,29 @@ class Quant(Swarm):
                 good = self.in_turns(l, step)
         self.ending(l, good, more, a, b)
 
+    def all_layers(self):
+        self.each_layer()
+
+    def each_layer(self, first=0):
+        for l in range(first, self.n):
+            if self.card:
+                self.card.touch()
+            self.step(l)
+            self.relieve()
+
+    def after_word(self, l, stage):
+        """Termina aquí la capa en la que se paró el bucle nativo, y las que falten."""
+        if stage == 0 and l == self.n:
+            return self.relieve()
+        if stage:
+            t = time.perf_counter()
+            if stage == 3:
+                self.lose_card(f"error {self.card.board.broken} de la GPU")
+                self.steps[l].board = None
+            self.ending(l, 0 if stage == 4 else self.in_turns(l, self.steps[l]), None, t, t)
+            l += 1
+        self.each_layer(l)
+
     def before_together(self, n):
         super().before_together(n)
         if n > len(self.lanes):
@@ -378,11 +401,7 @@ class Quant(Swarm):
         angle = np.float32(self.pos) * self.inv
         turn = (np.cos(angle) * self.rope_scale).astype(np.float32), (np.sin(angle) * self.rope_scale).astype(np.float32)
         self.angles = turn[0].ctypes.data, turn[1].ctypes.data
-        for l in range(self.n):
-            if self.card:
-                self.card.touch()
-            self.step(l)
-            self.relieve()
+        self.all_layers()
         self.pos += 1
         self.refresh_card()
         return self.rms(self.state[None], self.norm)

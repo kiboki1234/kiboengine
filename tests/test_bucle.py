@@ -13,6 +13,7 @@ from test_gemma import fake  # noqa: E402, F401
 from test_ojos import tiny as gemma  # noqa: E402, F401
 
 from kiboengine.bucle import library  # noqa: E402
+from kiboengine.hybrid import Hybrid  # noqa: E402
 from kiboengine.swarm import open_model  # noqa: E402
 
 IDS = np.random.default_rng(8).integers(9, 290, 200).tolist()
@@ -99,8 +100,32 @@ def test_a_failed_read_is_told_or_repeated(root):
         assert np.array_equal(write(m, True, 12)[0], want)
 
 
-def test_the_last_word_is_chosen_in_the_card(tmp_path, fake):  # noqa: F811
+def test_the_whole_word_goes_in_one_call(tmp_path, fake, monkeypatch):  # noqa: F811
+    """Con la atención en la tarjeta, Python no interviene entre capas, salvo cuando no hay sitio para los expertos."""
+    tiny_hybrid.write(tmp_path)
+    fake[0].fake_set(-1, ctypes.c_double(0))
+    with open_model(tmp_path, context=300, threads=2, look=1, reserve_mib=0, ahead=0, cache_mib=20, gpu_mib=None, library=fake[1]) as m:
+        want = write(m, False)[0]
+        single, steps = m.step, []
+        monkeypatch.setattr(m, "step", lambda l: (steps.append(l), single(l)))
+        m.reset()
+        assert np.array_equal(write(m, True)[0], want) and not steps
+        lost = 0
+    for after in range(0, 12):  # la tarjeta falla en cualquier punto de una palabra: se repite entera en la CPU
+        fake[0].fake_set(-1, ctypes.c_double(0))
+        with open_model(tmp_path, context=300, threads=2, look=1, reserve_mib=0, ahead=0, cache_mib=20, gpu_mib=None, library=fake[1]) as m:
+            m.prefill(IDS[:40], m.run)
+            out = [m.run([t])[0] for t in IDS[40:44]]
+            fake[0].fake_set(after, ctypes.c_double(0))
+            out += [m.run([t])[0] for t in IDS[44:50]]
+            lost += m.card is None
+            assert np.abs(np.stack(out) - want[:10]).max() < 1e-3 * np.abs(want).max()
+    assert lost > 8
+
+
+def test_the_last_word_is_chosen_in_the_card(tmp_path, fake, monkeypatch):  # noqa: F811
     """La tabla de palabras vive en la tarjeta, con los mismos bits. Si falla, vuelve a la RAM."""
+    monkeypatch.setattr(Hybrid, "head_there", True)
     tiny_hybrid.write(tmp_path)
     fake[0].fake_set(-1, ctypes.c_double(0))
     with open_model(tmp_path, context=300, threads=2, look=1, reserve_mib=0, cache_mib=20, gpu_mib=None, library=fake[1]) as m:
