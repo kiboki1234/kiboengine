@@ -3,7 +3,7 @@ name: Motor
 
 on:
   push:
-    branches: [main, motor-nativo]
+    branches: [main, motor-nativo, medidor, tensor]
   pull_request:
   workflow_dispatch:
 
