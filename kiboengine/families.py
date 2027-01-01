@@ -353,12 +353,13 @@ FAMILIES = {"qwen3_5_moe": Qwen35Moe, "qwen3_5_moe_text": Qwen35Moe, "gemma4": G
 
 
 def read_config(root):
-    """config.json. Con pesos GGUF en la carpeta añade ``gguf``: algunas familias existen en los dos formatos."""
+    """config.json. Con pesos GGUF, en la carpeta o enlazados desde otra, añade ``gguf``: algunas familias existen en los dos formatos."""
+    from .core.store import gguf_file
     from .papers import papers
 
     root = Path(root)
     cfg = json.loads((papers(root) / "config.json").read_text(encoding="utf-8"))
-    if any("mmproj" not in p.name.lower() for p in root.glob("*.gguf")):
+    if gguf_file(root):
         cfg["gguf"] = True
     return cfg
 

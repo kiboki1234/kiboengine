@@ -168,3 +168,30 @@ def test_tensor_cores_do_not_care_who_computes(pair, tensor, monkeypatch):  # no
     for after in (0, 40, 400):
         got, lost, _ = play(after)
         assert lost and got == expected, after
+
+
+def test_a_linked_model_also_uses_its_own_core(pair, tmp_path, monkeypatch):
+    """Un GGUF añadido desde otra carpeta del PC, o dado como archivo suelto, no cae en llama.cpp si tiene ficha."""
+    import json
+    import shutil
+
+    from kiboengine import papers
+    from kiboengine.core.store import LINK
+    from kiboengine.run import inspect
+    from kiboengine.swarm import weight_sizes
+
+    there, link, drawn = tmp_path / "descargas", tmp_path / "models" / "qwen", tmp_path / "papeles"
+    for folder in (there, link, drawn):
+        folder.mkdir(parents=True)
+    file = there / "m-Q4_K_M.gguf"
+    shutil.copy(pair[0] / file.name, file)
+    shutil.copy(pair[0] / "config.json", drawn)
+    (drawn / "tokenizer.json").write_text("{}")
+    monkeypatch.setattr(papers, "drawn", lambda *a: drawn)
+    (link / LINK).write_text(json.dumps(dict(archivo=str(file))))
+    with small(pair[0]) as m:
+        expected = m.forward(IDS[:40]).tobytes()
+    for root in (there, link, file):
+        assert inspect(root)["mode"] == "enjambre" and weight_sizes(root)[1] > 0, root
+        with small(root) as m:
+            assert type(m).__name__ == "Hybrid" and m.forward(IDS[:40]).tobytes() == expected

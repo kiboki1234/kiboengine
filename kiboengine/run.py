@@ -47,9 +47,9 @@ def own(root, weights):
 def inspect(root):
     """Modo, motivo y tamaños. No lee pesos ni ejecuta código del modelo."""
     root = Path(root)
-    if root.is_file() and root.suffix == ".gguf":
+    if root.is_file() and root.suffix == ".gguf" and not own(root, root):
         return general(root)
-    if not root.is_dir():
+    if not root.exists():
         raise ValueError(f"No existe la carpeta {root}")
     index = root / "model_index.json"
     if index.exists():

@@ -7,6 +7,7 @@
 - En tarjetas RTX 30 o más nuevas se usan sus núcleos tensoriales, con enteros de 16 bits. Al abrir el modelo se comprueba que dan los mismos bits que el procesador; si no, no se usan.
 - Con los núcleos tensoriales, las puntuaciones de las palabras cambian muy poco respecto a la 0.34. En la prueba, las 80 palabras escritas fueron las mismas, pero en otro texto alguna podría variar. Para leer como antes: `KIBO_TENSOR=0`.
 - También lo usan los demás Qwen con expertos en GGUF, sin medir. Gemma 4 y gpt-oss leen igual que antes.
+- **Corregido: un GGUF añadido desde otra carpeta del PC iba por llama.cpp aunque tuviera núcleo propio.** Con Qwen 3.6 35B escribía a unos 2,2 tokens/s. Basta con actualizar: no hay que añadir el modelo otra vez.
 - **La primera vez que se abre, la aplicación mide el equipo**, elige los ajustes y recomienda modelos. Se repite si cambian la RAM, la tarjeta o el disco, y se puede saltar.
 
 ## Sin publicar
