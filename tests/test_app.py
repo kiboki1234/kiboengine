@@ -871,7 +871,7 @@ def test_the_first_time_it_measures_and_recommends(client, monkeypatch):
 
     monkeypatch.setenv("KIBO_DATOS", str(client.app.home / "datos"))
     monkeypatch.setattr(tuning.trial, "__defaults__", (2**27, 15))
-    monkeypatch.setattr(tuning, "processor", lambda n, seconds=0: 30.0 * min(n, 3))
+    monkeypatch.setattr(tuning, "processor", lambda n, seconds=0: 30.0 * min(n, 2))
     monkeypatch.setattr(web, "read_gpu", lambda: None)
     client.app.gpu = None
     client.app.first = primera.First(client.app)
@@ -881,7 +881,7 @@ def test_the_first_time_it_measures_and_recommends(client, monkeypatch):
     first, data = client("/api/estado")[1]["first"], client("/api/modelos")[1]
     assert not first["needed"] and not first["error"] and data["machine"]["measured"] and data["machine"]["disk_gb_s"] > 0
     assert not (client.app.library.models / tuning.PROBE).exists()
-    assert data["machine"]["chosen"]["hilos"] <= 3  # más núcleos no calculaban más
+    assert data["machine"]["chosen"]["hilos"] <= 2  # más núcleos no calculaban más
     monkeypatch.setattr(web.shutil, "disk_usage", lambda p: type("U", (), dict(free=500e9, total=900e9, used=0)))
     picks = client("/api/modelos")[1]["picks"]
     assert picks and len({p["id"] for p in picks}) == len(picks) <= 3
