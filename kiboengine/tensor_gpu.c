@@ -157,7 +157,7 @@ INLINE void grid(const unsigned* a, const unsigned* b, int wide, Part* c) {
 // Lo que lleva cada hilo: los pesos de dos filas para 32 columnas. ``a``: [fila][mitad].
 INLINE void sure_weights(int lane, const u16* const* p, long long next, int kind, int in, unsigned* a) {
 #pragma unroll
-    for (int i = 0; i < 4; i++) a[i] = p[i / 2] ? quad(p[i / 2], next, kind, in + i % 2 * 16 + 4 * lane) : 0;
+    for (int i = 0; i < 4; i++) a[i] = p[i & 1] ? quad(p[i & 1], next, kind, in + i / 2 * 16 + 4 * lane) : 0;  // orden de NVIDIA: a0,a1 misma columna y filas gr, gr+8
 }
 
 INLINE void sure_add(const Part* low, const Part* top, const float* f, const four* u, float* y) {
@@ -215,7 +215,7 @@ INLINE void sure(const short* x, const float* unit, const float* sum, const void
                     if (kind == Q6_K) {
 #pragma unroll
                         for (int half = 0; half < 2; half++) {
-                            const unsigned e[4] = {half ? 0 : a[0], half ? a[1] : 0, half ? 0 : a[2], half ? a[3] : 0};
+                            const unsigned e[4] = {half ? 0 : a[0], half ? 0 : a[1], half ? a[2] : 0, half ? a[3] : 0};
                             Part low = {{0, 0, 0, 0}}, top = {{0, 0, 0, 0}};
                             grid(e, s, 0, &low), grid(e, z, 1, &top);
                             sure_add(&low, &top, f + 2 * half, &u, y + 4 * m);
@@ -247,19 +247,24 @@ SURE(14)
 static void grid_all(unsigned a[32][4], unsigned b[32][2], int wide, Part* c) {
     static signed char w[16][32];
     static short v[8][32];
-    for (int l = 0; l < 32; l++)
+    for (int l = 0; l < 32; l++) {
+        const int gr = l / 4, tg = l % 4;
         for (int i = 0; i < 4; i++)
+            for (int k = 0; k < 4; k++) w[gr + (i % 2) * 8][tg * 4 + (i / 2) * 16 + k] = (signed char)(a[l][i] >> 8 * k & 255);
+        for (int i = 0; i < 2; i++)
             for (int k = 0; k < 4; k++) {
-                const int col = l % 4 * 4 + i % 2 * 16 + k;
-                w[l / 4 + i / 2 * 8][col] = (signed char)(a[l][i] >> 8 * k & 255);
-                if (i < 2) v[l / 4][col] = wide ? (short)(signed char)(b[l][i] >> 8 * k & 255) : (short)(b[l][i] >> 8 * k & 255);
+                const int raw = b[l][i] >> 8 * k & 255;
+                v[gr][tg * 4 + i * 16 + k] = wide ? (short)(signed char)raw : (short)raw;
             }
-    for (int l = 0; l < 32; l++)
+    }
+    for (int l = 0; l < 32; l++) {
+        const int gr = l / 4, tg = l % 4;
         for (int i = 0; i < 4; i++) {
             int s = 0;
-            for (int k = 0; k < 32; k++) s += w[l / 4 + i / 2 * 8][k] * v[l % 4 * 2 + i % 2][k];
+            for (int k = 0; k < 32; k++) s += w[gr + (i / 2) * 8][k] * v[tg * 2 + i % 2][k];
             c[l].v[i] = s;
         }
+    }
 }
 void sure_all(int blocks, const short* x, const float* unit, const float* sum, const void* w, float* out, int rows, int cols, int n, int kind, int turned) {
     const int across = (rows + 127) / 128;
@@ -292,7 +297,7 @@ void sure_all(int blocks, const short* x, const float* unit, const float* sum, c
                                 for (int l = 0; l < 32; l++) {
                                     const fours v = box_v[(g * DEEP + 8 * m + l / 4) * 4 + l % 4];
                                     s[l][0] = v[0], s[l][1] = v[1], z[l][0] = v[2], z[l][1] = v[3];
-                                    for (int i = 0; i < 4; i++) e[l][i] = kind == Q6_K && i % 2 != half ? 0 : a[l][i];
+                                    for (int i = 0; i < 4; i++) e[l][i] = kind == Q6_K && i / 2 != half ? 0 : a[l][i];
                                 }
                                 grid_all(e, s, 0, low), grid_all(e, z, 1, top);
                                 for (int l = 0; l < 32; l++) {
