@@ -127,6 +127,7 @@ def native():
         ("start", None, P, P),
         ("collect", I, P, P, I),
         ("dense", None, P, P, N, P, N, N, P),
+        ("sure", None, P, I, P, I, I, I, I, P),
         ("dense_group", None, P, P, N, N, I, P, P, P),
         ("products", None, P, P, N, N, I, P, P, P, I),
         ("brief", I, P, N, N, P, P, P, P),

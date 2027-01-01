@@ -20,6 +20,8 @@ from .swarm_gpu import TOKENS as WIDTH
 
 KERNELS = "flip", "crowdk", "narrowk"  # los que usa el núcleo: tienen sitio en Board
 BYTES = {8: 272, 12: 144, 13: 176, 14: 210}  # de cada bloque de 256 pesos
+SURE = {2, 8, 12, 13, 14}  # formatos que saben los núcleos tensoriales
+TENSOR_MIN = 48  # desde cuántos tokens compensa usarlos al leer (por debajo, la rutina de hoy)
 GROUP = 32  # sitios que se piden juntos: la tarjeta reserva por bloques de 2 MiB y uno a uno se perdería una cuarta parte
 
 
@@ -90,6 +92,11 @@ class QuantCrew(Crew):
             card.call("cuMemHostAlloc", ctypes.byref(self.pin), ctypes.c_size_t(self.PIN), 0)
         except (GpuError, AttributeError):
             self.pin.value = None
+        self.sure = {}  # núcleos tensoriales por formato, si la tarjeta los tiene
+        self.min_tensor = TENSOR_MIN
+        m = card.model
+        self.vq, self.vu, self.vs = card.alloc(2 * self.BATCH * m.h), card.alloc(4 * self.BATCH * m.h // 32), card.alloc(4 * self.BATCH * m.h // 32)
+        self.mq, self.mu, self.ms = card.alloc(2 * self.BATCH * m.i), card.alloc(4 * self.BATCH * m.i // 32), card.alloc(4 * self.BATCH * m.i // 32)
         self.stages = []  # sitios donde llega un experto mientras se calcula el anterior, por un camino aparte
         self.turn, self.lane = 0, ctypes.c_void_p()
         if self.pin:

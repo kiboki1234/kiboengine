@@ -2123,6 +2123,7 @@ API void kibo_add(float* out, ptrdiff_t h, const int64_t* tokens, const float* w
     }
 }
 
+#include "sure.inc"
 #include "ternary.inc"
 #include "voice.inc"
 
