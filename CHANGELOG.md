@@ -1,5 +1,12 @@
 # Cambios
 
+## Sin publicar
+
+- **La primera vez que se abre, KiboEngine mide el PC, elige sus ajustes y recomienda hasta tres modelos.** Mide el disco, el procesador y la tarjeta en menos de un minuto, aunque todavía no haya modelos. Se puede saltar y repetir.
+- Las velocidades que muestra la aplicación se corrigen con las respuestas de verdad en ese equipo.
+- No usa más núcleos de los que de verdad aceleran el cálculo.
+- Qwen 3.6 35B está en la lista de modelos para descargar.
+
 ## 0.34.0
 
 - **Escribir es más rápido con Qwen 3.6 35B y Gemma 4 26B.** Decidir qué expertos leer en cada capa lo hace ahora una biblioteca en Rust, y cada palabra es una sola llamada. Las respuestas no cambian.

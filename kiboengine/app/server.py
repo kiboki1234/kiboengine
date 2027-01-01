@@ -33,9 +33,10 @@ from .finder import Finder
 from .gauge import Gauge
 from .jobs import IDLE, Chat, Downloads, Runner
 from .library import CATALOG, Library, consult
-from .machine import Machine, estimate, nvidia_card, recommend, verdict
+from .machine import Machine, estimate, nvidia_card, recommend, three, verdict
 from .micro import Micro
 from .oido import Ear
+from .primera import First
 from .twins import Twins
 
 WEB = Path(__file__).parent / "web"
@@ -44,7 +45,7 @@ PICTURES = {"1024x1024": (1024, 1024), "1328x1328": (1328, 1328), "1664x928": (1
 SIZES = {"832x480": (832, 480), "480x832": (480, 832), "480x272": (480, 272), "640x640": (640, 640)}
 # Lo que se puede hacer mientras se mide el equipo sin estropear la medida.
 MODES = "tranquilo", "normal", "ultra"
-CALM = r"/api/(lista|medicion/parar|agente/parar|experimental/parar|salir|chat/parar|acceso-directo|microfono|conversaciones/[^/]+|modelos/consultar)"
+CALM = r"/api/(primera|lista|medicion/parar|agente/parar|experimental/parar|salir|chat/parar|acceso-directo|microfono|conversaciones/[^/]+|modelos/consultar)"
 PACES = ("silencioso", "equilibrado", "maximo")
 
 
@@ -73,6 +74,7 @@ class App:
         self.agents = Agents(self)
         self.ear = Ear(self.home, self.log)
         self.bench, self.card = Bench(self), self.gpu is None and nvidia_card()
+        self.first = First(self)
         threading.Thread(target=self.watch, daemon=True).start()
 
     def watch(self):
@@ -94,14 +96,36 @@ class App:
             chat.close()
             self.twins.soon()
 
-    def judge(self, card):
-        """Añade a la ficha lo que cabe esperar de ella en este equipo."""
+    def heard(self, chat, done):
+        """Apunta a qué velocidad respondió de verdad: con eso mejoran las estimaciones."""
+        try:
+            tuning.remember(chat.id, chat.pace, done.get("speed"), done.get("tokens") or 0, tuning.machine(self.gpu or {}, self.library.models))
+        except (OSError, TypeError, KeyError):
+            pass  # solo es una ayuda
+
+    def guess(self, card, calculation=1.0):
         ram = psutil.virtual_memory()
         # Lo que quedaría libre sin el modelo que esté cargado ahora.
         free, vram = ram.available / 1e9 + (3 if self.chat else 0), (self.gpu or {}).get("total", 0)
-        each = estimate(card, free, vram, self.machine.disk) if card.get("mode") in ("enjambre", "universal", "general") else None
+        return estimate(card, free, vram, self.machine.disk, calculation) if card.get("mode") in ("enjambre", "universal", "general") else None
+
+    def insight(self):
+        """(cuánto calcula este procesador, lo que ya se sabe de cada modelo, cuánto se equivocan aquí las estimaciones)."""
+        pc = tuning.machine(self.gpu or {}, self.library.models)
+        table, seen = tuning.measured(pc).get("procesador"), tuning.real(pc)
+        calculation = min(4.0, max(0.3, tuning.between(table, tuning.automatic(pc)["hilos"]) / tuning.PROCESSOR)) if table else 1.0
+        cards = {c["id"]: c for c in (*CATALOG, *self.library.installed())} if seen else {}
+        return calculation, seen, tuning.correction({k: self.guess(cards[k], calculation) for k in seen if k in cards}, seen)
+
+    def judge(self, card, insight=None):
+        """Añade a la ficha lo que cabe esperar de ella en este equipo."""
+        calculation, seen, factor = insight or self.insight()
+        known = card.get("id") in seen
+        each = seen[card["id"]] if known else self.guess(card, calculation)
+        if each and not known:
+            each *= factor
         level, reason = verdict(card, self.machine.view(self.gpu), each)
-        return {**card, "sources": None, "seconds_per_word": round(each, 2) if each else None, "level": level, "reason": reason}
+        return {**card, "sources": None, "seconds_per_word": round(each, 3) if each else None, "known": known, "level": level, "reason": reason}
 
     def demand(self, card, usable=True):
         """Se niega con el motivo si este equipo no llega al mínimo o le falta el componente gráfico."""
@@ -128,6 +152,7 @@ class App:
             pace = pace or (self.chat.pace if self.chat else "normal")
             self.unload()
             self.chat = Chat(folder, card, self.log_path, pace=pace, memo=self.memo if memo.allowed(self.memo) else None, hilo=self.hilo.path, images=images)
+            self.chat.ended = self.heard
             return self.chat
 
     def tune(self, body):
@@ -145,7 +170,7 @@ class App:
         return tuning.view(pc, values, plan)
 
     def busy(self):
-        return self.ear.busy.locked() or self.agents.task is not None or self.bench.running or self.micro.running or self.runner.pending() or bool(self.downloads.active) or self.graphics.process is not None or bool(self.chat and self.chat.state == "respondiendo")
+        return self.first.running or self.ear.busy.locked() or self.agents.task is not None or self.bench.running or self.micro.running or self.runner.pending() or bool(self.downloads.active) or self.graphics.process is not None or bool(self.chat and self.chat.state == "respondiendo")
 
     def status(self):
         ram, chat = psutil.virtual_memory(), self.chat
@@ -154,6 +179,7 @@ class App:
             graphics=self.graphics.view(self.gpu),
             driver=driver(self.gpu, self.card),
             bench=self.bench.view(),
+            first=self.first.view(),
             micro=self.micro.view(),
             twins=self.twins.view(),
             memo=dict(auto=memo.allowed(self.memo), gb=round(memo.usage(self.memo)[0] / 1e9, 1)),
@@ -171,12 +197,22 @@ class App:
     def models(self):
         if self.machine.disk is None and not self.busy():
             self.machine.measure()
-        have = [dict(self.judge(c), tools=c["tools"] if c.get("mode") == "general" else c["kind"] == "texto" and accepts_tools(self.library.real(c["id"])), **self.sight(c)) for c in self.library.installed()]
-        listed, ids = [self.judge(c) for c in CATALOG], {c["id"] for c in have}
-        best = recommend([c for c in listed if c["kind"] == "texto" and not c.get("check")])
+        insight = self.insight()
+        have = [dict(self.judge(c, insight), tools=c["tools"] if c.get("mode") == "general" else c["kind"] == "texto" and accepts_tools(self.library.real(c["id"])), **self.sight(c)) for c in self.library.installed()]
+        listed, ids = [self.judge(c, insight) for c in CATALOG], {c["id"] for c in have}
+        texts = [c for c in listed if c["kind"] == "texto" and not c.get("check")]
+        best = recommend(texts)
+        picks = three([c for c in texts if c["use"] == "conversar"], shutil.disk_usage(self.library.models).free / 1e9, ids)
         return dict(
-            installed=have, catalog=[c for c in listed if c["id"] not in ids], best=best, machine=self.machine.view(self.gpu), places=self.library.places()
+            installed=have, catalog=[c for c in listed if c["id"] not in ids], best=best, picks=[dict(role=role, **card, here=card["id"] in ids) for role, card in picks],
+            machine=dict(self.machine.view(self.gpu), **self.findings()), places=self.library.places(),
         )
+
+    def findings(self):
+        """Lo que se midió y lo que se eligió con ello."""
+        pc = tuning.machine(self.gpu or {}, self.library.models)
+        known, auto = tuning.measured(pc), {**tuning.automatic(pc), **tuning.manual()}
+        return dict(measured=known.get("fecha"), card_speed=known.get("tarjeta"), chosen={k: auto[k] for k in ("ram_expertos", "hilos", "lecturas", "tarjeta")})
 
     def sight(self, card):
         """Si el modelo ve imágenes y, si no, cuánto ocupa la pieza que le falta."""
@@ -202,6 +238,7 @@ class App:
             self.library.move(folder)
             self.machine = Machine(self.home, self.library.models)
             self.machine.disk = None  # puede ser otro disco: se mide otra vez
+            self.first.look()
             self.gauge = Gauge(self.library.models)
         return self.library.places()
 
@@ -483,6 +520,8 @@ class Handler(BaseHTTPRequestHandler):
         body = self.body()
         if app.bench.running and not re.fullmatch(CALM, path):
             raise ValueError("Se está midiendo el PC. Espera a que termine o detén la medición en Este PC")
+        if app.first.running and not re.fullmatch(CALM, path):
+            raise ValueError("Se está midiendo el PC. Termina en menos de un minuto")
         if path == "/api/medicion":
             app.twins.stop()
             app.bench.start(body["model"])
@@ -535,6 +574,9 @@ class Handler(BaseHTTPRequestHandler):
             app.unload()
             tuning.measure(app.library.models, tuning.machine(app.gpu or {}, app.library.models))
             return self.reply(app.tune(body))
+        if path == "/api/primera":
+            app.first.skip() if body.get("skip") else app.first.stop() if body.get("stop") else app.first.start()
+            return self.reply(app.first.view())
         if path == "/api/lecturas":
             if "auto" in body:
                 memo.allow(app.memo, bool(body["auto"]))

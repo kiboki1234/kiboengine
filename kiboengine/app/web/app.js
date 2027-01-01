@@ -372,12 +372,16 @@ function drawMachine() {
   const pc = models.machine;
   if (!pc) return;
   const fact = (name, value, extra) => el("div", {}, el("dt", {textContent: name}), el("dd", {}, value, extra));
-  const again = el("button", {className: "quiet", textContent: "Medir de nuevo", onclick: async e => { e.target.disabled = true; await attempt(() => call("/api/equipo/medir", {}))(); }});
+  const c = pc.chosen, v = pc.card_speed;
   $("#facts").replaceChildren(fact("Procesador", pc.cpu), fact("RAM", `${number(state ? state.ram.total : pc.ram_gb, 0)} GB`),
     fact("Tarjeta gráfica", pc.gpu ? `${pc.gpu}, ${number(pc.vram_gb, 0)} GB` : "Sin NVIDIA: se usa el procesador"),
     state?.gpu?.driver ? fact("Controlador de NVIDIA", state.gpu.driver) : "",
-    fact("Disco, velocidad de lectura", pc.disk_gb_s ? `${number(pc.disk_gb_s)} GB/s` : "Se mide con el primer modelo", pc.disk_gb_s ? again : null));
+    fact("Disco, velocidad de lectura", pc.disk_gb_s ? `${number(pc.disk_gb_s)} GB/s` : "Sin medir"),
+    v ? fact("Envío de datos a la tarjeta", `${number(v.subir)} GB/s`) : "",
+    pc.measured && c ? fact("Ajustes elegidos", chosen(c)) : "");
+  First.card(); First.picks($("#picks"), $("#picks > div"));
 }
+const chosen = c => `Hasta ${number(c.ram_expertos)} GB de RAM para el modelo, ${c.hilos} núcleos, ${c.lecturas} lecturas a la vez${c.tarjeta ? " y la tarjeta gráfica" : ""}`;
 async function submit(form, work) {
   const button = form.querySelector("button.main:not([type=button])"), error = form.querySelector(".error");
   button.disabled = true; error.textContent = "";
@@ -540,7 +544,7 @@ function drawWorks(kind, box) {
 
 /* Biblioteca */
 const KIND = {texto: "Texto", lector: "Lee imágenes", imagen: "Imagen", video: "Vídeo", "3d": "3D", audio: "Audio", otro: "Sin modo"};
-function speed(s) { return s ? (s < 1 ? `Unas ${number(1 / s, 1)} palabras por segundo, estimado` : `Una palabra cada ${number(s, 1)} s, estimado`) : ""; }
+function speed(s, known) { const how = known ? "según tus últimas respuestas" : "estimado"; return s ? (s < 1 ? `Unas ${number(1 / s, 1)} palabras por segundo, ${how}` : `Una palabra cada ${number(s, 1)} s, ${how}`) : ""; }
 function scale(gb, most) {
   const ram = state ? state.ram.total * 1.0737 : 16, top = Math.max(most, ram) * 1.02;
   const bar = el("div", {className: "bar"}), line = el("div", {className: "limit"});
@@ -552,7 +556,7 @@ function row(m, most, ...actions) {
   const info = [KIND[m.kind], m.license].filter(Boolean).join(", ");
   const best = models.best === m.id ? el("span", {className: "best", textContent: "Recomendado aquí"}) : null;
   return el("article", {className: "model"}, el("div", {}, el("h3", {}, m.name, best), el("p", {textContent: m.note || info}), m.note ? el("p", {}, info, m.page ? ". " : "", m.page ? el("a", {href: m.page, target: "_blank", rel: "noopener noreferrer", textContent: "Ver su página"}) : null) : null,
-    m.seconds_per_word ? el("p", {textContent: speed(m.seconds_per_word)}) : null, m.problem ? el("p", {className: "error", textContent: m.problem}) : null,
+    m.seconds_per_word ? el("p", {textContent: speed(m.seconds_per_word, m.known)}) : null, m.problem ? el("p", {className: "error", textContent: m.problem}) : null,
     m.reason && !m.part && !m.problem ? el("p", {className: m.level === "no" ? "error" : "slow", textContent: m.reason}) : null),
   scale(m.gb, most), el("div", {className: "row"}, ...actions));
 }
@@ -749,6 +753,75 @@ function drawTwins() {
     el("button", {className: "quiet", textContent: t.auto ? "Quitar la copia y desactivar" : "Activar", onclick: change(!t.auto)}));
 }
 
+/* La primera vez: medir el equipo, ajustarse a él y recomendar modelos */
+const First = (() => {
+  const box = $("#first"), title = $("#first-title"), body = $("#first-body"), error = box.querySelector(".error"), row = box.querySelector(".row");
+  const ROLE = {ligero: ["Ligero", "El que menos ocupa"], rapido: ["Rápido", "El que antes contesta"], equilibrado: ["Equilibrado", "Buenas respuestas con soltura"], capaz: ["Más capaz", "El que mejor responde, con más espera"]};
+  let phase = "", closed = false, asked = false;
+  const button = (text, main, work) => el("button", {type: "button", className: main ? "main" : "quiet", textContent: text, onclick: async e => {
+    e.target.disabled = true; error.textContent = "";
+    try { await work(); } catch (x) { error.textContent = x.message; e.target.disabled = false; }
+  }});
+  const say = (text, cls = "") => el("p", {className: cls, textContent: text});
+  const send = async what => { await call("/api/primera", what); await poll(); };
+  const start = async () => { asked = true; await send({}); };
+  function show(name, head, parts, buttons) {
+    phase = name; title.textContent = head; body.replaceChildren(...parts); row.replaceChildren(...buttons);
+    if (!box.open) box.showModal();
+    row.querySelector(".main")?.focus();
+  }
+  const warning = notes => notes.includes("bateria") ? "Lo medí con batería, y así el equipo va más lento. Con el cargador conectado, vuelve a medirlo desde «Mi PC»."
+    : notes.includes("ocupado") ? "Había otros programas trabajando mientras medía. Cuando el equipo esté tranquilo, vuelve a medirlo desde «Mi PC»." : "";
+  function picks(list) {
+    return models.picks.map(m => {
+      const [name, why] = ROLE[m.role], going = state?.downloads[m.id];
+      const act = m.here ? button("Usar", true, async () => { use(m); box.close(); }) : going ? say("Descargando", "hint")
+        : button(`Descargar, ${number(m.gb)} GB`, false, async () => { await download(m)(); if (state.downloads[m.id]) { box.close(); go("models", "mios"); } });
+      return el("article", {className: "pick"}, el("div", {}, el("small", {textContent: `${name}. ${why}`}), el("h3", {textContent: m.name}), el("p", {textContent: m.note}), el("p", {textContent: `${speed(m.seconds_per_word, m.known)}. Ocupa ${number(m.gb)} GB`})), act);
+    });
+  }
+  function results(notes) {
+    const pc = models.machine, c = pc.chosen, warn = warning(notes);
+    show("fin", "Listo. KiboEngine ya está ajustado a tu PC", [
+      say(`${chosen(c)}. ${pc.disk_gb_s ? `Tu disco lee a ${number(pc.disk_gb_s)} GB por segundo. ` : ""}Puedes cambiarlo cuando quieras en Ajustes, Motor.`),
+      warn ? say(warn, "slow") : "", el("h3", {className: "shelf", textContent: models.picks.length ? "Modelos que te recomiendo" : ""}), ...picks(),
+      models.picks.length ? say("Las velocidades son estimaciones. Mejoran solas a medida que usas los modelos.", "hint") : say("No encontré un modelo de la lista que quepa en este equipo. Revisa el espacio libre del disco.", "hint"),
+    ], [button("Empezar", true, async () => { asked = false; box.close(); })]);
+  }
+  async function tick() {
+    const f = state.first;
+    if (!opened) return;
+    if (f.running && asked) {
+      if (phase !== "midiendo") show("midiendo", "Midiendo tu PC", [el("progress", {max: 1}), say("", "live"), say("Tarda menos de un minuto. Es mejor no usar otros programas mientras tanto.", "hint")], [button("Detener", false, async () => { asked = false; await send({stop: true}); box.close(); })]);
+      body.querySelector("progress").value = f.part; body.querySelector(".live").textContent = f.text;
+      setTimeout(poll, 500);
+    } else if (phase === "midiendo" && !f.running) {
+      phase = "";
+      if (f.error) show("error", "No se pudo medir", [say(f.error)], [button("Cerrar", true, async () => { asked = false; await send({skip: true}); box.close(); })]);
+      else if (asked && !f.needed) { await refreshModels(); results(f.notes); }
+      else box.close();
+    } else if (f.needed && !phase && !closed) {
+      show("pregunta", f.changed ? "Tu PC ha cambiado" : "Vamos a ajustar KiboEngine a tu PC", [
+        say(f.changed ? "La memoria, la tarjeta o el disco no son los de la última vez. Conviene medirlos otra vez." : "En menos de un minuto mido el disco, el procesador y la tarjeta gráfica. Con eso elijo los ajustes que mejor le van y te recomiendo modelos."),
+        say("Si aún no tienes modelos, uso un archivo de prueba de 1 GB que borro al terminar. Nada sale de este PC.", "hint"),
+      ], [button("Ahora no", false, async () => { await send({skip: true}); box.close(); }), button("Medir mi PC", true, start)]);
+    }
+  }
+  box.onclose = () => { phase = phase === "midiendo" ? "midiendo" : ""; closed = true; if (phase === "midiendo") { asked = false; phase = ""; } };
+  return {
+    tick,
+    picks(whole, place) { whole.hidden = !models.machine.measured || !models.picks.length; place.replaceChildren(...picks()); },
+    card() {
+      const f = state?.first, note = $("#measure"), done = models.machine.measured, warn = f ? warning(f.notes) : "";
+      if (!f) return;
+      note.hidden = false;
+      note.querySelector("p").textContent = warn || (done ? `Medido el ${new Date(`${done}T12:00`).toLocaleDateString("es", {day: "numeric", month: "long", year: "numeric"})}. Repítelo si cambias algo del equipo o si va más lento de lo normal.` : "Mide el equipo para que KiboEngine elija sus ajustes y te recomiende modelos. Tarda menos de un minuto.");
+      const b = note.querySelector("button");
+      b.textContent = done ? "Medir de nuevo" : "Medir mi PC"; b.className = done && !f.repeat ? "quiet" : "main"; b.onclick = attempt(start);
+    },
+  };
+})();
+
 /* Ajustes del motor */
 let tuneValues = {}, tuneTimer = 0, tuneTurn = 0;
 const knobText = (k, v) => k.key === "tarjeta" ? (v ? "Sí" : "No") : v === null ? "Automático" : `${number(v, 2)}${k.unit ? ` ${k.unit}` : ""}`;
@@ -931,7 +1004,7 @@ async function poll() {
   $("#version").textContent = `Versión ${state.version}`;
   $("#about").textContent = `KiboEngine ${state.version}. Todo se calcula en este PC.`;
   $("#pc-mark").hidden = !state.driver && !state.graphics.better;
-  drawDriver(); drawBench(); drawMicro();
+  drawDriver(); drawBench(); drawMicro(); First.tick();
   drawGraphics(); drawTwins(); drawMemo();
   drawWorks("imagen", $("#image-works")); guessImage(); drawWorks("video", $("#video-works")); drawWorks("3d", $("#shape-works"));
   const now = JSON.stringify([Object.keys(state.downloads), state.download_errors]);

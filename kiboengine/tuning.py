@@ -13,12 +13,17 @@ import argparse
 import json
 import os
 import re
+import statistics
+import subprocess
+import sys
 import time
 from pathlib import Path
 
 import numpy as np
 
 GIB = 2**30
+PROCESSOR = 150.0  # lo que calcula el procesador del equipo en el que se sacaron las proporciones. Aproximado
+PROBE = ".medida-kibo"  # carpeta del archivo de prueba, que se borra al terminar
 TYPICAL_DISK = 2.0  # GB/s de un NVMe corriente, hasta que se mida el propio
 
 # clave, nombre, unidad, qué es, qué pasa al subirlo, qué pasa al bajarlo
@@ -76,8 +81,6 @@ def keep(data):
 
 def read_gpu():
     """La primera tarjeta NVIDIA, o ``None``. Memoria en GB."""
-    import subprocess
-
     hidden = dict(creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) if os.name == "nt" else {}
     try:
         query = ["nvidia-smi", "--query-gpu=name,memory.used,memory.total,utilization.gpu,driver_version", "--format=csv,noheader,nounits"]
@@ -139,6 +142,7 @@ def automatic(pc, pace="normal", card=None):
     p, known = PACES[pace], measured(pc)
     cores, card = pc["cores"], bool(pc["card"]) if card is None else card
     threads = max(2, int(cores * p.cores)) if p.cores else max(2, cores // 2 if card else cores)
+    threads = min(threads, useful(known.get("procesador"), cores))
     most = min(round(2 * most_ram(pace, pc["ram"])) / 2, limits(pc)["ram_expertos"][1])
     return dict(
         ram_expertos=most, ram_libre=p.reserve / 1024, hilos=min(threads, max(2, cores)), tarjeta=card,
@@ -155,6 +159,14 @@ def best_readers(table):
         return 4
     top = max(table.values())
     return max(4, min(int(n) for n, v in table.items() if v >= 0.95 * top))
+
+
+def useful(table, cores):
+    """Los menos núcleos que llegan al 95 % de lo que calcula el procesador: los demás solo gastan."""
+    if not table:
+        return cores
+    top = max(table.values())
+    return max(2, min(int(n) for n, v in table.items() if v >= 0.95 * top))
 
 
 def clean(values, pc):
@@ -217,26 +229,135 @@ def apply(options, chosen=None):
 # --- Medir
 
 
-def measure(models, pc, say=lambda text: None):
-    """Unos segundos: el disco con distintas lecturas a la vez y el procesador con distintos núcleos."""
-    from .core.disks import speed
+class Halted(Exception):
+    """Se detuvo la medida. No se guarda nada."""
 
-    files = [(p.stat().st_size, p) for kind in ("*.safetensors", "*.gguf") for p in Path(models).rglob(kind) if p.is_file()]
-    out = dict(equipo=signature(pc), fecha=time.strftime("%Y-%m-%d"))
-    if files and max(files)[0] > 200e6:
-        path, table = max(files)[1], {}
-        for n in (1, 2, 4, 8, 16):
-            say(f"Disco con {n} lecturas a la vez")
-            table[str(n)] = round(speed(path, 0.8, n), 2)
-        if min(table.values()) > 0:
-            out["disco"] = table
+
+def measure(models, pc, say=lambda text, part=0.0: None, library=None):
+    """Menos de un minuto: el disco, el procesador y la tarjeta. ``say(texto, parte hecha)`` puede detenerla con ``Halted``."""
+    out = dict(equipo=signature(pc), fecha=time.strftime("%Y-%m-%d"), avisos=surroundings())
+    table = disk_table(Path(models), say)
+    if table:
+        out["disco"] = table
     counts = sorted({n for n in (1, 2, 4, 6, 8, 12, 16, 24, 32) if n < pc["cores"]} | {pc["cores"]})
-    say("Procesador")
-    out["procesador"] = {str(n): round(processor(n), 1) for n in counts}
+    out["procesador"] = {}
+    for i, n in enumerate(counts):
+        say(f"Procesador con {n} núcleos" if n > 1 else "Procesador con un núcleo", 0.6 + 0.2 * i / len(counts))
+        out["procesador"][str(n)] = round(processor(n), 1)
+    if pc["card"] or library:
+        say("Tarjeta gráfica", 0.8)
+        out["tarjeta"] = card_table(library)
+    say("Eligiendo los ajustes", 1.0)
     data = saved()
     data["medido"] = out
+    data.pop("saltado", None)
     keep(data)
     return out
+
+
+def surroundings():
+    """Lo que puede estropear la medida: «bateria» o «ocupado»."""
+    import psutil
+
+    out = []
+    try:
+        battery = psutil.sensors_battery()
+    except (AttributeError, OSError):
+        battery = None
+    if battery and battery.power_plugged is False:
+        out.append("bateria")
+    if psutil.cpu_percent(0.5) > 40:
+        out.append("ocupado")
+    return out
+
+
+def disk_table(models, say):
+    """GB/s con distintas lecturas a la vez, en un modelo instalado o, si no hay, en un archivo de prueba que se borra."""
+    import shutil
+
+    from .core.disks import speed
+
+    probe = models / PROBE
+    shutil.rmtree(probe, ignore_errors=True)  # de una medida que se cortó
+    files = [(p.stat().st_size, p) for kind in ("*.safetensors", "*.gguf") for p in models.rglob(kind) if p.is_file()]
+    try:
+        if files and max(files)[0] > 200e6:
+            path = max(files)[1]
+        elif shutil.disk_usage(models).free < 6 * GIB:
+            return None
+        else:
+            path = trial(probe, say)
+        table = {}
+        for i, n in enumerate((1, 2, 4, 8, 16)):
+            say(f"Disco con {n} lecturas a la vez" if n > 1 else "Disco, leyendo de una en una", 0.3 + 0.06 * i)
+            table[str(n)] = round(speed(path, 0.8, n), 2)
+        return table if min(table.values()) > 0 else None
+    except OSError:
+        return None  # sin permiso de escritura o sin sitio: se usa un valor corriente
+    finally:
+        shutil.rmtree(probe, ignore_errors=True)
+
+
+def trial(folder, say, size=GIB, seconds=15):
+    """Archivo de prueba de 1 GB con datos que ningún disco puede comprimir. En un disco lento, lo que dé tiempo."""
+    folder.mkdir(parents=True, exist_ok=True)
+    path, piece, start = folder / "prueba.tmp", np.random.default_rng().bytes(16 * 2**20), time.perf_counter()
+    with path.open("wb") as f:
+        for done in range(0, size, len(piece)):
+            say("Preparando un archivo de prueba de 1 GB, que se borrará", 0.3 * done / size)
+            f.write(piece)
+            f.flush()
+            os.fsync(f.fileno())
+            if time.perf_counter() - start > seconds and done >= 128 * 2**20:
+                break
+    return path
+
+
+def card_table(library=None):
+    """Lo que mide ``tarjeta.py`` en otro proceso, o None si la tarjeta no respondió."""
+    exe = Path(sys.executable)
+    if exe.stem.lower() == "pythonw" and exe.with_stem("python").exists():
+        exe = exe.with_stem("python")
+    hidden = dict(creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) if os.name == "nt" else {}
+    try:
+        command = [str(exe), "-X", "utf8", "-m", "kiboengine.tarjeta", *([library] if library else [])]
+        done = subprocess.run(command, capture_output=True, text=True, timeout=40, **hidden)
+        out = json.loads(done.stdout.strip().splitlines()[-1])
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        return None
+    return None if "error" in out else out
+
+
+# --- Aprender de lo que pasa de verdad
+
+
+def remember(model, pace, speed, tokens, pc):
+    """Apunta a cuántos tokens por segundo respondió un modelo en este equipo. Las respuestas cortas no dicen nada."""
+    if not speed or tokens < 40:
+        return
+    data = saved()
+    known = data.get("reales") or {}
+    if known.get("equipo") != signature(pc):
+        known = dict(equipo=signature(pc), modelos={})
+    paces = known["modelos"].setdefault(model, {})
+    paces[pace] = [*paces.get(pace, []), round(float(speed), 2)][-8:]
+    data["reales"] = known
+    keep(data)
+
+
+def real(pc):
+    """modelo: segundos por token de sus últimas respuestas en este equipo, en modo normal si lo hay."""
+    out, known = {}, saved().get("reales") or {}
+    for model, paces in (known["modelos"].items() if known.get("equipo") == signature(pc) else ()):
+        if speeds := paces.get("normal") or paces.get("ultra") or paces.get("tranquilo"):
+            out[model] = 1 / statistics.median(speeds)
+    return out
+
+
+def correction(guessed, seen):
+    """Cuánto se equivocan aquí las estimaciones: lo real entre lo estimado, en los modelos que ya se usaron."""
+    ratios = [seen[k] / guessed[k] for k in seen if guessed.get(k)]
+    return min(2.5, max(0.4, statistics.median(ratios))) if ratios else 1.0
 
 
 def processor(threads, seconds=0.25):
@@ -379,7 +500,7 @@ def main(argv=None):
     pc = machine(models=a.medir or a.modelo)
     try:
         if a.medir:
-            measure(a.medir, pc, lambda text: print(text, flush=True))
+            measure(a.medir, pc, lambda text, part=0.0: print(text, flush=True))
         if a.auto is not None:
             store(dict.fromkeys(a.auto or NAMES), pc)
         if a.poner:

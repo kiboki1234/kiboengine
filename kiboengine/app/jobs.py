@@ -54,6 +54,7 @@ class Chat:
 
     def __init__(self, folder, card, log, context=32768, env=None, pace="normal", memo=None, hilo=None, images=False):
         self.pace = pace
+        self.ended = lambda chat, done: None  # se avisa de cómo fue cada respuesta
         self.id, self.name = card["id"], card["name"]
         self.log = open(log, "a", encoding="utf-8")  # noqa: SIM115 - vive tanto como el proceso
         self.process = python(
@@ -102,6 +103,8 @@ class Chat:
                 except queue.Empty:
                     data = dict(waiting=True)  # mantiene viva la conexión durante lecturas largas
                 ended = "done" in data or "error" in data
+                if "done" in data:
+                    self.ended(self, data["done"])
                 yield data
         finally:
             if not ended and self.state == "respondiendo":

@@ -488,7 +488,7 @@ def test_each_computer_gets_its_own_answer():
     assert set(mine.values()) == {"bien"} and best == "gpt-oss-120b"
     small, best = look(pc(8.4), 4)  # portátil de 8 GB sin NVIDIA
     assert small[library.WAN14] == "no" and small["TripoSG"] == "lento" and small["OLMoE-1B-7B-0924-Instruct"] == "bien"
-    assert best in ("gemma-4-26B-A4B-it-qat-q4_0-gguf", "gpt-oss-20b", "OLMoE-1B-7B-0924-Instruct")
+    assert best in ("Qwen_Qwen3.6-35B-A3B-Q4_K_M", "gemma-4-26B-A4B-it-qat-q4_0-gguf", "gpt-oss-20b", "OLMoE-1B-7B-0924-Instruct")
     tiny, best = look(pc(4.2), 1.5)
     assert tiny.pop("whisper-base") == "bien" and set(tiny.values()) == {"no"} and best is None
     slow, _ = look(pc(16.5, 4, disk=0.15), 8)  # disco mecánico
@@ -862,3 +862,72 @@ def test_a_long_conversation_is_summed_up_with_a_real_model(client):
     client(f"/api/conversaciones/{talk}", method="DELETE")
     assert client(f"/api/memoria/{talk}")[1] == [] and not client.app.hilo.search(talk, "dato0 word")
     assert client("/api/chat", dict(model="prueba", messages=messages[-1:], talk="../x"))[0] == 400
+
+
+def test_the_first_time_it_measures_and_recommends(client, monkeypatch):
+    """Sin modelos: mide con un archivo que borra, guarda los ajustes y recomienda. Lo real corrige lo estimado."""
+    from kiboengine import tuning
+    from kiboengine.app import primera
+
+    monkeypatch.setenv("KIBO_DATOS", str(client.app.home / "datos"))
+    monkeypatch.setattr(tuning.trial, "__defaults__", (2**27, 15))
+    monkeypatch.setattr(tuning, "processor", lambda n, seconds=0: 30.0 * min(n, 2))
+    monkeypatch.setattr(web, "read_gpu", lambda: None)
+    client.app.gpu = None
+    client.app.first = primera.First(client.app)
+    assert client("/api/estado")[1]["first"]["needed"]
+    client("/api/primera", {})
+    until(lambda: not client.app.first.running)
+    first, data = client("/api/estado")[1]["first"], client("/api/modelos")[1]
+    assert not first["needed"] and not first["error"] and data["machine"]["measured"] and data["machine"]["disk_gb_s"] > 0
+    assert not (client.app.library.models / tuning.PROBE).exists()
+    assert data["machine"]["chosen"]["hilos"] <= 2  # más núcleos no calculaban más
+    monkeypatch.setattr(web.shutil, "disk_usage", lambda p: type("U", (), dict(free=500e9, total=900e9, used=0)))
+    picks = client("/api/modelos")[1]["picks"]
+    assert picks and len({p["id"] for p in picks}) == len(picks) <= 3
+    assert picks[-1]["role"] in ("capaz", "equilibrado")
+    # Una respuesta de verdad, el doble de lenta que lo estimado: ese modelo pasa a lo medido y los demás se corrigen.
+    one, other = picks[0], picks[-1]
+    client.app.heard(type("C", (), dict(id=one["id"], pace="normal")), dict(speed=0.5 / one["seconds_per_word"], tokens=90))
+    client.app.heard(type("C", (), dict(id=other["id"], pace="normal")), dict(speed=99, tokens=5))  # demasiado corta
+    after = {c["id"]: c for c in client("/api/modelos")[1]["catalog"]}
+    assert after[one["id"]]["known"] and abs(after[one["id"]]["seconds_per_word"] / one["seconds_per_word"] - 2) < 0.1
+    assert other is one or (not after[other["id"]]["known"] and after[other["id"]]["seconds_per_word"] > 1.5 * other["seconds_per_word"])
+    # Otra memoria: es otro equipo.
+    kept = tuning.saved()
+    kept["medido"]["equipo"][1] += 16
+    tuning.keep(kept)
+    client.app.first.look()
+    assert client.app.first.changed
+    client("/api/primera", dict(skip=True))
+    assert not client("/api/estado")[1]["first"]["needed"]
+
+
+def test_stopping_the_first_measurement_leaves_nothing(client, monkeypatch):
+    from kiboengine import tuning
+    from kiboengine.app import primera
+
+    monkeypatch.setenv("KIBO_DATOS", str(client.app.home / "datos"))
+    client.app.first = primera.First(client.app)
+    client("/api/primera", {})
+    assert client("/api/chat/cargar", dict(model="x"))[0] == 400  # mientras tanto no se usa nada más
+    client("/api/primera", dict(stop=True))
+    until(lambda: not client.app.first.running)
+    assert client.app.first.needed and not client.app.first.error and "medido" not in tuning.saved()
+    assert not (client.app.library.models / tuning.PROBE).exists()
+
+
+def test_three_models_with_their_role():
+    def card(name, seconds, gb=10, level="bien"):
+        return dict(id=name, seconds_per_word=seconds, gb=gb, level=level)
+
+    def names(*args):
+        return [(role, c["id"]) for role, c in machine.three(*args)]
+
+    some = [card("a", 0.5), card("b", 0.1), card("c", 0.07), card("d", 0.3)]
+    assert names(some, 100) == [("rapido", "c"), ("equilibrado", "b"), ("capaz", "a")]
+    assert names(some[:2], 100) == [("equilibrado", "b"), ("capaz", "a")]
+    assert names([card("a", 0.5), card("b", 0.05), card("c", 0.07, 8), card("d", 0.08, 5)], 100) == [("ligero", "d"), ("equilibrado", "b"), ("capaz", "a")]
+    assert names([card("x", 9)], 100) == [("equilibrado", "x")]
+    assert names(some, 15) == [] and names(some, 15, ["b"]) == [("equilibrado", "b")]
+    assert names([card("n", 0.1, level="no")], 100) == []

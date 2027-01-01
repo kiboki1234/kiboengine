@@ -206,6 +206,8 @@
     <h2>Este PC</h2>
     <div id="driver" class="notice" hidden></div>
     <dl id="facts"></dl>
+    <div id="measure" class="notice" hidden><p></p><button type="button" class="main"></button></div>
+    <div id="picks" hidden><h2>Modelos recomendados para este PC</h2><div></div></div>
     <div id="graphics" class="notice" hidden></div>
     </div>
     <div data-part="medir">
@@ -316,6 +318,7 @@
 </main>
 
 <dialog id="viewer"><button class="quiet close">Cerrar</button><canvas aria-label="Modelo 3D. Arrastra para girarlo"></canvas><p class="hint">Arrastra para girar. Rueda para acercar.</p></dialog>
+<dialog id="first" aria-labelledby="first-title"><h2 id="first-title"></h2><div id="first-body"></div><p class="error" role="alert"></p><div class="row"></div></dialog>
 <dialog id="confirm"><form method="dialog"><p></p><div class="row"><button value="no" class="quiet">Cancelar</button><button value="yes" class="main stop"></button></div></form></dialog>
 <script src="/visor.js"></script>
 <script src="/investigacion.js"></script>

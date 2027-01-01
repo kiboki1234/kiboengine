@@ -108,17 +108,20 @@ class Machine:
         try:
             speed = disk_speed(self.models)
             if speed:
-                self.disk = speed
-                self.path.write_text(json.dumps(dict(disk_gb_s=speed, measured=time.strftime("%Y-%m-%d"))), encoding="utf-8")
+                self.keep(speed)
         finally:
             self.lock.release()
+
+    def keep(self, speed):
+        self.disk = round(speed, 2)
+        self.path.write_text(json.dumps(dict(disk_gb_s=self.disk, measured=time.strftime("%Y-%m-%d"))), encoding="utf-8")
 
     def view(self, gpu):
         free = shutil.disk_usage(self.models).free / GB
         return dict(self.fixed, disk_gb_s=self.disk, disk_free_gb=round(free), gpu=gpu and gpu["name"], vram_gb=gpu["total"] if gpu else 0)
 
 
-def estimate(plan, ram_free, vram, disk=None):
+def estimate(plan, ram_free, vram, disk=None, calculation=1.0):
     """Segundos por palabra que cabe esperar. Las proporciones salen de las medidas de docs/MOTOR.md."""
     total, each, disk = plan.get("total_gb"), plan.get("per_token_gb"), disk or TYPICAL_DISK
     if not each or not total:
@@ -126,7 +129,7 @@ def estimate(plan, ram_free, vram, disk=None):
     if plan["mode"] == "enjambre" and each > 0.9 * total:  # entero en la RAM y la tarjeta: lo limita la memoria, no el disco
         return max(0.05, each / 40)
     if plan["mode"] == "enjambre" or (plan["mode"] == "general" and each < 0.9 * total):
-        return tuning.per_word(total, each, min(6.0, max(0.25, ram_free / 2)) + min(4.0, vram * 0.7), disk)
+        return tuning.per_word(total, each, min(6.0, max(0.25, ram_free / 2)) + min(4.0, vram * 0.7), disk, calculation)
     outside = max(0.0, total - max(0.0, vram - 1.8) - max(0.0, (ram_free - 2.5) * 0.75))
     return max(0.05, outside / (0.6 * disk) + total / 15)
 
@@ -169,6 +172,27 @@ def verdict(card, pc, seconds=None):
     if pc["disk_gb_s"] and pc["disk_gb_s"] < 0.4 and card["gb"] > spare:
         return "lento", "Este disco es lento para un modelo que no cabe en la RAM. Un SSD NVMe lo cambia todo"
     return "bien", ""
+
+
+def three(cards, free_gb, here=()):
+    """Hasta tres modelos para conversar: [(papel, ficha)]. ``cards`` va de más a menos capaz. ``here``: los ya instalados.
+
+    El más capaz que se puede usar sin desesperar, el mejor de los que van con soltura y el más rápido. Si el mejor ya es el más
+    rápido, el tercero es el que menos ocupa.
+    """
+    good = [c for c in cards if c["level"] != "no" and c.get("seconds_per_word") and (c["id"] in here or c["gb"] + 10 <= free_gb)]
+    able = next((c for c in good if c["seconds_per_word"] <= 2), None) or min(good, key=lambda c: c["seconds_per_word"], default=None)
+    if not able:
+        return []
+    rest = [c for c in good if c is not able and c["seconds_per_word"] < able["seconds_per_word"]]
+    if not rest:
+        return [("equilibrado", able)]
+    even = next((c for c in rest if c["seconds_per_word"] <= 0.35), rest[0])
+    fast = min(rest, key=lambda c: c["seconds_per_word"])
+    if fast is even:
+        light = min((c for c in rest if c is not even and c["gb"] < even["gb"]), key=lambda c: c["gb"], default=None)
+        return [*([("ligero", light)] if light else []), ("equilibrado", even), ("capaz", able)]
+    return [("rapido", fast), ("equilibrado", even), ("capaz", able)]
 
 
 def recommend(cards):
