@@ -391,7 +391,7 @@ class Hybrid(Sees, Quant):
         card = self.seat
         if not card or card.board.broken or not all(s.g_fixed for s in self.steps):
             return None
-        if self.table is None or self.table[0] is not card.plans:  # cada conversación tiene los suyos
+        if self.route_plan is None or self.route_plan[0] is not card.plans:  # cada conversación tiene los suyos
             rows = (Start * self.n)()
             for l, (row, w, plan) in enumerate(zip(rows, self.layers, card.plans, strict=True)):
                 d, step = w["mixer"], self.steps[l]
@@ -408,13 +408,13 @@ class Hybrid(Sees, Quant):
                 board=ctypes.addressof(card.board), broken=ctypes.addressof(card.board) + Board.broken.offset, vigil=card.vigil.handle if card.vigil else None,
                 sent=card.sent, raw=card.raw, reply=card.reply, h=self.h, more=1, eps=self.eps,
             )  # fmt: skip
-            self.table = card.plans, rows, word, mixed
-        return self.table[1:3]
+            self.route_plan = card.plans, rows, word, mixed
+        return self.route_plan[1:3]
 
     def all_layers(self):
         ready = self.starts() if self.native and self.whole else None
         if not ready:
-            return super().all_layers()
+            return self.each_layer()
         angle = np.float32(self.pos) * self.inv if self.places is None else np.ascontiguousarray(self.places[0, self.side]) * self.inv
         cos, sin = np.cos(angle), np.sin(angle)
         for l, w in enumerate(self.layers):
@@ -427,9 +427,6 @@ class Hybrid(Sees, Quant):
             self.lose_card(f"error {ready[1].code} de la GPU en la atención")
             raise Lost
         self.after_word(l, stage)
-
-    table = None
-    whole = True  # toda la palabra en una llamada al bucle nativo
 
     def meanwhile(self, l):
         """El experto fijo, si no lo lleva la tarjeta."""

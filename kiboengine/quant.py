@@ -325,7 +325,14 @@ class Quant(Swarm):
         self.ending(l, good, more, a, b)
 
     def all_layers(self):
-        self.each_layer()
+        if not self.native or not self.whole:
+            return self.each_layer()
+        ready = self.plain_starts(0)
+        for step, memory in zip(self.steps, self.memory, strict=True):
+            step.at, step.pos = memory.room(self.pos, 1), self.pos
+            step.room, step.keys, step.values = memory.keys.shape[1], memory.keys.ctypes.data, memory.values.ctypes.data
+            step.cos, step.sin = self.angles
+        self.after_word(*self.whole_word(*ready))
 
     def each_layer(self, first=0):
         for l in range(first, self.n):

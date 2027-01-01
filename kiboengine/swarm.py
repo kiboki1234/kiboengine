@@ -38,7 +38,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from . import reading, tuning
-from .bucle import Loop
+from .bucle import Loop, Start, Word
 from .core.cache import ExpertCache, Forecast, Lookahead, Memory, Pool
 from .core import twin
 from .core.native import MIB, Attend, Job, native  # noqa: F401
@@ -1088,6 +1088,26 @@ class Swarm(Reader):
             self.loop.take()
         self.loop.grow()
         return self.loop
+
+    route_plan = None  # lo que el bucle nativo necesita de cada capa
+    whole = True  # toda la palabra en una llamada al bucle nativo
+
+    def plain_starts(self, more):
+        """Para el bucle nativo, si cada capa empieza con ``kibo_layer_begin``. ``more``: como en ``bucle_pedir``."""
+        if self.route_plan is None:
+            rows = (Start * self.n)()
+            for row, step in zip(rows, self.steps, strict=True):
+                row.kind, row.step = 1, ctypes.addressof(step)
+            self.route_plan = None, rows, Word(more=more)
+        rows, word = self.route_plan[1:3]
+        card = self.card
+        word.board = word.broken = word.vigil = None
+        if card:
+            word.board, word.vigil = ctypes.addressof(card.board), card.vigil.handle if card.vigil else None
+            word.broken = word.board + type(card.board).broken.offset
+        for l, step in enumerate(self.steps):
+            step.next = self.layers[l + 1]["router"].ctypes.data if l + 1 < self.n else None
+        return rows, word
 
     def whole_word(self, starts, word):
         """Todas las capas de una palabra en el bucle nativo. Devuelve la capa que hay que terminar aquí, o ninguna si acabó."""

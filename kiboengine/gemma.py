@@ -418,17 +418,52 @@ class Gemma(Sees, Swarm):
         place, board = ctypes.byref(step), step.board if self.card and not self.card.board.broken else None
         good = loop.lib.bucle_acabar(loop.handle, place) if loop.lib.bucle_pedir(loop.handle, l, place, board, 2, soon) else -1
         if good < 0:  # falta sitio para algún experto, o falló la tarjeta: la capa se termina en la CPU
-            if self.card and self.card.board.broken:
-                self.lose_card(f"error {self.card.board.broken} de la GPU")
-                step.board = None
-            self.hidden = self.state[None].copy()
-            mixed = np.ascontiguousarray(self.mix(l, self.feed, self.picked.copy(), self.shares.copy()), np.float32)
-            good = self.lib.kibo_layer_end(self.engine[1], place, 0, None, None, None, mixed.ctypes.data, None, 0)
+            good = self.in_turns(l, step)
         if not good:
             self.wipe()
             raise IOError("No se pudo leer un experto del disco")
         self.times["attention"] += b - a
         self.times["experts"] += time.perf_counter() - b
+
+    def in_turns(self, l, step):
+        """Los expertos de la capa por tandas y en la CPU."""
+        if self.card and self.card.board.broken:
+            self.lose_card(f"error {self.card.board.broken} de la GPU")
+            step.board = None
+        self.hidden = self.state[None].copy()
+        mixed = np.ascontiguousarray(self.mix(l, self.feed, self.picked.copy(), self.shares.copy()), np.float32)
+        return self.lib.kibo_layer_end(self.engine[1], ctypes.byref(step), 0, None, None, None, mixed.ctypes.data, None, 0)
+
+    def all_layers(self):
+        first = 0
+        if self.native and self.whole and self.look is not None:
+            starts = self.plain_starts(2)
+            for l, (step, memory) in enumerate(zip(self.steps, self.memory, strict=True)):
+                step.at, step.pos = memory.room(self.pos, 1), self.pos
+                step.board = ctypes.addressof(self.card.board) if self.card else None
+                step.room, step.keys, step.values = memory.keys.shape[1], memory.keys.ctypes.data, memory.values.ctypes.data
+                cos, sin = self.rotary(self.family.wide[l], 1, self.pos)
+                step.cos, step.sin = cos.ctypes.data, sin.ctypes.data
+            first, stage = self.whole_word(*starts)
+            if stage == 4 or (stage in (2, 3) and not self.in_turns(first, self.steps[first])):
+                self.wipe()
+                raise IOError("No se pudo leer un experto del disco")
+            if stage:
+                first += 1
+            for memory in self.memory[:first]:
+                memory.trim(self.pos + 1)
+            self.check_card()
+            self.relieve()
+        for l in range(first, self.n):
+            if self.card:
+                self.card.touch()
+            self.step(l)
+            self.relieve()
+            self.check_card()
+
+    def check_card(self):
+        if self.card and self.card.board.broken:
+            self.lose_card(f"error {self.card.board.broken} de la GPU")
 
     def run(self, tokens):
         n = len(tokens)
@@ -445,13 +480,7 @@ class Gemma(Sees, Swarm):
                     self.card.catch_up(self.pos)
                 except GpuError as exc:
                     self.lose_card(str(exc))
-            for l in range(self.n):
-                if self.card:
-                    self.card.touch()
-                self.step(l)
-                self.relieve()
-                if self.card and self.card.board.broken:
-                    self.lose_card(f"error {self.card.board.broken} de la GPU")
+            self.all_layers()
             self.pos += 1
             if self.card:
                 self.card.done = self.pos

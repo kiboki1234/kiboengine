@@ -100,6 +100,34 @@ def test_a_failed_read_is_told_or_repeated(root):
         assert np.array_equal(write(m, True, 12)[0], want)
 
 
+@pytest.mark.parametrize("card", [False, True])
+def test_gemma_writes_the_whole_word_in_one_call(request, fake, card, monkeypatch):  # noqa: F811
+    """También cuando la tarjeta falla en cualquier punto, con los bits de siempre."""
+    folder = request.getfixturevalue("gemma")[0]
+    fake[0].fake_set(-1, ctypes.c_double(0))
+    options = dict(context=300, threads=2, look=1, reserve_mib=0, ahead=0, cache_mib=20, **(dict(gpu_mib=None, library=fake[1]) if card else {}))
+    with open_model(folder, **options) as m:
+        want = write(m, False)[0]
+        m.reset()
+        single, steps = m.step, []
+        monkeypatch.setattr(m, "step", lambda l: (steps.append(l), single(l)))
+        assert np.array_equal(write(m, True)[0], want) and not steps
+        m.reset()
+        m.cache.shrink(m.cache.minimum)
+        assert np.array_equal(write(m, True)[0], want)
+    lost = 0
+    for after in range(0, 40, 3) if card else ():
+        fake[0].fake_set(-1, ctypes.c_double(0))
+        with open_model(folder, **options) as m:
+            m.prefill(IDS[:40], m.run)
+            out = [m.run([t])[0] for t in IDS[40:44]]
+            fake[0].fake_set(after, ctypes.c_double(0))
+            out += [m.run([t])[0] for t in IDS[44:54]]
+            lost += m.card is None
+            assert np.abs(np.stack(out) - want[:14]).max() < 1e-3 * np.abs(want).max()
+    assert lost == (14 if card else 0)
+
+
 def test_the_whole_word_goes_in_one_call(tmp_path, fake, monkeypatch):  # noqa: F811
     """Con la atención en la tarjeta, Python no interviene entre capas, salvo cuando no hay sitio para los expertos."""
     tiny_hybrid.write(tmp_path)
