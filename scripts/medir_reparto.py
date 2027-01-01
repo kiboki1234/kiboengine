@@ -2,8 +2,8 @@
 
     python scripts/medir_reparto.py models/Qwen_Qwen3.6-35B-A3B-Q4_K_M
 
-Cuatro aperturas (tensor apagado, encendido, encendido, apagado). En cada una, cuatro lecturas del mismo texto:
-reparto de hoy, nuevo, nuevo, de hoy. Así ni el calor ni lo que Windows guarda del disco favorecen a ninguno.
+Con ANTES=carpeta de otra versión del motor (con este mismo guion), las compara: antes, nuevo con tensor, nuevo sin él,
+y otra vez en orden inverso. Así ni el calor ni lo que Windows guarda del disco favorecen a ninguno.
 """
 
 import hashlib
@@ -80,7 +80,7 @@ def once(root, text, out, library=None):
         m.forward(ids[:64])
         m.reset()
         m.forward(ids)  # la primera llena la memoria: no cuenta
-        for balance in (False, True, True, False):
+        for balance in [v == "1" for v in os.environ.get("REPARTOS", "0,1,1,0").split(",")]:
             Quant.balance = balance
             m.reset()
             clock.sums.clear()
@@ -113,22 +113,28 @@ def main():
     text = folder / "texto.txt"
     text.write_text("\n\n".join((ROOT / n).read_text(encoding="utf-8") for n in ("README.md", "MOTOR.md", "docs/MOTOR.md") if (ROOT / n).exists()), encoding="utf-8")
     rows = []
-    for name, on in (("no1", 0), ("si1", 1), ("si2", 1), ("no2", 0)):
-        print(f"Tensor {'encendido' if on else 'apagado'}: abriendo el modelo y leyendo cinco veces…", flush=True)
-        out = folder / f"{name}.json"
-        code = subprocess.run([sys.executable, "-B", __file__, str(root), library or "-", str(text), str(out), "--hijo"], env=dict(os.environ, KIBO_TENSOR=str(on))).returncode
+    old = os.environ.get("ANTES")
+    new = [("nuevo, con tensor", 1, __file__), ("nuevo, sin tensor", 0, __file__)]
+    plan = [*([("motor de hoy", 0, str(Path(old) / "scripts" / "medir_reparto.py"))] if old else []), *new]
+    for i, (name, on, script) in enumerate(plan + plan[::-1]):
+        print(f"{i + 1} de {2 * len(plan)}, {name}: abriendo el modelo y leyendo…", flush=True)
+        out = folder / f"{i}.json"
+        env = dict(os.environ, KIBO_TENSOR=str(on))
+        if script != __file__:  # que no encuentre antes esta versión
+            env["PYTHONPATH"] = os.pathsep.join([old, *(p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p and Path(p).resolve() != ROOT)])
+        code = subprocess.run([sys.executable, "-B", script, str(root), library or "-", str(text), str(out), "--hijo"], env=env).returncode
         if code:
             print("FALLÓ con código", code)
             return
-        rows += json.loads(out.read_text(encoding="utf-8"))
+        rows += [dict(r, motor=name) for r in json.loads(out.read_text(encoding="utf-8"))]
     print()
-    for on in (False, True):
+    for name, *_ in plan:
         for balance in (False, True):
-            some = [r for r in rows if r["tensor"] == on and r["reparto"] == balance]
-            if some:
-                times = [r["leer_s"] for r in some]
-                print(f"tensor {'sí' if on else 'no'}, reparto {'nuevo' if balance else 'de hoy'}: media {statistics.mean(times):.1f} s, de {min(times):.1f} a {max(times):.1f}")
-        print("   resultados distintos:", len({r["huella"] for r in rows if r["tensor"] == on}), "(1 es lo correcto)")
+            times = [r["leer_s"] for r in rows if r["motor"] == name and r["reparto"] == balance]
+            if times:
+                print(f"{name}, reparto {'nuevo' if balance else 'de hoy'}: media {statistics.mean(times):.1f} s, de {min(times):.1f} a {max(times):.1f} ({len(times)} lecturas)")
+    for on in (False, True):
+        print(f"Resultados distintos con tensor {'encendido' if on else 'apagado'}:", len({r["huella"] for r in rows if r["tensor"] == on}), "(1 es lo correcto)")
     print("Listo. Resultados en", folder)
 
 

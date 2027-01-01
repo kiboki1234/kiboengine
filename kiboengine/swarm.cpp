@@ -881,16 +881,31 @@ struct Job {
     int64_t kind;  // 0: MXFP4 de gpt-oss. 1: BF16 SwiGLU, con compuerta, valor y salida en las tres primeras matrices
                    // 2: Q4_0 de GGUF, con compuerta y valor juntos en la primera matriz y la salida en la segunda
                    // 3: lo mismo, con la entrada en enteros de 16 bits si es un solo token
+    const int64_t* pick;  // qué filas de ``x`` le tocan. Nulo: las ``n`` primeras
 };
 
 struct Work {
     Job job;
-    std::vector<float> wide, mid;
+    std::vector<float> wide, mid, input;
     Short brief;
     Panels panels;
     ~Work() { brief.release(), panels.release(); }
     ptrdiff_t next = 0, left = 0, rows = 0;
-    int phase = 0;
+    int phase = 0;  // 2: preparar la entrada. 0: compuerta y valor. 1: salida
+
+    // Reúne la entrada y reserva lo demás. Lo hace un hilo del motor: con miles de expertos, hacerlo al encargarlos frena a todos.
+    void prepare() {
+        if (job.pick) {
+            input.resize(job.n * job.hidden);
+            for (int64_t t = 0; t < job.n; t++) std::copy(job.x + job.pick[t] * job.hidden, job.x + (job.pick[t] + 1) * job.hidden, input.data() + t * job.hidden);
+            job.x = input.data();
+        }
+        wide.resize(job.n * job.inner * 2);
+        mid.resize(job.n * job.inner);
+        if ((job.kind == 3 || (job.kind & 255) == 6) && job.n == 1) brief.fill(job.x, job.hidden);
+        if ((job.kind & 255) == 7) panels.fill(job.x, job.n, job.hidden);
+    }
+    void begin() { phase = 0, next = 0, rows = left = 2 * job.inner; }
 };
 
 struct Dense {
@@ -987,6 +1002,7 @@ struct Engine {
     std::atomic<bool> twin_off{false};  // el segundo disco falló o frena: sigue solo el primero
     std::vector<std::thread> threads;
     std::deque<Work*> works;
+    std::vector<Work*> spare;  // ya usados, con su memoria: pedirla otra vez para cada experto cuesta más que llenarla
     std::deque<int64_t> ready;  // id, o ~id si falló
     std::vector<Dense*> dense;
     Many* many = nullptr;
@@ -1290,7 +1306,7 @@ static void worker(Engine* e, bool helper) {
         }
         Work* w = nullptr;
         for (Work* c : e->works)
-            if (c->next < c->rows && (!c->job.ticket || !c->job.ticket->left[c->phase])) {
+            if (c->next < c->rows && (c->phase == 2 || !c->job.ticket || !c->job.ticket->left[c->phase])) {
                 w = c;
                 break;
             }
@@ -1327,7 +1343,9 @@ static void worker(Engine* e, bool helper) {
         g.unlock();
         int64_t t = now();
         const int form = (int)(j.kind & 255);
-        if (!failed && form >= 5) {
+        if (phase == 2) {
+            if (!failed) w->prepare();
+        } else if (!failed && form >= 5) {
             const int gate = j.kind >> 8 & 255, up = j.kind >> 16 & 255, down = j.kind >> 24 & 255;
             const bool brief = form == 6 && j.n == 1;
             auto part = [&](int kind, const float* x, const uint8_t* m, ptrdiff_t cols, ptrdiff_t from, ptrdiff_t to, float* y) {
@@ -1362,6 +1380,12 @@ static void worker(Engine* e, bool helper) {
         g.lock();
         e->compute_ns += t;
         if ((w->left -= b - a) > 0) continue;
+        if (phase == 2 && !failed) {
+            w->begin();
+            e->pulse++;
+            e->compute.notify_all();
+            continue;
+        }
         if (phase == 0 && !(j.ticket && j.ticket->failed)) {
             g.unlock();
             for (ptrdiff_t i = 0; i < j.n; i++) {
@@ -1386,7 +1410,8 @@ static void worker(Engine* e, bool helper) {
                 break;
             }
         e->ready.push_back(j.ticket && j.ticket->failed ? ~j.id : j.id);
-        delete w;
+        if (e->spare.size() < 16 && w->input.capacity() + w->wide.capacity() < (1 << 20)) e->spare.push_back(w);  // como mucho, unos 100 MB entre todos
+        else delete w;
         e->finished.notify_all();
     }
 }
@@ -1530,13 +1555,15 @@ API void kibo_forget(Engine* e, Ticket* t) {
 API void kibo_add(float* out, ptrdiff_t h, const int64_t* tokens, const float* weight, const float* result, ptrdiff_t n);
 
 API void kibo_start(Engine* e, const Job* job) {
-    Work* w = new Work();
+    Work* w = nullptr;
+    {
+        Guard g(e->mu);
+        if (!e->spare.empty()) w = e->spare.back(), e->spare.pop_back();
+    }
+    if (!w) w = new Work();
     w->job = *job;
-    w->wide.resize(job->n * job->inner * 2);
-    w->mid.resize(job->n * job->inner);
-    w->rows = w->left = 2 * job->inner;
-    if ((job->kind == 3 || (job->kind & 255) == 6) && job->n == 1) w->brief.fill(job->x, job->hidden);
-    if ((job->kind & 255) == 7) w->panels.fill(job->x, job->n, job->hidden);
+    if (job->pick) w->phase = 2, w->next = 0, w->rows = w->left = 1;
+    else w->prepare(), w->begin();
     Guard g(e->mu);
     e->works.push_back(w);
     e->pulse++;
@@ -2443,6 +2470,7 @@ API void kibo_close(Engine* e) {
     }
     for (auto& t : e->threads) t.join();
     for (Work* w : e->works) delete w;
+    for (Work* w : e->spare) delete w;
     for (File& f : e->files) {
 #ifdef _WIN32
         CloseHandle(f.handle);

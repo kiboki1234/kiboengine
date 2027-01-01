@@ -15,6 +15,7 @@ class Job(ctypes.Structure):
         *((k, ctypes.c_void_p) for k in ("ticket", "up_blocks", "up_scales", "down_blocks", "down_scales")),
         *((k, ctypes.c_void_p) for k in ("up_bias", "down_bias", "x", "out")),
         *((k, ctypes.c_int64) for k in ("n", "inner", "hidden", "id", "kind")),
+        ("pick", ctypes.c_void_p),
     ]
 
 

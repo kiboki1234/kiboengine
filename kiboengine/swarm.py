@@ -794,6 +794,7 @@ class Swarm(Reader):
         self.discard(l, set(wanted))
         rows, results = {}, {}
         if len(ids) > 1:
+            rows.update(self.rows_of(ids, wanted))
             self.read_text(l, x, ids, wanted, rows, results)
             return self.combine(l, x, ids, top, wanted, rows, results)
         away = [e for e in wanted if (l, e) in self.gpu_items]
@@ -810,6 +811,14 @@ class Swarm(Reader):
                 self.cache.moving.clear()
                 self.gather(l, x, ids, away, rows, results)
         return self.combine(l, x, ids, top, wanted, rows, results)
+
+    def rows_of(self, ids, wanted):
+        """Por experto, las filas de ``ids`` que lo eligen y en qué columna: todo de una vez, sin recorrer ``ids`` para cada uno."""
+        flat = ids.reshape(-1)
+        order = np.argsort(flat.astype(np.uint16) if self.experts < 65536 else flat, kind="stable").astype(np.int64)
+        token, column = np.divmod(order, ids.shape[1])
+        ends = np.cumsum(np.bincount(flat, minlength=self.experts)).tolist()
+        return {e: (token[a : ends[e]], column[a : ends[e]]) for e in wanted for a in [ends[e - 1] if e else 0]}
 
     def combine(self, l, x, ids, top, wanted, rows, results):
         """Suma las salidas de los expertos y ajusta las cachés para lo que viene."""
@@ -886,7 +895,7 @@ class Swarm(Reader):
         try:
             for e in wanted:
                 key = l, e
-                rows[e] = token, _ = np.nonzero(ids == e)
+                token, _ = rows[e]
                 place, slot, parts = items.get(key), None, None
                 self.gpu_hits += place is not None
                 cache.hits += place is not None
@@ -960,15 +969,18 @@ class Swarm(Reader):
         # Al leer, todos los expertos en FP32: así el resultado no depende de cómo se parta la entrada.
         kind = self.job_format(l, len(ids) == 1)
 
+        x = np.ascontiguousarray(x, np.float32)
+
         def start(e, slot):
-            rows[e] = token, _ = np.nonzero(ids == e)
-            data = np.ascontiguousarray(x[self.at_least_two(token, ids)], np.float32)
-            out = np.empty((len(data), self.h), np.float32)
+            if e not in rows:
+                rows[e] = np.nonzero(ids == e)
+            pick = np.ascontiguousarray(self.at_least_two(rows[e][0], ids), np.int64)
+            out = np.empty((len(pick), self.h), np.float32)
             parts = [a.ctypes.data for a in slot.parts]
             parts += [None] * (4 - len(parts))
             extras = [x[e].ctypes.data for x in layer["extras"]] or [None, None]
-            job = Job(slot.ticket, *parts, *extras, data.ctypes.data, out.ctypes.data, len(data), self.i, self.h, e, kind)
-            jobs[e] = slot, data, out
+            job = Job(slot.ticket, *parts, *extras, x.ctypes.data, out.ctypes.data, len(pick), self.i, self.h, e, kind, None if len(ids) == 1 else pick.ctypes.data)
+            jobs[e] = slot, pick, out
             lib.kibo_start(engine, ctypes.byref(job))
 
         def collect():
@@ -1004,7 +1016,7 @@ class Swarm(Reader):
             absent = [e for e in wanted if (l, e) not in cache.items]
             cache.misses += len(absent)
             pending = []
-            for e in absent[: self.threads]:  # el disco empieza antes que el cálculo
+            for e in absent[: len(absent) if between else self.threads]:  # el disco empieza antes que el cálculo
                 slot = cache.place((l, e))
                 if slot is None:
                     break
