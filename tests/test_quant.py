@@ -347,3 +347,36 @@ def test_whole_numbers_match_the_reference(kind):
         lib.kibo_sure(x.ctypes.data, n, w.ctypes.data, rows, cols, kind, 0, a.ctypes.data)
         lib.kibo_whole(x.ctypes.data, n, w.ctypes.data, rows, cols, kind, b.ctypes.data)
         assert np.isfinite(a).all() and a.tobytes() == b.tobytes(), (n, rows, cols)
+
+
+@pytest.mark.parametrize("tensor_cores", ["0", "1"])
+def test_sharing_the_reading_does_not_change_a_bit(pair, tensor, monkeypatch, tensor_cores):
+    """Mover expertos entre el procesador y la tarjeta para que acaben a la vez cambia quién los hace, no el resultado."""
+    import ctypes
+
+    from kiboengine.quant import Quant
+
+    root, _ = pair
+    lib, path = tensor
+    lib.fake_set.argtypes = [ctypes.c_int, ctypes.c_double]
+    monkeypatch.setenv("KIBO_TENSOR", tensor_cores)
+    text = np.random.default_rng(8).integers(0, VOCAB, 280).tolist()
+    shares = []
+
+    def read(balance, **weighed):
+        lib.fake_set(-1, 0.0)
+        monkeypatch.setattr(Quant, "balance", balance)
+        with small(root, gpu_mib=None, library=path, cache_mib=200, look=1, bulk=2) as m:
+            if weighed:
+                m.weighed = weighed
+            split, real = m.share_out, []
+            m.share_out = lambda *a: real.append(split(*a)) or real[-1]
+            out = [m.forward(text[:200]), m.forward(text[200:280])]
+            assert m.gpu_error is None
+            shares.append(sum(len(away) for away, _ in real))
+            return np.stack(out).tobytes()
+
+    expected = read(False)
+    for cpu, card, trip in ((1e-4, 1.0, 5.0), (1.0, 1e-4, 1e-3), (0.01, 0.01, 0.1)):
+        assert read(True, cpu_ms=cpu, tarjeta_ms=card, viaje_ms=trip) == expected, (cpu, card, trip)
+    assert len(set(shares)) > 1  # de verdad cambió el reparto

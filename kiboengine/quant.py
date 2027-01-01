@@ -6,6 +6,7 @@ error menor que el de guardarla en BF16. Solo los expertos elegidos se leen del 
 
 import ctypes
 import hashlib
+import os
 import time
 
 import numpy as np
@@ -100,19 +101,63 @@ class Quant(Swarm):
             return super().read_text(l, x, ids, wanted, rows, results)
         self.card.crew.form = self.layers[l]["format"]
         busy, items = np.bincount(ids.reshape(-1), minlength=self.experts), self.card.items
-        away = [e for e in wanted if (l, e) in items or busy[e] >= self.few]
+        away, guess = self.share_out(l, wanted, busy, items)
         near = set(away)
         here = [e for e in wanted if e not in near]
         away = self.soonest(l, away, items)
         # La CPU hace los suyos a la vez que la tarjeta, si queda sitio de sobra en la caché para los dos.
         left = []
         if away and here and self.cache.limit - len(self.cache.busy) - len(here) > 64:
-            self.gather(l, x, ids, here, rows, results, lambda: left.extend(self.read_there(l, x, ids, away, rows, results, items)))
+            spent, took = self.stats()[2], []
+
+            def card():
+                t = time.perf_counter()
+                left.extend(self.read_there(l, x, ids, away, rows, results, items))
+                took.append(time.perf_counter() - t)
+
+            self.gather(l, x, ids, here, rows, results, card)
+            if guess is not None and not left:
+                self.learn_pace(guess, took[0], (self.stats()[2] - spent) / 1e9 / self.threads, int(busy[here].sum()))
         else:
             self.gather(l, x, ids, here, rows, results)
             left = self.read_there(l, x, ids, away, rows, results, items)
         if left:  # la tarjeta falló
             self.gather(l, x, ids, left, rows, results)
+
+    balance = os.environ.get("KIBO_REPARTO") == "1"  # en pruebas: repartir la lectura para que los dos acaben a la vez
+    pace = None  # segundos por token aquí, y cuánto tarda la tarjeta frente a lo medido al abrir
+
+    def share_out(self, l, wanted, busy, items):
+        """Qué expertos lee la tarjeta, y los segundos que se le calculan (None si no se reparte).
+
+        Los dos trabajan a la vez, así que la capa dura lo que el más lento. Llevar un experto a la tarjeta cuesta lo mismo
+        con muchos tokens que con pocos: el procesador se queda con los de menos tokens, tantos como haga falta para que
+        acaben juntos. Quién hace cada uno no cambia el resultado.
+        """
+        weighed = getattr(self, "weighed", None)
+        if not self.balance or not weighed or self.few >= 10**9:
+            return [e for e in wanted if (l, e) in items or busy[e] >= self.few], None
+        each, trip = weighed["tarjeta_ms"] / 1e3, weighed["viaje_ms"] / 1e3
+        if self.pace is None:
+            self.pace = [weighed["cpu_ms"] / 1e3, 1.0]
+        living = [e for e in wanted if (l, e) in items]
+        rest = sorted((e for e in wanted if (l, e) not in items), key=lambda e: busy[e])
+        n = busy[rest].astype(np.float64)
+        here = self.pace[0] * np.concatenate(([0.0], np.cumsum(n)))  # segundos del procesador si se queda con los k primeros
+        there = trip + each * n
+        there = self.pace[1] * (each * busy[living].sum() + there.sum() - np.concatenate(([0.0], np.cumsum(there))))
+        room = max(0, min(len(rest), self.cache.limit - len(self.cache.busy) - 65))
+        k = int(np.argmin(np.maximum(here, there)[: room + 1]))
+        return living + rest[k:], float(there[k])
+
+    def learn_pace(self, guess, card, cpu, tokens):
+        """Ajusta las cuentas de ``share_out`` a lo que de verdad tardó cada uno en esta capa.
+
+        Quien no hizo nada vuelve poco a poco a lo medido al abrir: si no, una mala racha lo dejaría fuera para siempre.
+        """
+        first = self.weighed["cpu_ms"] / 1e3
+        self.pace[0] += 0.3 * (cpu / tokens - self.pace[0]) if tokens else 0.05 * (first - self.pace[0])
+        self.pace[1] = min(8.0, max(0.1, self.pace[1] * (card / guess) ** 0.3 if guess else self.pace[1] + 0.05 * (1 - self.pace[1])))
 
     def read_there(self, l, x, ids, away, rows, results, items):
         """Los expertos que hace la tarjeta. Devuelve los que no pudo."""
