@@ -123,10 +123,10 @@ static void sure_quant(const float* x, int cols, short* v, float* unit, float* s
 
 // x @ W.T en enteros: ``n`` tokens por ``rows`` filas. ``turned``: la matriz viene girada (como la deja kibo_flip).
 // Da exactamente los mismos bits que las rutinas kibo_sure de la tarjeta.
-#ifdef __cplusplus
-extern "C"
+#ifndef API  // swarm.cpp trae la suya, que en Windows además la exporta
+#define API
 #endif
-void kibo_sure(const float* x, int n, const void* w, int rows, int cols, int kind, int turned, float* y) {
+API void kibo_sure(const float* x, int n, const void* w, int rows, int cols, int kind, int turned, float* y) {
     short* v = (short*)malloc((size_t)n * cols * 2);
     float* unit = (float*)malloc((size_t)n * (cols / 32) * 4);
     float* sum = (float*)malloc((size_t)n * (cols / 32) * 4);
