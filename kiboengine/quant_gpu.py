@@ -21,7 +21,6 @@ from .swarm_gpu import TOKENS as WIDTH
 KERNELS = "flip", "crowdk", "narrowk"  # los que usa el núcleo: tienen sitio en Board
 BYTES = {8: 272, 12: 144, 13: 176, 14: 210}  # de cada bloque de 256 pesos
 SURE = {2, 8, 12, 13, 14}  # formatos que saben los núcleos tensoriales
-TENSOR_MIN = 48  # desde cuántos tokens compensa usarlos al leer (por debajo, la rutina de hoy)
 GROUP = 32  # sitios que se piden juntos: la tarjeta reserva por bloques de 2 MiB y uno a uno se perdería una cuarta parte
 
 
@@ -94,7 +93,6 @@ class QuantCrew(Crew):
             self.pin.value = None
         self.sure = {}  # núcleos tensoriales por formato, si la tarjeta los tiene
         self.tensor_on = False  # se enciende al cargar si la tarjeta da los mismos bits
-        self.min_tensor = TENSOR_MIN
         m = card.model
         if card.tensor:  # la entrada en enteros de 16 bits, con la unidad y la suma de cada tramo de 32
             self.vq, self.vu, self.vs = card.alloc(2 * self.BATCH * m.h), card.alloc(4 * self.BATCH * m.h // 32), card.alloc(4 * self.BATCH * m.h // 32)
@@ -217,7 +215,7 @@ class QuantCrew(Crew):
                 self.block("pick", n * m.h // 4, (self.desk, self.mids, self.xs), (n, m.h), 128)
             else:
                 self.upload(self.xs, part)
-            if self.tensor_on and gate in SURE and down in SURE and n >= self.min_tensor:
+            if self.tensor_on:
                 self.sure_step(turned, place, after, gate, down, n)
             else:
                 self.tile(turned, self.xs, place, self.wides, 2 * m.i, m.h, n, gate)
@@ -240,33 +238,48 @@ class QuantCrew(Crew):
 
     def cpu_sure(self, x, w, rows, cols, kind):
         y = np.empty((len(x), rows), np.float32)
-        self.model.lib.kibo_sure(x.ctypes.data, len(x), w.ctypes.data, rows, cols, kind, 0, y.ctypes.data)
+        self.model.lib.kibo_whole(x.ctypes.data, len(x), w.ctypes.data, rows, cols, kind, y.ctypes.data)
         return y
 
+    def trials(self, r):
+        """Qué se comprueba: un experto al azar de cada formato, y uno de cada formato de los que viven siempre en la tarjeta."""
+        m, seen = self.model, set()
+        for form in {w["format"] for w in m.layers}:
+            yield form, self.card.sample(form, r), None
+        for w, (place, form) in zip(m.layers, getattr(self.card, "fixed", None) or (), strict=False):
+            if form not in seen:
+                seen.add(form)
+                yield form, [w[k][0].data for k in ("fixed_gate", "fixed_up", "fixed_down")], place
+
     def tensor_check(self):
-        """En ESTA tarjeta: un experto de cada formato con los núcleos tensoriales da los mismos bits que kibo_sure en el procesador. Si no, se apagan."""
+        """En ESTA tarjeta: un experto de cada formato con los núcleos tensoriales da los mismos bits que el procesador,
+        tal como llega del disco y girado. Si no, se apagan."""
         if not self.sure:
             return False
         m, r = self.model, np.random.default_rng(5)
-        x = r.standard_normal((self.min_tensor + 13, m.h)).astype(np.float32)  # con menos no se usarían, y no se comprobaría nada
+        x = r.standard_normal((self.BATCH + 13, m.h)).astype(np.float32)  # una tanda completa y otra a medias
         self.tensor_on, ok = True, True
-        for form in {w["format"] for w in m.layers}:
+        for form, parts, home in self.trials(r):
             gate, up, down = (form >> 8 * i & 255 for i in (1, 2, 3))
-            if gate not in SURE or down not in SURE:
-                continue
-            self.form, parts = form, self.card.sample(form, r)
+            if not {gate, up, down} <= SURE:
+                ok = False
+                break
+            self.form = form
             g, u = self.cpu_sure(x, parts[0], m.i, m.h, gate), self.cpu_sure(x, parts[1], m.i, m.h, up)
             mid = np.empty((len(x), m.i), np.float32)
             for a, b, c in zip(g, u, mid, strict=True):
                 m.lib.kibo_silu(a.ctypes.data, b.ctypes.data, m.i, c.ctypes.data)
-            ref = self.cpu_sure(mid, parts[2], m.h, m.i, down)
-            place = self.card.free[-1]
+            ref, place = self.cpu_sure(mid, parts[2], m.h, m.i, down), home or self.card.free[-1]
 
-            def once(parts=parts, place=place):
-                self.card.put(place, parts)
-                return self.expert(place, x)
+            def run(parts=parts, place=place, home=home):
+                out = []
+                if not home:
+                    self.store(self.staging, parts)
+                    out.append(self.expert(self.staging, x))
+                    self.card.put(place, parts)
+                return [*out, self.expert(place, x), self.expert(place, x[:3])]
 
-            if self.submit(once).result().tobytes() != ref.tobytes():
+            if any(y.tobytes() != ref[: len(y)].tobytes() for y in self.submit(run).result()):
                 ok = False
                 break
         self.form = m.layers[0]["format"]
@@ -373,8 +386,8 @@ class QuantCard(Card):
     def tensor_module(self):
         """Los núcleos tensoriales, si se piden con KIBO_TENSOR=1 y la tarjeta los admite (RTX 30 en adelante: capacidad 8.0). Si no, None.
 
-        Van apagados: leen en enteros, y el procesador lee en FP32. Mientras no usen los dos la misma cuenta, el resultado
-        depende (unas 5 cienmilésimas) de qué expertos estén en la tarjeta y de cómo se parta el texto.
+        Leen en enteros de 16 bits. Con ellos encendidos el procesador también (``Quant.integers``), así que el resultado no
+        depende de quién calcule cada experto. Se aparta del de FP32 en unas 5 cienmilésimas.
         """
         path = Path(__file__).with_name("_tensor.ptx")
         if os.environ.get("KIBO_TENSOR") != "1" or not path.exists():
@@ -391,7 +404,7 @@ class QuantCard(Card):
         return module
 
     def wake_tensor(self):
-        """Los enciende solo si en esta tarjeta dan los mismos bits que ``kibo_sure`` en el procesador."""
+        """Los enciende solo si en esta tarjeta dan los mismos bits que ``kibo_whole`` en el procesador."""
         crew = self.crew
         try:
             for kind in sorted(SURE):

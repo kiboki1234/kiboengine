@@ -316,6 +316,9 @@ class Hybrid(Sees, Quant):
 
     def fixed_here(self, l, x):
         w = self.layers[l]
+        parts = [w["fixed_" + k][0] for k in ("gate", "up", "down")]
+        if self.integers and len(x) > 1 and all(p.code in (8, 12, 13, 14) for p in parts):  # como lo hace la tarjeta
+            return self.in_integers(x, *parts)
         gate, up = self.linears(x, w["fixed_gate"], w["fixed_up"])
         mid = np.empty_like(gate)
         self.lib.kibo_silu(gate.ctypes.data, up.ctypes.data, gate.size, mid.ctypes.data)

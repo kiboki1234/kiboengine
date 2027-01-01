@@ -288,8 +288,62 @@ def test_tensor_cores_only_when_asked_and_exact(pair, tensor, monkeypatch, case)
         got = m.forward(text)
         used = tensor[0].fake_sures() - before
         assert m.gpu_error is None and m.card.crew is not None
-        assert m.card.crew.tensor_on == (case == "encendidos") == (used > 0)
+        assert m.integers == m.card.crew.tensor_on == (case == "encendidos") == (used > 0)
     if case == "encendidos":  # enteros de 16 bits en vez de FP32: casi lo mismo, pero no los mismos bits
-        assert np.abs(got - expected).max() < 1e-3 * np.abs(expected).max()
+        assert 0 < np.abs(got - expected).max() < 1e-3 * np.abs(expected).max()
     else:
         assert got.tobytes() == expected.tobytes()
+
+
+def test_with_tensor_cores_it_does_not_matter_who_computes(pair, tensor, monkeypatch, tmp_path):
+    """Con los núcleos tensoriales encendidos, los bits no dependen del reparto, de la caché ni de que la tarjeta falle."""
+    import ctypes
+
+    root, _ = pair
+    lib, path = tensor
+    text = np.random.default_rng(8).integers(0, VOCAB, 280).tolist()
+    monkeypatch.setenv("KIBO_TENSOR", "1")
+
+    def read(cuts=(200,), fail=None, **options):
+        lib.fake_set(-1, 0.0)
+        with small(root, **{**dict(gpu_mib=None, library=path, cache_mib=20, look=1, bulk=2), **options}) as m:
+            assert m.integers
+            if fail is not None:
+                lib.fake_set(fail, 0.0)
+            at, before = 0, lib.fake_sures()
+            for n in cuts:
+                out = m.forward(text[at : at + n])
+                at += n
+            lost, used = m.gpu_error is not None, lib.fake_sures() - before
+        lib.fake_set(-1, 0.0)
+        return out.tobytes(), lost, used
+
+    lib.fake_set.argtypes = [ctypes.c_int, ctypes.c_double]
+    expected, _, used = read()
+    assert used
+    for options in (dict(bulk=40), dict(bulk=10**9), dict(cache_mib=0), dict(gpu_mib=1), dict(threads=4), dict(bulk="medir")):
+        assert read(**options)[0] == expected, options
+    for cuts in ((128, 72), (120, 80), (40,) * 5):  # de ocho en ocho, como reparte la atención
+        assert read(cuts)[0] == expected, cuts
+    for fail in (0, 5, 30):  # la tarjeta deja de responder a mitad de la lectura
+        got, lost, _ = read(fail=fail)
+        assert lost and got == expected, fail
+
+
+@pytest.mark.parametrize("kind", [2, 8, 12, 13, 14])
+def test_whole_numbers_match_the_reference(kind):
+    """La rutina rápida del procesador da los bits de la cuenta de referencia, que es la de la tarjeta (sure.inc)."""
+    from kiboengine.core.native import native
+
+    lib, r = native(), np.random.default_rng(kind)
+    each = {2: 18, 8: 34, 12: 144, 13: 176, 14: 210}[kind]
+    for n, rows, cols in ((1, 5, 256), (2, 64, 768), (8, 67, 512), (17, 6, 2048), (131, 3, 256)):
+        w = r.integers(0, 256, (rows * cols // (32 if kind in (2, 8) else 256), each), np.uint8)
+        at = slice(208, 210) if kind == 14 else slice(0, 4 if kind in (12, 13) else 2)
+        scales = r.uniform(-0.02, 0.02, (len(w), (at.stop - at.start) // 2)).astype(np.float16)
+        w[:, at] = scales.view(np.uint8)
+        x = (r.standard_normal((n, cols)) * r.uniform(1e-3, 50, (n, 1))).astype(np.float32)
+        a, b = np.empty((n, rows), np.float32), np.empty((n, rows), np.float32)
+        lib.kibo_sure(x.ctypes.data, n, w.ctypes.data, rows, cols, kind, 0, a.ctypes.data)
+        lib.kibo_whole(x.ctypes.data, n, w.ctypes.data, rows, cols, kind, b.ctypes.data)
+        assert np.isfinite(a).all() and a.tobytes() == b.tobytes(), (n, rows, cols)

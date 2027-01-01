@@ -601,6 +601,152 @@ API void kibo_brief_input(const float* x, ptrdiff_t cols, int16_t* v, float* uni
     s.release();
 }
 
+// ----- Muchos tokens con la entrada en enteros de 16 bits --------------------------------------
+// Los mismos bits que los núcleos tensoriales de la tarjeta (sure.inc, tensor_gpu.c): las sumas de cada tramo de 32 son
+// exactas y los tramos se acumulan en orden, uno tras otro. Los tokens van de ocho en ocho, así que cada registro lleva
+// el mismo paso de ocho tokens, y el resultado no depende de cuántos haya ni de cómo se repartan.
+struct Panels {
+    int16_t* v = nullptr;  // por panel: parejas de columnas, y de cada una los ocho tokens
+    float *unit = nullptr, *sum = nullptr;  // por panel y tramo, los ocho tokens
+    ptrdiff_t room = 0;
+    Short one;
+    void release() { _mm_free(v), _mm_free(unit), _mm_free(sum), one.release(), v = nullptr, unit = sum = nullptr, room = 0; }
+    void fill(const float* x, ptrdiff_t n, ptrdiff_t cols) {
+        const ptrdiff_t wide = (n + 7) / 8 * 8, size = wide * cols;
+        if (size > room) {
+            const Short kept = one;
+            one = Short(), release(), one = kept;
+            room = size;
+            v = (int16_t*)_mm_malloc(size * 2 + 64, 64);
+            unit = (float*)_mm_malloc(size / 8 + 64, 64), sum = (float*)_mm_malloc(size / 8 + 64, 64);
+        }
+        for (ptrdiff_t t = 0; t < wide; t++) {
+            int32_t* to = (int32_t*)(v + t / 8 * 8 * cols) + t % 8;
+            float *u = unit + t / 8 * (cols / 4) + t % 8, *s = sum + t / 8 * (cols / 4) + t % 8;
+            if (t >= n) {
+                for (ptrdiff_t c = 0; c < cols / 2; c++) to[c * 8] = 0;
+                for (ptrdiff_t g = 0; g < cols / 32; g++) u[g * 8] = s[g * 8] = 0;
+                continue;
+            }
+            one.fill(x + t * cols, cols);
+            const int32_t* from = (const int32_t*)one.v;
+            for (ptrdiff_t c = 0; c < cols / 2; c++) to[c * 8] = from[c];
+            for (ptrdiff_t g = 0; g < cols / 32; g++) u[g * 8] = one.unit[g], s[g * 8] = one.sum[g];
+        }
+    }
+};
+
+// Una fila de pesos en enteros, con la escala de cada tramo (dos en Q6_K) y su mínimo.
+static void whole_line(int kind, const uint8_t* p, ptrdiff_t cols, int16_t* line, float* scale, float* less) {
+    auto put = [](int16_t* to, __m256i q) {
+        _mm256_store_si256((__m256i*)to, _mm256_cvtepi8_epi16(_mm256_castsi256_si128(q)));
+        _mm256_store_si256((__m256i*)(to + 16), _mm256_cvtepi8_epi16(_mm256_extracti128_si256(q, 1)));
+    };
+    if (kind == 8) {
+        for (ptrdiff_t c = 0; c < cols; c += 32, p += 34, scale += 2)
+            put(line + c, _mm256_loadu_si256((const __m256i*)(p + 2))), scale[0] = fp16(p);
+    } else if (kind == 2) {
+        const __m128i low = _mm_set1_epi8(15), eight = _mm_set1_epi8(8);
+        for (ptrdiff_t c = 0; c < cols; c += 32, p += 18, scale += 2) {
+            const __m128i q = _mm_loadu_si128((const __m128i*)(p + 2));
+            const __m128i a = _mm_sub_epi8(_mm_and_si128(q, low), eight), b = _mm_sub_epi8(_mm_and_si128(_mm_srli_epi16(q, 4), low), eight);
+            put(line + c, _mm256_inserti128_si256(_mm256_castsi128_si256(a), b, 1)), scale[0] = fp16(p);
+        }
+    } else if (kind == 14) {
+        for (ptrdiff_t c = 0; c < cols; c += 256, p += 210, scale += 16) {
+            const float d = fp16(p + 208);
+            for (int j = 0; j < 2; j++) {
+                __m256i v[4];
+                unpack_q6(p, j, v);
+                for (int k = 0; k < 4; k++) put(line + c + 128 * j + 32 * k, v[k]);
+            }
+            for (int k = 0; k < 16; k++) scale[k] = d * (float)((const int8_t*)p)[192 + k];
+        }
+    } else {
+        for (ptrdiff_t c = 0; c < cols; c += 256, p += kind == 13 ? 176 : 144, scale += 16, less += 8) {
+            const SuperK s = open_k(p);
+            for (int i = 0; i < 4; i++) {
+                __m256i a, b;
+                if (kind == 13) open_64<5>(p, i, a, b);
+                else open_64<4>(p, i, a, b);
+                put(line + c + 64 * i, a), put(line + c + 64 * i + 32, b);
+            }
+            for (int k = 0; k < 8; k++) scale[2 * k] = s.d * (float)s.scale[k], less[k] = s.m * (float)s.low[k] * -1.0f;
+        }
+    }
+}
+
+// Cuatro filas por P paneles de ocho tokens. STEP: pesos por escala. LESS: si hay mínimo.
+template <int P, int STEP, bool LESS>
+static void whole_tile(const Panels& x, ptrdiff_t panel, ptrdiff_t cols, const int16_t* line, const float* scale, const float* less, __m256* y) {
+    const ptrdiff_t groups = cols / 32;
+    const int16_t* v = x.v + panel * 8 * cols;
+    const float *unit = x.unit + panel * 8 * groups, *sum = x.sum + panel * 8 * groups;
+    for (int i = 0; i < 4 * P; i++) y[i] = _mm256_setzero_ps();
+    for (ptrdiff_t g = 0; g < groups; g++) {
+        for (int half = 0; half < 32 / STEP; half++) {
+            __m256i s[4 * P];
+            for (int i = 0; i < 4 * P; i++) s[i] = _mm256_setzero_si256();
+            for (ptrdiff_t c = g * 32 + half * STEP; c < g * 32 + half * STEP + STEP; c += 2) {
+                __m256i u[P];
+                for (int p = 0; p < P; p++) u[p] = _mm256_load_si256((const __m256i*)(v + p * 8 * cols + c * 8));
+                for (int r = 0; r < 4; r++) {
+                    const __m256i w = _mm256_castps_si256(_mm256_broadcast_ss((const float*)(line + r * cols + c)));
+                    for (int p = 0; p < P; p++) s[r * P + p] = _mm256_add_epi32(s[r * P + p], _mm256_madd_epi16(w, u[p]));
+                }
+            }
+            for (int p = 0; p < P; p++) {
+                const __m256 each = _mm256_load_ps(unit + (p * groups + g) * 8);
+                for (int r = 0; r < 4; r++)
+                    y[r * P + p] = _mm256_fmadd_ps(_mm256_cvtepi32_ps(s[r * P + p]), _mm256_mul_ps(_mm256_set1_ps(scale[r * groups * 2 + 2 * g + half]), each), y[r * P + p]);
+            }
+        }
+        if (LESS)
+            for (int p = 0; p < P; p++) {
+                const __m256 all = _mm256_load_ps(sum + (p * groups + g) * 8);
+                for (int r = 0; r < 4; r++) y[r * P + p] = _mm256_fmadd_ps(_mm256_set1_ps(less[r * groups + g]), all, y[r * P + p]);
+            }
+    }
+}
+template <int STEP, bool LESS>
+static void whole_rows(int kind, const Panels& x, ptrdiff_t count, const uint8_t* w, ptrdiff_t cols, ptrdiff_t stride, ptrdiff_t first, ptrdiff_t last, float* out) {
+    const ptrdiff_t size = kind == 2 ? cols / 32 * 18 : cols / 256 * k_bytes(kind), groups = cols / 32, BATCH = 6;
+    int16_t* line = (int16_t*)_mm_malloc(4 * cols * 2, 64);
+    float *scale = (float*)_mm_malloc(4 * groups * 8, 64), *less = (float*)_mm_malloc(4 * groups * 4, 64);
+    const ptrdiff_t panels = (count + 7) / 8;
+    for (ptrdiff_t from = 0; from < panels; from += BATCH)
+        for (ptrdiff_t r = first; r < last; r += 4) {
+            const ptrdiff_t have = last - r < 4 ? last - r : 4, to = from + BATCH < panels ? from + BATCH : panels;
+            for (ptrdiff_t k = 0; k < 4; k++)  // las que faltan repiten la última, y no se guardan
+                whole_line(kind, w + (r + (k < have ? k : have - 1)) * size, cols, line + k * cols, scale + k * groups * 2, less + k * groups);
+            for (ptrdiff_t p = from; p < to;) {
+                __m256 y[8];
+                const int P = p + 2 <= to ? 2 : 1;
+                if (P == 2) whole_tile<2, STEP, LESS>(x, p, cols, line, scale, less, y);
+                else whole_tile<1, STEP, LESS>(x, p, cols, line, scale, less, y);
+                for (int q = 0; q < P; q++)
+                    for (ptrdiff_t k = 0; k < have; k++) {
+                        alignas(32) float each[8];
+                        _mm256_store_ps(each, y[k * P + q]);
+                        for (ptrdiff_t t = (p + q) * 8; t < (p + q) * 8 + 8 && t < count; t++) out[t * stride + r + k] = each[t % 8];
+                    }
+                p += P;
+            }
+        }
+    _mm_free(line), _mm_free(scale), _mm_free(less);
+}
+static void whole_many(int kind, const Panels& x, ptrdiff_t n, const uint8_t* w, ptrdiff_t cols, ptrdiff_t stride, ptrdiff_t first, ptrdiff_t last, float* y) {
+    if (kind == 14) whole_rows<16, false>(kind, x, n, w, cols, stride, first, last, y);
+    else if (kind == 12 || kind == 13) whole_rows<32, true>(kind, x, n, w, cols, stride, first, last, y);
+    else whole_rows<32, false>(kind, x, n, w, cols, stride, first, last, y);
+}
+API void kibo_whole(const float* x, ptrdiff_t n, const uint8_t* w, ptrdiff_t rows, ptrdiff_t cols, int kind, float* y) {
+    Panels p;
+    p.fill(x, n, cols);
+    whole_many(kind, p, n, w, cols, rows, 0, rows, y);
+    p.release();
+}
+
 API void kibo_many(const float* x, ptrdiff_t n, const uint8_t* w, ptrdiff_t rows, ptrdiff_t cols, int kind, float* y) {
     k_many(kind, x, n, w, cols, rows, 0, rows, y);
 }
@@ -731,6 +877,7 @@ struct Job {
     float* out;
     int64_t n, inner, hidden, id;
     // 5: GGUF con SiLU, en up_blocks, up_scales y down_blocks; el formato de cada una va en los tres bytes siguientes. 6: con la entrada en enteros.
+    // 7: como 5, pero leyendo en enteros: los mismos bits que los núcleos tensoriales de la tarjeta.
     int64_t kind;  // 0: MXFP4 de gpt-oss. 1: BF16 SwiGLU, con compuerta, valor y salida en las tres primeras matrices
                    // 2: Q4_0 de GGUF, con compuerta y valor juntos en la primera matriz y la salida en la segunda
                    // 3: lo mismo, con la entrada en enteros de 16 bits si es un solo token
@@ -740,7 +887,8 @@ struct Work {
     Job job;
     std::vector<float> wide, mid;
     Short brief;
-    ~Work() { brief.release(); }
+    Panels panels;
+    ~Work() { brief.release(), panels.release(); }
     ptrdiff_t next = 0, left = 0, rows = 0;
     int phase = 0;
 };
@@ -1183,7 +1331,8 @@ static void worker(Engine* e, bool helper) {
             const int gate = j.kind >> 8 & 255, up = j.kind >> 16 & 255, down = j.kind >> 24 & 255;
             const bool brief = form == 6 && j.n == 1;
             auto part = [&](int kind, const float* x, const uint8_t* m, ptrdiff_t cols, ptrdiff_t from, ptrdiff_t to, float* y) {
-                if (brief) any_short(kind, w->brief, m, cols, from, to, y);
+                if (form == 7) whole_many(kind, w->panels, j.n, m, cols, w->rows, from, to, y);
+                else if (brief) any_short(kind, w->brief, m, cols, from, to, y);
                 else k_many(kind, x, j.n, m, cols, w->rows, from, to, y);
             };
             if (phase == 1) part(down, w->mid.data(), j.down_blocks, j.inner, a, b, j.out);
@@ -1222,6 +1371,7 @@ static void worker(Engine* e, bool helper) {
                 else kibo_gate(wide, j.inner, w->mid.data() + i * j.inner);
             }
             if ((j.kind == 3 || form == 6) && j.n == 1) w->brief.fill(w->mid.data(), j.inner);
+            if (form == 7) w->panels.fill(w->mid.data(), j.n, j.inner);
             g.lock();
             w->phase = 1;
             w->next = 0;
@@ -1386,6 +1536,7 @@ API void kibo_start(Engine* e, const Job* job) {
     w->mid.resize(job->n * job->inner);
     w->rows = w->left = 2 * job->inner;
     if ((job->kind == 3 || (job->kind & 255) == 6) && job->n == 1) w->brief.fill(job->x, job->hidden);
+    if ((job->kind & 255) == 7) w->panels.fill(job->x, job->n, job->hidden);
     Guard g(e->mu);
     e->works.push_back(w);
     e->pulse++;

@@ -5,11 +5,12 @@ error menor que el de guardarla en BF16. Solo los expertos elegidos se leen del 
 """
 
 import ctypes
+import hashlib
 import time
 
 import numpy as np
 
-from .core.native import Layer
+from .core.native import Job, Layer
 from .core.store import Packed, Slot
 from .swarm import FADE, Swarm
 from .swarm_gpu import GpuError
@@ -22,6 +23,7 @@ class Quant(Swarm):
 
     def __init__(self, root, *, gpu_mib=0, hold=None, library=None, video_mib=512, awake=False, **options):
         self.gpu_mib, self.card, self.reading, self.fresh = gpu_mib, None, False, False
+        self.integers = False  # leer con la entrada de los expertos en enteros de 16 bits, aquí y en la tarjeta
         super().__init__(root, gpu_mib=0, video_mib=video_mib, **options)
         self.state, self.feed = np.empty(self.h, np.float32), np.empty((1, self.h), np.float32)
         self.ahead_of, self.ahead_logits = None, np.empty(self.experts, np.float32)
@@ -32,10 +34,27 @@ class Quant(Swarm):
 
             try:
                 self.card = QuantCard(self, library=library, reserve_mib=video_mib, awake=awake)
+                self.read_integers()
                 if self.weigh and self.card.crew:
                     self.few, self.few_dense = self.weigh_card(self.card.crew, self.card.crew.parts)
             except (GpuError, OSError, AttributeError) as exc:
                 self.gpu_error = str(exc)
+
+    def read_integers(self):
+        """Lee en enteros si la tarjeta lo hace con sus núcleos tensoriales. Ya no cambia: los bits de una conversación son siempre los mismos."""
+        self.integers = self.card.crew is not None and self.card.crew.tensor_on
+        if self.integers and self.memo:  # lo leído en FP32 no se mezcla con esto
+            self.memo.root = hashlib.sha256(self.memo.root + b"enteros").digest()
+
+    def in_integers(self, x, gate, up, down):
+        """Un experto suelto repartido entre los hilos, con los mismos bits que la tarjeta. No debe haber otros en marcha."""
+        x, out, done = np.ascontiguousarray(x, np.float32), np.empty((len(x), self.h), np.float32), np.empty(1, np.int64)
+        kind = 7 | gate.code << 8 | up.code << 16 | down.code << 24
+        job = Job(None, gate.address, up.address, down.address, None, None, None, x.ctypes.data, out.ctypes.data, len(x), gate.shape[0], self.h, 0, kind)
+        self.lib.kibo_start(self.engine[1], ctypes.byref(job))
+        while not self.lib.kibo_collect(self.engine[1], done.ctypes.data, 1):
+            pass
+        return out
 
     @staticmethod
     def card_class():
@@ -174,7 +193,7 @@ class Quant(Swarm):
         return [y if b is None else np.add(y, b, y) for y, (_, b) in zip(out, pairs, strict=True)]
 
     def job_format(self, l, single):
-        return (6 if single else 5) | self.layers[l]["format"]
+        return (6 if single else 7 if self.integers else 5) | self.layers[l]["format"]
 
     # ----- Un solo token: la capa entera va en el núcleo y aquí se decide qué se lee del disco -----
 

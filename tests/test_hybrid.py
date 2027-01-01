@@ -9,7 +9,7 @@ torch = pytest.importorskip("torch")
 
 import tiny_hybrid  # noqa: E402
 from test_gemma import fake  # noqa: E402, F401
-from test_quant import small  # noqa: E402
+from test_quant import small, tensor  # noqa: E402, F401
 
 IDS = np.random.default_rng(3).integers(0, tiny_hybrid.VOCAB, 90).tolist()
 
@@ -139,3 +139,32 @@ def test_the_card_does_not_change_a_bit(pair, fake):  # noqa: F811
         assert got == expected, after
         failed += m.gpu_error is not None
     assert failed == 10
+
+
+def test_tensor_cores_do_not_care_who_computes(pair, tensor, monkeypatch):  # noqa: F811
+    """Qwen3.6 leyendo en enteros: los mismos bits con la tarjeta, sin ella y si se cae a mitad."""
+    import ctypes
+
+    lib, path = tensor
+    lib.fake_set.argtypes = [ctypes.c_int, ctypes.c_double]
+    monkeypatch.setenv("KIBO_TENSOR", "1")
+    text = np.random.default_rng(8).integers(0, tiny_hybrid.VOCAB, 280).tolist()
+
+    def play(after=-1, **options):
+        lib.fake_set(-1, 0.0)
+        with small(pair[0], **{**dict(gpu_mib=None, library=path, cache_mib=20, look=1, bulk=2), **options}) as m:
+            assert m.integers
+            lib.fake_set(after, 0.0)
+            before = lib.fake_sures()
+            out = [m.forward(text[:200]), *(m.forward([t]) for t in text[200:216]), m.forward(text[216:280])]
+            lost, used = m.gpu_error is not None, lib.fake_sures() - before
+        lib.fake_set(-1, 0.0)
+        return np.stack(out).tobytes(), lost, used
+
+    expected, lost, used = play()
+    assert used and not lost
+    for options in (dict(bulk=40), dict(bulk=10**9), dict(threads=4), dict(cache_mib=0)):
+        assert play(**options)[0] == expected, options
+    for after in (0, 40, 400):
+        got, lost, _ = play(after)
+        assert lost and got == expected, after
