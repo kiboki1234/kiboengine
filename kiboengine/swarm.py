@@ -966,7 +966,7 @@ class Swarm(Reader):
         """Calcula en la CPU los expertos ``wanted``, desde la caché o desde el disco. ``between``: algo que hacer mientras tanto."""
         cache, layer, (lib, engine) = self.cache, self.layers[l], self.engine
         jobs, done = {}, np.empty(self.experts, np.int64)
-        # Al leer, todos los expertos en FP32: así el resultado no depende de cómo se parta la entrada.
+        # Al leer, todos los expertos con la misma cuenta: así el resultado no depende de cómo se parta la entrada.
         kind = self.job_format(l, len(ids) == 1)
 
         x = np.ascontiguousarray(x, np.float32)

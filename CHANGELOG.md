@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.35.0
+
+- **Qwen 3.6 35B lee los textos largos un 32 % más rápido.** En un portátil con RTX 3050 Ti de 4 GB y 16 GB de RAM, leer 2.400 tokens en modo ultra pasó de 20,6 a 15,6 segundos: media de cuatro lecturas de cada forma, alternadas en la misma sesión. Sin los núcleos tensoriales, 17,7.
+- El procesador y la tarjeta se reparten la lectura para acabar a la vez, y el reparto se corrige en cada capa. Antes la tarjeta hacía casi todo y el procesador esperaba. Quién calcula cada parte no cambia el resultado.
+- En tarjetas RTX 30 o más nuevas se usan sus núcleos tensoriales, con enteros de 16 bits. Al abrir el modelo se comprueba que dan los mismos bits que el procesador; si no, no se usan.
+- Con los núcleos tensoriales, las puntuaciones de las palabras cambian muy poco respecto a la 0.34. En la prueba, las 80 palabras escritas fueron las mismas, pero en otro texto alguna podría variar. Para leer como antes: `KIBO_TENSOR=0`.
+- También lo usan los demás Qwen con expertos en GGUF, sin medir. Gemma 4 y gpt-oss leen igual que antes.
+- **La primera vez que se abre, la aplicación mide el equipo**, elige los ajustes y recomienda modelos. Se repite si cambian la RAM, la tarjeta o el disco, y se puede saltar.
+
 ## Sin publicar
 
 - **La primera vez que se abre, KiboEngine mide el PC, elige sus ajustes y recomienda hasta tres modelos.** Mide el disco, el procesador y la tarjeta en menos de un minuto, aunque todavía no haya modelos. Se puede saltar y repetir.

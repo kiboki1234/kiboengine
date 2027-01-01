@@ -33,6 +33,16 @@ python -m kiboengine run MODELO --prompt "Hola"   una respuesta
 
 **El límite no desaparece.** Un modelo denso usa todos sus pesos en cada palabra. Con 40 GB fuera de la memoria y un SSD de 2 GB/s, cada palabra tarda al menos 20 segundos. El modo universal hace que funcione, no que sea rápido. Los modelos de expertos son los que se benefician.
 
+## Cómo se reparte la lectura de un texto
+
+Vale para los Qwen con expertos en GGUF, con tarjeta NVIDIA.
+
+* Los dos calculan a la vez, así que cada capa dura lo que el más lento. Llevar un experto a la tarjeta cuesta lo mismo con muchos tokens que con pocos: el procesador se queda con los de menos tokens, tantos como haga falta para que acaben juntos (`Quant.share_out`).
+* El primer reparto sale de lo medido al abrir el modelo. Después se corrige con lo que tardó cada uno en la capa anterior (`Quant.learn_pace`).
+* Los dos dan los mismos bits, así que el reparto no cambia el resultado. Las pruebas lo comprueban con repartos extremos y con una tarjeta que falla a mitad.
+* En tarjetas con capacidad de cálculo 8.0 o mayor (RTX 30 en adelante), los expertos se leen con los núcleos tensoriales y la entrada en enteros de 16 bits. El procesador usa entonces la misma cuenta (`kibo_whole`). Al abrir el modelo se compara un experto de cada formato; si algún bit difiere, los dos leen en FP32.
+* Para comparar: `KIBO_TENSOR=0` quita los núcleos tensoriales y `KIBO_REPARTO=0` vuelve al reparto anterior.
+
 ## Añadir una familia de expertos
 
 Se escribe una clase en `families.py` con los nombres de los pesos, la normalización y la forma de elegir expertos, y se añade a `tests/test_families.py` para compararla con transformers. Un formato de experto nuevo necesita además su rutina en `swarm.cpp` y `swarm_gpu.c`.

@@ -24,6 +24,7 @@ El motor deja los pesos en el SSD y lee en cada palabra solo los que esa palabra
 | OLMoE 1B-7B | 5,9 tokens/s con 6,3 GiB de RAM |
 | Pasar a texto 70 segundos de voz con Whisper, sin tarjeta | 2,8 s con el básico y 9,8 s con el pequeño, que acierta más |
 | Leer una página fotografiada o escaneada con Unlimited-OCR | Entre 47 y 52 s una factura con una tabla |
+| Qwen 3.6 35B leyendo un texto de 2.400 tokens, modo ultra | 15,6 s desde la versión 0.35. Antes, 20,6 |
 | Leer un texto de 4.000 tokens | 50 s con Gemma, 28 con gpt-oss-20b, 54 con gpt-oss-120b. Entre 7 y 22 s si ya se había leído |
 | Vídeo de 5 s a 832×480 con Wan 2.2 A14B | 19 minutos con 2,8 GiB de RAM |
 | Modelo 3D con color a partir de una imagen, con TripoSG | 187 segundos |
@@ -50,7 +51,7 @@ KiboEngine no lo calcula todo con código propio. Usa tres caminos:
 
 ## Qué necesitas para usarlo
 
-Para la versión 0.34.0, en un PC con Windows:
+Para la versión 0.35.0, en un PC con Windows:
 
 | | Mínimo | Recomendado |
 |---|---|---|
