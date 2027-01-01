@@ -1,0 +1,209 @@
+{
+ "condiciones": {
+  "fecha": "2027-01-01",
+  "equipo": "Ryzen 7 5800U, 16 GB, RTX 3050 Ti de 4 GB, con cargador",
+  "modelo": "Qwen 3.6 35B, GGUF Q4_K_M",
+  "modo": "ultra",
+  "tokens": 2400,
+  "nota": "Las aperturas van en el orden en que se hicieron. La huella resume los bits del resultado: es igual en todas las lecturas de la apertura."
+ },
+ "resumen": {
+  "como en la 0.34": {
+   "media": 20.58,
+   "minimo": 20.57,
+   "maximo": 20.6
+  },
+  "reparto nuevo, sin tensor": {
+   "media": 17.71,
+   "minimo": 17.37,
+   "maximo": 17.87
+  },
+  "reparto nuevo, con tensor": {
+   "media": 15.64,
+   "minimo": 15.49,
+   "maximo": 15.81
+  }
+ },
+ "aperturas": [
+  {
+   "motor": "0.34.0",
+   "huella": "1cdf2dc13744",
+   "lecturas": [
+    {
+     "reparto_nuevo": false,
+     "leer_s": 20.57,
+     "atencion_s": 6.78,
+     "expertos_s": 13.73
+    },
+    {
+     "reparto_nuevo": true,
+     "leer_s": 19.66,
+     "atencion_s": 6.76,
+     "expertos_s": 12.81
+    },
+    {
+     "reparto_nuevo": true,
+     "leer_s": 19.68,
+     "atencion_s": 6.83,
+     "expertos_s": 12.78
+    },
+    {
+     "reparto_nuevo": false,
+     "leer_s": 20.57,
+     "atencion_s": 6.77,
+     "expertos_s": 13.74
+    }
+   ]
+  },
+  {
+   "motor": "nuevo, con tensor",
+   "huella": "9a93e3b0171b",
+   "lecturas": [
+    {
+     "reparto_nuevo": true,
+     "leer_s": 15.49,
+     "atencion_s": 6.82,
+     "expertos_s": 8.61
+    },
+    {
+     "reparto_nuevo": false,
+     "leer_s": 17.67,
+     "atencion_s": 6.88,
+     "expertos_s": 10.73
+    },
+    {
+     "reparto_nuevo": true,
+     "leer_s": 15.81,
+     "atencion_s": 6.89,
+     "expertos_s": 8.84
+    }
+   ]
+  },
+  {
+   "motor": "nuevo, sin tensor",
+   "huella": "1cdf2dc13744",
+   "lecturas": [
+    {
+     "reparto_nuevo": true,
+     "leer_s": 17.87,
+     "atencion_s": 6.87,
+     "expertos_s": 10.94
+    },
+    {
+     "reparto_nuevo": false,
+     "leer_s": 20.11,
+     "atencion_s": 6.77,
+     "expertos_s": 13.26
+    },
+    {
+     "reparto_nuevo": true,
+     "leer_s": 17.82,
+     "atencion_s": 6.93,
+     "expertos_s": 10.83
+    }
+   ]
+  },
+  {
+   "motor": "nuevo, sin tensor",
+   "huella": "1cdf2dc13744",
+   "lecturas": [
+    {
+     "reparto_nuevo": true,
+     "leer_s": 17.78,
+     "atencion_s": 6.88,
+     "expertos_s": 10.83
+    },
+    {
+     "reparto_nuevo": false,
+     "leer_s": 20.23,
+     "atencion_s": 6.82,
+     "expertos_s": 13.32
+    },
+    {
+     "reparto_nuevo": true,
+     "leer_s": 17.37,
+     "atencion_s": 6.87,
+     "expertos_s": 10.44
+    }
+   ]
+  },
+  {
+   "motor": "nuevo, con tensor",
+   "huella": "9a93e3b0171b",
+   "lecturas": [
+    {
+     "reparto_nuevo": true,
+     "leer_s": 15.74,
+     "atencion_s": 6.91,
+     "expertos_s": 8.77
+    },
+    {
+     "reparto_nuevo": false,
+     "leer_s": 18.04,
+     "atencion_s": 6.86,
+     "expertos_s": 11.09
+    },
+    {
+     "reparto_nuevo": true,
+     "leer_s": 15.52,
+     "atencion_s": 6.84,
+     "expertos_s": 8.61
+    }
+   ]
+  },
+  {
+   "motor": "0.34.0",
+   "huella": "1cdf2dc13744",
+   "lecturas": [
+    {
+     "reparto_nuevo": false,
+     "leer_s": 20.6,
+     "atencion_s": 6.78,
+     "expertos_s": 13.76
+    },
+    {
+     "reparto_nuevo": true,
+     "leer_s": 19.86,
+     "atencion_s": 6.92,
+     "expertos_s": 12.85
+    },
+    {
+     "reparto_nuevo": true,
+     "leer_s": 19.68,
+     "atencion_s": 6.89,
+     "expertos_s": 12.73
+    },
+    {
+     "reparto_nuevo": false,
+     "leer_s": 20.58,
+     "atencion_s": 6.82,
+     "expertos_s": 13.7
+    }
+   ]
+  }
+ ],
+ "nucleos_tensoriales_en_otra_sesion": {
+  "sin_s": [
+   28.01,
+   28.4,
+   24.15,
+   24.4
+  ],
+  "con_s": [
+   28.33,
+   25.94,
+   23.34,
+   22.25
+  ],
+  "aislados_veces": {
+   "minimo": 0.93,
+   "mediana": 1.72,
+   "maximo": 10.21,
+   "casos": 24
+  }
+ },
+ "dos_tokens_seguidos": {
+  "expertos_respecto_a_uno": 1.62,
+  "ms_por_token": 111.4
+ }
+}
