@@ -141,7 +141,7 @@ def test_exact_numbers_and_dates():
     for bad in ("1/0", "__import__('os')", "a.b", "9**9999", "'a'*3", "factorial(99999)", "1,234.5+", "(lambda: 1)()", "[1,2]", "sqrt(-1)"):
         with pytest.raises(ValueError):
             calcular(expresion=bad)
-    assert calcular_fecha(desde="2026-12-27", sumar_dias=5) == "viernes 2027-01-01"
+    assert calcular_fecha(desde="2024-12-27", sumar_dias=5) == "miércoles 2025-01-01"
     assert calcular_fecha(desde="27/12/2026", hasta="2027-01-10") == "Del 2026-12-27 al 2027-01-10 hay 14 días"
     assert "Ahora son las" in calcular_fecha()
 
