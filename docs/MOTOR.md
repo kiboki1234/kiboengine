@@ -12,6 +12,7 @@ python -m kiboengine run MODELO --prompt "Hola"   una respuesta
 |---|---|---|
 | Lector | `core/store.py`, `swarm.cpp` | Lee del SSD sin la caché del sistema, con hilos nativos |
 | Caché y pronóstico | `core/cache.py` | Guarda los expertos frecuentes y adelanta los probables |
+| Bucle de cada palabra | `bucle.py`, `rust/src/lib.rs` | Reparte los expertos y recorre las capas al escribir, con Gemma 4 y los GGUF de expertos. Si falta la biblioteca, lo hace Python |
 | Orden repetido | `core/stream.py` | Aprende el orden de un modelo denso y adelanta los pesos siguientes |
 | Fichas | `families.py` | Lo propio de cada familia: nombres, normalizaciones y formato del experto |
 | Modo universal | `universal.py` | Modelos de texto sin ficha, con la implementación de transformers |

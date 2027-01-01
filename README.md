@@ -13,12 +13,12 @@ El motor deja los pesos en el SSD y lee en cada palabra solo los que esa palabra
 | gpt-oss-120b, 65 GB, pesos publicados, con 9 o 10 GB copiados en un segundo SSD | Entre 2,2 y 2,5 tokens/s con 5,3 a 7 GiB de RAM |
 | gpt-oss-120b, con un solo SSD | Entre 1,8 y 2 tokens/s con 7 a 8,3 GiB de RAM |
 | Gemma 4 26B, los pesos de 4 bits de Google, modo normal | Entre 9,6 y 10,5 tokens/s con unos 6 GiB de RAM |
-| Gemma 4 26B, modo ultra | Entre 10,8 y 12,2 tokens/s con unos 7,4 GiB de RAM |
+| Gemma 4 26B, modo ultra | Entre 14,8 y 16,4 tokens/s desde la versión 0.34. Antes, entre 10,8 y 12,2 con unos 7,4 GiB de RAM |
 | Loyal 6GB (Qwen3.8 27B con pesos de tres valores), modo ultra | 6,9 tokens/s con 3,9 GiB de RAM y 2,9 GiB de vídeo. llama.cpp, 3,4 |
 | gpt-oss-20b, modo ultra | 6,5 tokens/s con 6,9 GiB de RAM |
 | Qwen3 30B en GGUF de 4 bits, 18,6 GB | Entre 4 y 6,6 tokens/s con 1,7 a 6 GiB de RAM, según la que haya libre. En modo ultra, entre 5,7 y 7,6 |
 | Qwen3-Next 80B en GGUF de 4 bits, 48 GB, con llama.cpp repartido por KiboEngine | Unos 3 tokens/s en modo ultra |
-| Qwen 3.6 35B, 22 GB, modo ultra | Unos 7,3 tokens/s con 6,6 GiB de RAM. llama.cpp, entre 4,1 y 6 |
+| Qwen 3.6 35B, 22 GB, modo ultra | Entre 11,9 y 13,2 tokens/s desde la versión 0.34. En otra sesión, con la 0.33, unos 7,3, y llama.cpp, 4,1 |
 | Qwen 3.6 35B leyendo una foto de 900 × 600 y respondiendo una línea | 20 s. Con llama.cpp, 107 |
 | GLM-4.7-Flash, 18 GB, con llama.cpp | Entre 5 y 8 tokens/s |
 | OLMoE 1B-7B | 5,9 tokens/s con 6,3 GiB de RAM |
@@ -50,7 +50,7 @@ KiboEngine no lo calcula todo con código propio. Usa tres caminos:
 
 ## Qué necesitas para usarlo
 
-Para la versión 0.33.0, en un PC con Windows:
+Para la versión 0.34.0, en un PC con Windows:
 
 | | Mínimo | Recomendado |
 |---|---|---|
@@ -355,7 +355,7 @@ Puedes hacer un fork, cambiar lo que quieras y proponerlo. Lo más útil ahora: 
 
 ## Trabajos parecidos
 
-Leer expertos desde el SSD no es una idea exclusiva de este proyecto. [Zorlo](https://scholarbro.com/p/489538-zorlo-running-large-mixture-of-experts-models-on-low-ram-pcs-by-strea) y [ExpertStream](https://github.com/arancool3000/expertstream) siguen el mismo enfoque. [Colibri](https://github.com/JustVugg/colibri) es el más parecido y admite más modelos y equipos. [llama.cpp](https://github.com/ggml-org/llama.cpp) es la referencia con la que se compara.
+Leer expertos desde el SSD no es una idea exclusiva de este proyecto. [Zorlo](https://scholarbro.com/p/489538-zorlo-running-large-mixture-of-experts-models-on-low-ram-pcs-by-strea) y [ExpertStream](https://github.com/arancool3000/expertstream) siguen el mismo enfoque. [Colibri](https://github.com/JustVugg/colibri) es el más parecido y admite más modelos y equipos. [Strata](https://github.com/niko1221/strata) reparte los expertos entre la tarjeta y la RAM, y es mucho más amplio. [llama.cpp](https://github.com/ggml-org/llama.cpp) es la referencia con la que se compara.
 
 ## Autores
 

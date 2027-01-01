@@ -1,0 +1,81 @@
+{
+ "condiciones": "31 de diciembre de 2026, Ryzen 7 5800U, RTX 3050 Ti de 4 GB, 16 GB de RAM, cargador, modo ultra. 100 tokens por respuesta, las dos formas alternadas, tokens por segundo.",
+ "pruebas": [
+  {
+   "modelo": "Qwen 3.6 35B",
+   "antes": "reparto en Python",
+   "despues": "reparto en Rust",
+   "v_antes": [
+    7.44,
+    7.59,
+    7.62,
+    7.69,
+    7.7
+   ],
+   "v_despues": [
+    8.16,
+    8.27,
+    8.27,
+    8.34,
+    8.39
+   ]
+  },
+  {
+   "modelo": "Gemma 4 26B",
+   "antes": "reparto en Python",
+   "despues": "reparto en Rust",
+   "v_antes": [
+    12.09,
+    12.16,
+    12.36,
+    12.38,
+    12.38
+   ],
+   "v_despues": [
+    13.99,
+    14.02,
+    14.02,
+    14.06,
+    14.11
+   ]
+  },
+  {
+   "modelo": "Qwen 3.6 35B",
+   "antes": "Rust capa a capa",
+   "despues": "palabra entera en Rust",
+   "v_antes": [
+    10.17,
+    10.41,
+    10.75,
+    11.02,
+    11.1
+   ],
+   "v_despues": [
+    11.92,
+    12.66,
+    13.0,
+    13.19,
+    13.23
+   ]
+  },
+  {
+   "modelo": "Gemma 4 26B",
+   "antes": "Rust capa a capa",
+   "despues": "palabra entera en Rust",
+   "v_antes": [
+    13.77,
+    14.38,
+    14.92,
+    15.21,
+    15.24
+   ],
+   "v_despues": [
+    14.79,
+    14.86,
+    15.89,
+    16.36,
+    16.44
+   ]
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 <header>
   <h1>Modelos de lenguaje más grandes que la memoria: qué limita su velocidad y cuánta RAM necesitan de verdad</h1>
   <p class="authors">Andres Espin, Claude Opus 5.6 y GPT Astra 3.6</p>
-  <p class="by">KiboTech, 31 de diciembre de 2026. Informe técnico de KiboEngine 0.33, sin revisión por pares. Claude Opus 5.6 y GPT Astra 3.6 son modelos de inteligencia artificial.</p>
+  <p class="by">KiboTech, 31 de diciembre de 2026. Informe técnico de KiboEngine 0.34, sin revisión por pares. Claude Opus 5.6 y GPT Astra 3.6 son modelos de inteligencia artificial.</p>
   <div class="row"><button id="paper-print" class="main">Guardar como PDF</button></div>
 </header>
 
@@ -15,7 +15,7 @@
 <p><strong>Resultados.</strong> En un portátil de 16 GB, gpt-oss-120b escribió hasta 2,49 tokens por segundo con 5,9 GiB de RAM y dos discos, y hasta 1,96 con uno solo. Ahí la velocidad la fijan los bytes que se leen por token. En los modelos que caben en memoria la fija el cálculo: Gemma 4 26B llegó a 11,3 tokens por segundo, frente a 7,2 de llama.cpp en la misma sesión, y Loyal 6GB, un modelo de 27.000 millones de parámetros, a 6,9 frente a 3,4. Una versión mínima, KiboMicro, ejecutó gpt-oss-120b con 184 KB de memoria de trabajo, a cambio de decenas de segundos por token.</p>
 <p><strong>Textos y conversaciones largas.</strong> Leer un texto de unos 4.000 tokens pasó de 139 a 54 segundos con gpt-oss-120b y de 232 a 50 con Gemma. Si el texto ya se había leído, baja a 22 y 10. Una conversación de unos 1.000 tokens se resumió en 137 o 210, según el modelo, y conservó 8 y 9 de los 9 datos preguntados. Escribir va igual de rápido que antes de estos cambios.</p>
 <p><strong>Agentes.</strong> Los modelos pueden usar herramientas. En ocho tareas sencillas, gpt-oss-20b y Gemma acertaron las 16 ejecuciones, con una media de algo más de un minuto cada una. Esas pruebas descubrieron fallos que frenaban a Gemma. Al corregirlos pasó de 3,7 a 5,5 tokens por segundo dentro de un agente, y de 5,7 a 7,8 con una pregunta corta.</p>
-<p><strong>Otros modelos, voz e imágenes.</strong> El núcleo propio no conoce todas las familias. Las demás que se publican en GGUF se ejecutan con llama.cpp, y KiboEngine decide qué va a la tarjeta, a la RAM y al disco. Con ese reparto, leer un texto de unos 2.800 tokens y escribir la respuesta costó entre 8 y 11 veces menos que con llama.cpp sin indicaciones, en tres modelos de 18 a 48 GB. El núcleo también pasa voz a texto con Whisper, entre 2,4 y 4,1 veces más rápido que faster-whisper con el mismo modelo. Con Gemma 4, leer una foto pequeña y contestar pasó de 21 a 6,7 segundos cuando el núcleo también se encargó de mirarla. Qwen 3.6 35B ya no necesita llama.cpp: leer una imagen y contestar costó entre 5 y 7 veces menos en tres pruebas, y leer 20 fotos juntas ahorró un 41 % del tiempo con las mismas respuestas.</p>
+<p><strong>Otros modelos, voz e imágenes.</strong> El núcleo propio no conoce todas las familias. Las demás que se publican en GGUF se ejecutan con llama.cpp, y KiboEngine decide qué va a la tarjeta, a la RAM y al disco. Con ese reparto, leer un texto de unos 2.800 tokens y escribir la respuesta costó entre 8 y 11 veces menos que con llama.cpp sin indicaciones, en tres modelos de 18 a 48 GB. El núcleo también pasa voz a texto con Whisper, entre 2,4 y 4,1 veces más rápido que faster-whisper con el mismo modelo. Con Gemma 4, leer una foto pequeña y contestar pasó de 21 a 6,7 segundos cuando el núcleo también se encargó de mirarla. Qwen 3.6 35B ya no necesita llama.cpp: leer una imagen y contestar costó entre 5 y 7 veces menos en tres pruebas, y leer 20 fotos juntas ahorró un 41 % del tiempo con las mismas respuestas. Pasar la coordinación de cada palabra de Python a Rust aceleró la escritura un 21 % con Qwen 3.6 y un 6 % con Gemma, sobre una primera mejora del 8,5 % y el 13 % medida en otra sesión.</p>
 <p><strong>Alcance.</strong> Las técnicas principales ya eran conocidas. La aportación es de ingeniería y medición: reunirlas, medir qué limita la velocidad en cada caso y buscar el mínimo de memoria. Todo se midió en un solo equipo y casi siempre con una ejecución por cifra.</p>
 </section>
 
@@ -56,7 +56,7 @@
 <h3>2.2 Qué habían hecho otros</h3>
 <p><strong>Pesos fuera de la memoria rápida.</strong> «LLM in a flash» lee del almacenamiento solo las neuronas que se activarán <a href="#r4">[4]</a>. FlexGen reparte un modelo entre GPU, CPU y disco <a href="#r5">[5]</a>. Fiddler decide qué expertos calcula la CPU y cuáles la GPU <a href="#r6">[6]</a>.</p>
 <p><strong>Adelantar expertos.</strong> Eliseev y Mazur aplican el selector de la capa siguiente al estado actual para cargar expertos antes de necesitarlos <a href="#r7">[7]</a>. Fate <a href="#r8">[8]</a>, HOBBIT <a href="#r9">[9]</a>, ProMoE <a href="#r10">[10]</a>, DAOP <a href="#r11">[11]</a>, DALI <a href="#r12">[12]</a> y MoE-CORE <a href="#r13">[13]</a> desarrollan ideas parecidas. KiboEngine usa la misma.</p>
-<p><strong>Expertos desde el SSD.</strong> Tres programas comparten el planteamiento de este. Colibri <a href="#r14">[14]</a> es el más parecido: conserva en memoria los expertos frecuentes, adelanta la capa siguiente y lee de dos discos. No se ha comparado su velocidad con la de KiboEngine. SSD-LLaMA <a href="#r15">[15]</a> reparte los expertos entre SSD, RAM y GPU, y Edge0 <a href="#r16">[16]</a> entrena un predictor que decide él mismo los expertos, con lo que cambia el cálculo del modelo y luego corrige la pérdida. Declaran más de 1 token por segundo con modelos de un billón de parámetros y 20 con uno de 35.000 millones, respectivamente. Zorlo <a href="#r17">[17]</a> declara de 1,5 a 1,7 tokens por segundo con gpt-oss-120b en un portátil de 8 GB sin GPU. ExpertStream <a href="#r18">[18]</a> declara de 6,5 a 8,6 en un MacBook M5 de 24 GB, con el modelo reducido a 3 bits. Son equipos y formatos distintos, así que las cifras no forman una clasificación.</p>
+<p><strong>Expertos desde el SSD.</strong> Tres programas comparten el planteamiento de este. Colibri <a href="#r14">[14]</a> es el más parecido: conserva en memoria los expertos frecuentes, adelanta la capa siguiente y lee de dos discos. No se ha comparado su velocidad con la de KiboEngine. SSD-LLaMA <a href="#r15">[15]</a> reparte los expertos entre SSD, RAM y GPU, y Edge0 <a href="#r16">[16]</a> entrena un predictor que decide él mismo los expertos, con lo que cambia el cálculo del modelo y luego corrige la pérdida. Declaran más de 1 token por segundo con modelos de un billón de parámetros y 20 con uno de 35.000 millones, respectivamente. Zorlo <a href="#r17">[17]</a> declara de 1,5 a 1,7 tokens por segundo con gpt-oss-120b en un portátil de 8 GB sin GPU. ExpertStream <a href="#r18">[18]</a> declara de 6,5 a 8,6 en un MacBook M5 de 24 GB, con el modelo reducido a 3 bits. Son equipos y formatos distintos, así que las cifras no forman una clasificación. Strata <a href="#r58">[58]</a> reparte los expertos entre la GPU y la RAM, y con algunos modelos también los lee del SSD. Con Qwen 3.6 reserva RAM para todos y recomienda 32 GB; declara 59,7 tokens por segundo con una RTX 3060 de 12 GB. Tampoco se ha comparado en el mismo equipo.</p>
 <p><strong>Pesos de tres valores.</strong> BitNet b1.58 <a href="#r19">[19]</a> mostró modelos cuyos pesos solo valen −1, 0 o 1. Bitnet.cpp <a href="#r20">[20]</a> los multiplica consultando tablas; la rutina de la sección 3.6 parte de esa idea. Girar los datos antes de redondearlos, para repartir los valores extremos, es la idea de QuaRot <a href="#r21">[21]</a>, y Loyal 6GB <a href="#r22">[22]</a> viene ya girado.</p>
 <p><strong>Memoria mínima.</strong> nurostream <a href="#r23">[23]</a> ya leía los pesos por bloques de filas y midió 0,39 MB para una matriz de un experto, sin contar los estados ni la conversación. En microcontroladores, Miao y Lin <a href="#r24">[24]</a> intercambiaron pesos con una tarjeta SD, y Mclean <a href="#r25">[25]</a> ejecutó en un ESP32-S3 un modelo de 100 millones de parámetros, a 3 y 4 bits.</p>
 <p><strong>Elegir el token sin puntuar todo el vocabulario.</strong> FEXIPRO <a href="#r26">[26]</a> descarta candidatos con cotas calculadas sobre una copia en enteros, para sistemas de recomendación. CSV-Decode <a href="#r27">[27]</a> usa cotas con garantía exacta en modelos de lenguaje.</p>
@@ -166,6 +166,9 @@
 <h3>3.16 Qwen 3.6 y las conversaciones juntas</h3>
 <p>Tres de cada cuatro capas de Qwen 3.6 usan atención lineal: en vez de guardar cada palabra anterior, mantienen un resumen de tamaño fijo. Ese resumen, la atención de las demás capas y el experto que atiende a todas las palabras se calculan en la tarjeta con los mismos bits que en el procesador, que toma el relevo si la tarjeta falla.</p>
 <p>Para leer muchas fotos o preguntas sueltas, el núcleo pasa varias por cada capa a la vez. La atención se calcula por separado, así que ninguna ve a las demás, y cada experto se trae del disco una sola vez para todas. Las instrucciones iguales se leen una vez por tanda. Las respuestas se escriben después una tras otra: escribirlas a la vez se probó y apenas ahorraba con Qwen, y con Gemma era más lento. Antes de empezar, el motor libera la RAM que van a ocupar las conversaciones en espera y elige cuántas caben.</p>
+
+<h3>3.17 El bucle de cada palabra, en Rust</h3>
+<p>Al escribir, cada capa exige decidir qué expertos pedir, cuáles sacar de la memoria y cuáles adelantar. Ese reparto lo hacía Python. Con Gemma 4 y los Qwen con expertos en GGUF lo hace ahora una biblioteca en Rust, que además recorre todas las capas de una palabra en una sola llamada. Toma las mismas decisiones, así que el texto no cambia. Python sigue detrás: termina la capa si no hay sitio para sus expertos o si falla la tarjeta.</p>
 </section>
 
 <section id="p-metodo">
@@ -227,6 +230,7 @@
 <tr><td>Voz a texto</td><td>0.31.0</td><td>29 de diciembre</td></tr>
 <tr><td>Imágenes con Gemma 4</td><td>0.32.0, en desarrollo</td><td>29 y 30 de diciembre</td></tr>
 <tr><td>Qwen 3.6 con el núcleo propio, y varias fotos juntas</td><td>0.33.0, en desarrollo</td><td>30 y 31 de diciembre</td></tr>
+<tr><td>El bucle de cada palabra en Rust</td><td>0.34.0, en desarrollo</td><td>31 de diciembre</td></tr>
 </tbody></table></div>
 <p>La velocidad depende de la RAM libre y cambia entre días. Con batería también baja mucho: en otra sesión de la misma noche, sin cargador, Loyal 6GB escribió a 3,3 tokens por segundo, la mitad que con él. Por eso solo deben compararse cifras de una misma sesión.</p>
 </section>
@@ -404,6 +408,18 @@
 <p>Con las mismas 20 fotos se midió cuánto se gana al leer varias juntas:</p>
 <div class="wide"><table id="t-together"><caption>31 de diciembre, una ejecución de cada una. «De una en una» se midió primero.</caption></table></div>
 <p>Las 20 respuestas fueron idénticas en las tres formas, con los dos modelos. Una versión anterior no hacía sitio antes de empezar y dejó el equipo con 0,01 GiB de RAM libre con Gemma.</p>
+
+<h3>5.11 Escribir con el bucle en Rust</h3>
+<p>Se midió en dos pasos: primero el reparto de expertos en Rust frente a Python, y después la palabra entera en una llamada frente a capa a capa. En cada uno se alternaron las dos formas, con cinco respuestas de 100 tokens por forma a la misma pregunta:</p>
+<div class="wide"><table id="t-rust"><caption>Tokens por segundo al escribir, 31 de diciembre, modo Ultra y con cargador. Mediana y, entre paréntesis, la respuesta más lenta y la más rápida.</caption>
+<thead><tr><th>Modelo</th><th>Cambio</th><th>Antes</th><th>Después</th><th>Mejora</th></tr></thead><tbody>
+<tr><td>Qwen 3.6 35B</td><td>Reparto en Rust</td><td>7,62 (7,44 a 7,70)</td><td>8,27 (8,16 a 8,39)</td><td>8,5 %</td></tr>
+<tr><td>Qwen 3.6 35B</td><td>Palabra entera</td><td>10,75 (10,17 a 11,10)</td><td>13,00 (11,92 a 13,23)</td><td>21 %</td></tr>
+<tr><td>Gemma 4 26B</td><td>Reparto en Rust</td><td>12,36 (12,09 a 12,38)</td><td>14,02 (13,99 a 14,11)</td><td>13 %</td></tr>
+<tr><td>Gemma 4 26B</td><td>Palabra entera</td><td>14,92 (13,77 a 15,24)</td><td>15,89 (14,79 a 16,44)</td><td>6 %</td></tr>
+</tbody></table></div>
+<p>El texto fue el mismo en todas las respuestas de cada prueba. Los dos pasos se midieron en sesiones distintas y el equipo fue más rápido en la segunda, así que de 7,62 a 13,00 no todo se debe al cambio. En la última fila los márgenes se cruzan, y la caché seguía llenándose durante la prueba: comparando momentos parecidos, la mejora queda entre un 3 y un 9 %.</p>
+<p>También se probó a elegir la palabra final en la tarjeta con Qwen 3.6. Ese paso bajó de 16 a unos 4 milisegundos, pero su tabla quita sitio a los expertos y la velocidad quedó igual: 7,87 y 7,88 tokens por segundo. Está desactivado.</p>
 </section>
 
 <section id="p-discusion">
@@ -428,7 +444,7 @@
   <li><strong>Lectura larga sin comparar.</strong> No se ha medido llama.cpp con los textos de 4.000 tokens.</li>
   <li><strong>Una ejecución bloqueada.</strong> Una prueba de gpt-oss-120b con dos discos y batería no terminó, y no se ha confirmado la causa. Desde entonces el motor abandona un disco lento y guarda un informe si se detiene. No ha vuelto a ocurrir en las pruebas siguientes, que son pocas.</li>
   <li><strong>Sin evaluación de calidad.</strong> No se han pasado pruebas estándar de conocimiento o razonamiento. Se supone la calidad del modelo publicado porque se usan sus pesos y sus cálculos. Tampoco se ha comparado Loyal 6GB con Gemma ni con el Qwen3.8 del que procede.</li>
-  <li><strong>Sin comparación con Colibri</strong>, el programa más parecido, ni con SSD-LLaMA.</li>
+  <li><strong>Sin comparación con Colibri</strong>, el programa más parecido, ni con SSD-LLaMA o Strata.</li>
   <li><strong>KiboMicro y ARM, sin placa real.</strong> KiboMicro se probó con una sola frase, y la versión ARM, solo en un emulador.</li>
   <li><strong>Consumo parcial.</strong> El del equipo entero se analizó con un solo modelo.</li>
   <li><strong>Procesador por debajo de su frecuencia.</strong> Se mantuvo cerca de 1,95 GHz con cargador, y no se ha encontrado la causa. Otro equipo igual podría dar cifras distintas.</li>
@@ -453,6 +469,7 @@
   <li><strong>Voz.</strong> No calcular el silencio acelera Whisper sin volver a entrenarlo, si se le muestra al modelo lo que habría oído.</li>
   <li><strong>Imágenes.</strong> La parte de un modelo que ve puede leerse del disco capa a capa, como los expertos. Así cabe en una tarjeta que ya está ocupada por el modelo de texto.</li>
   <li><strong>Varias preguntas juntas.</strong> Cuando lo caro es traer los expertos, leer varias entradas en la misma pasada ahorra tiempo sin cambiar las respuestas. El ahorro fue del 41 % con Qwen 3.6 y del 19 % con Gemma.</li>
+  <li><strong>La coordinación también cuesta.</strong> Aunque el cálculo ya fuera nativo, decidir en Python qué leer en cada capa ocupaba una parte visible del tiempo. Pasarlo a Rust aceleró la escritura sin cambiar el texto.</li>
 </ol>
 <p>Los siguientes pasos son repetir cada medición varias veces, probar la memoria con conversaciones reales y largas, escribir más rápido leyendo menos por token, comparar la calidad de las respuestas de Loyal y Gemma, elegir para cada modelo el motor que gana, medir la voz con grabaciones reales, comparar con Colibri en el mismo equipo, acelerar los modelos densos, probar KiboMicro en una placa y repetir las pruebas en otros PC.</p>
 </section>
@@ -560,6 +577,7 @@
 <tr><td>Agentes y velocidad de Gemma (5.6)</td><td>No publicado</td><td><code>agente/20261228-005949</code> y <code>velocidad/20261228-020030</code></td></tr>
 <tr><td>Modelos en GGUF (5.7)</td><td><code>scripts/medir_general.py</code> y <code>medir_familias.py</code></td><td><code>general</code>, de <code>20261228-141033</code> a <code>204256</code></td></tr>
 <tr><td>Qwen 3.6 y varias fotos juntas (5.10)</td><td><code>scripts/medir_general.py</code>, <code>medir_juntas.py</code> y otro no publicado</td><td><code>qwen36/resumen.json</code></td></tr>
+<tr><td>El bucle en Rust (5.11)</td><td><code>scripts/medir_bucle.py</code> y <code>medir_palabras.py</code></td><td><code>bucle/resumen.json</code></td></tr>
 <tr><td>Voz a texto (5.8)</td><td><code>scripts/comparar_voces.py</code>; el guion de faster-whisper no está publicado</td><td><code>voz</code></td></tr>
 <tr><td>Escritura antes y después (5.1)</td><td><code>scripts/measure_reading.py --writing</code></td><td><code>escritura/20261227-004309</code> y <code>011807</code></td></tr>
 <tr><td>Todos los modelos y Loyal (5.1 y 5.2)</td><td><code>scripts/benchmark_vs_llama.py</code></td><td><code>modelos/20261225-223434</code></td></tr>

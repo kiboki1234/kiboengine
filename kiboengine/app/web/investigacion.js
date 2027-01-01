@@ -387,7 +387,8 @@ const Paper = (() => {
     ["SYSTRAN. faster-whisper. Programa.", "github.com/SYSTRAN/faster-whisper", "https://github.com/SYSTRAN/faster-whisper", 0],
     ["Z.ai. GLM-4.7-Flash, en GGUF de Unsloth. Archivo usado.", "huggingface.co/unsloth/GLM-4.7-Flash-GGUF", "https://huggingface.co/unsloth/GLM-4.7-Flash-GGUF", 0],
     ["Qwen. Qwen3.6-35B-A3B, en GGUF de bartowski. Archivo usado.", "huggingface.co/bartowski", "https://huggingface.co/bartowski/Qwen_Qwen3.6-35B-A3B-GGUF", 0],
-    ["Qwen. Qwen3-Next-80B-A3B-Instruct, en GGUF. Archivo usado.", "huggingface.co/Qwen", "https://huggingface.co/Qwen/Qwen3-Next-80B-A3B-Instruct-GGUF", 0]];
+    ["Qwen. Qwen3-Next-80B-A3B-Instruct, en GGUF. Archivo usado.", "huggingface.co/Qwen", "https://huggingface.co/Qwen/Qwen3-Next-80B-A3B-Instruct-GGUF", 0],
+    ["niko1221. Strata. Programa.", "github.com/niko1221/strata", "https://github.com/niko1221/strata", 0]];
 
   function print() {
     const name = document.title, shut = [...document.querySelectorAll("#paper details:not([open])")];

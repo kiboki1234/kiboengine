@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.34.0
+
+- **Escribir es más rápido con Qwen 3.6 35B y Gemma 4 26B.** Decidir qué expertos leer en cada capa lo hace ahora una biblioteca en Rust, y cada palabra es una sola llamada. Las respuestas no cambian.
+- Medido en dos pasos en un portátil con RTX 3050 Ti de 4 GB y 16 GB de RAM, con cinco respuestas de cada forma: Qwen 3.6 ganó un 8,5 % y después un 21 %; Gemma 4, un 13 % y después un 6 %. En la última prueba, las medianas fueron 13,0 y 15,9 tokens/s.
+- También lo usan los demás Qwen con expertos en GGUF, sin medir. Si la tarjeta falla a mitad de una palabra, se sigue en el procesador.
+- **Corregido: las descargas en pausa de modelos empezaban de cero** al instalar la librería con pip y `kiboengine[app]`, por un cambio en `huggingface_hub` 1.17. El instalador de Windows no tenía este fallo.
+- GitHub prueba el motor en Windows, Linux y ARM con cada cambio.
+- En un procesador ARM, KiboMicro explica por qué no puede ejecutarse.
+
 ## 0.33.0
 
 - **Qwen 3.6 35B funciona entero con el núcleo propio, sin llama.cpp**: texto e imágenes. También los demás Qwen 3.5 y 3.6 con expertos, en GGUF. Si algo falla, llama.cpp sigue de respaldo.
