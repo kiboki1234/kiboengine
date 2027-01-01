@@ -251,3 +251,45 @@ def test_reading_with_the_card_does_not_change_a_bit(pair, fake):
         got, m = read(gpu_mib=None, library=fake[1], cache_mib=20, look=1, bulk=bulk)
         assert m.gpu_error is None and got == expected, bulk
         assert bulk != 2 or m.gpu_seconds > 0
+
+
+@pytest.fixture(scope="module")
+def tensor(tmp_path_factory):
+    """La misma tarjeta simulada, ahora con núcleos tensoriales."""
+    import ctypes
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    if not shutil.which("gcc"):
+        pytest.skip("Sin compilador para el controlador simulado")
+    out, here = tmp_path_factory.mktemp("tensor") / "fake.so", Path(__file__).parent
+    sources = [str(here / "fake_cuda.c"), str(here / "fake_tensor.c")]
+    subprocess.run(["gcc", "-O2", "-ffp-contract=off", *FMA, "-DTENSOR", "-shared", "-fPIC", "-w", "-o", str(out), *sources, "-lm"], check=True)
+    lib = ctypes.CDLL(str(out))
+    lib.fake_set(-1, ctypes.c_double(0))
+    return lib, str(out)
+
+
+@pytest.mark.parametrize("case", ["apagados", "encendidos", "otros bits"])
+def test_tensor_cores_only_when_asked_and_exact(pair, tensor, monkeypatch, case):
+    from kiboengine.quant_gpu import QuantCrew
+
+    root, _ = pair
+    text = np.random.default_rng(8).integers(0, VOCAB, 200).tolist()
+    with small(root) as m:
+        expected = m.forward(text)
+    monkeypatch.setenv("KIBO_TENSOR", "0" if case == "apagados" else "1")
+    if case == "otros bits":
+        right = QuantCrew.cpu_sure
+        monkeypatch.setattr(QuantCrew, "cpu_sure", lambda *a: right(*a) * np.float32(1.001))
+    with small(root, gpu_mib=None, library=tensor[1], cache_mib=20, look=1, bulk=2) as m:
+        before = tensor[0].fake_sures()
+        got = m.forward(text)
+        used = tensor[0].fake_sures() - before
+        assert m.gpu_error is None and m.card.crew is not None
+        assert m.card.crew.tensor_on == (case == "encendidos") == (used > 0)
+    if case == "encendidos":  # enteros de 16 bits en vez de FP32: casi lo mismo, pero no los mismos bits
+        assert np.abs(got - expected).max() < 1e-3 * np.abs(expected).max()
+    else:
+        assert got.tobytes() == expected.tobytes()

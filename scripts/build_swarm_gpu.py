@@ -8,7 +8,7 @@ cmd = ["clang", "--target=nvptx64-nvidia-cuda", "-march=sm_60", "-Xclang", "-tar
 cmd += ["-O3", "-ffp-contract=off", "-nogpulib", "-nostdinc", "-S"]
 subprocess.run([*cmd, "-o", str(HERE / "_swarm.ptx"), str(HERE / "swarm_gpu.c")], check=True)
 
-# Núcleos tensoriales (sm_80+, serie RTX 20 en adelante): van en su propio módulo, que solo se carga en esas tarjetas.
+# Núcleos tensoriales (sm_80+, RTX 30 en adelante): van en su propio módulo, que solo se carga en esas tarjetas.
 cmd2 = ["clang", "--target=nvptx64-nvidia-cuda", "-march=sm_80", "-Xclang", "-target-feature", "-Xclang", "+ptx70"]
 cmd2 += ["-O3", "-ffp-contract=off", "-nogpulib", "-nostdinc", "-S"]
 subprocess.run([*cmd2, "-o", str(HERE / "_tensor.ptx"), str(HERE / "tensor_gpu.c")], check=True)

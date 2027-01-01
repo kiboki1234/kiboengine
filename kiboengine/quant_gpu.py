@@ -81,7 +81,7 @@ class QuantCrew(Crew):
     """La tarjeta al leer un texto: muchos tokens a la vez, con los mismos bits que la CPU."""
 
     PIN = 64 * MIB
-    NAMES = "flip", "tilek", "silu2", "pick", "match", "weigh", "mingle"
+    NAMES = "flip", "tilek", "silu2", "pick", "match", "weigh", "mingle", "slender", "narrowk"
 
     def __init__(self, card, module, desk):
         self.form = card.model.layers[0]["format"]
@@ -93,10 +93,12 @@ class QuantCrew(Crew):
         except (GpuError, AttributeError):
             self.pin.value = None
         self.sure = {}  # núcleos tensoriales por formato, si la tarjeta los tiene
+        self.tensor_on = False  # se enciende al cargar si la tarjeta da los mismos bits
         self.min_tensor = TENSOR_MIN
         m = card.model
-        self.vq, self.vu, self.vs = card.alloc(2 * self.BATCH * m.h), card.alloc(4 * self.BATCH * m.h // 32), card.alloc(4 * self.BATCH * m.h // 32)
-        self.mq, self.mu, self.ms = card.alloc(2 * self.BATCH * m.i), card.alloc(4 * self.BATCH * m.i // 32), card.alloc(4 * self.BATCH * m.i // 32)
+        if card.tensor:  # la entrada en enteros de 16 bits, con la unidad y la suma de cada tramo de 32
+            self.vq, self.vu, self.vs = card.alloc(2 * self.BATCH * m.h), card.alloc(4 * self.BATCH * m.h // 32), card.alloc(4 * self.BATCH * m.h // 32)
+            self.mq, self.mu, self.ms = card.alloc(2 * self.BATCH * m.i), card.alloc(4 * self.BATCH * m.i // 32), card.alloc(4 * self.BATCH * m.i // 32)
         self.stages = []  # sitios donde llega un experto mientras se calcula el anterior, por un camino aparte
         self.turn, self.lane = 0, ctypes.c_void_p()
         if self.pin:
@@ -215,14 +217,62 @@ class QuantCrew(Crew):
                 self.block("pick", n * m.h // 4, (self.desk, self.mids, self.xs), (n, m.h), 128)
             else:
                 self.upload(self.xs, part)
-            self.tile(turned, self.xs, place, self.wides, 2 * m.i, m.h, n, gate)
-            self.block("silu2", m.i * n, (self.wides, self.mids), (m.i * n, m.i), 128)
-            self.tile(turned, self.mids, after, self.outs, m.h, m.i, n, down)
+            if self.tensor_on and gate in SURE and down in SURE and n >= self.min_tensor:
+                self.sure_step(turned, place, after, gate, down, n)
+            else:
+                self.tile(turned, self.xs, place, self.wides, 2 * m.i, m.h, n, gate)
+                self.block("silu2", m.i * n, (self.wides, self.mids), (m.i * n, m.i), 128)
+                self.tile(turned, self.mids, after, self.outs, m.h, m.i, n, down)
             trips.append(self.bring(out[a : a + n], self.outs))
         if used:
             self.card.call("cuEventRecord", used, None)
         self.card.lib.cuStreamQuery(None)  # para que empiece ya
         return Later(self, out, trips)
+
+    def sure_step(self, turned, place, after, gate, down, n):
+        """Un experto con los núcleos tensoriales: entrada a enteros de 16 bits, dos matrices en enteros y un silu en medio."""
+        m, t = self.model, int(turned)
+        grid = lambda rows: 256 * -(-rows // 128) * -(-n // 128)
+        self.block("slender", n * m.h // 32, (self.xs, self.vq, self.vu, self.vs), (n * m.h // 32,), 128)
+        self.block(f"sure{gate}", grid(2 * m.i), (self.vq, self.vu, self.vs, place, self.wides), (2 * m.i, m.h, n, t), 256)
+        self.block("narrowk", n * m.i // 32, (self.wides, self.mq, self.mu, self.ms), (m.i, n), 128)
+        self.block(f"sure{down}", grid(m.h), (self.mq, self.mu, self.ms, after, self.outs), (m.h, m.i, n, t), 256)
+
+    def cpu_sure(self, x, w, rows, cols, kind):
+        y = np.empty((len(x), rows), np.float32)
+        self.model.lib.kibo_sure(x.ctypes.data, len(x), w.ctypes.data, rows, cols, kind, 0, y.ctypes.data)
+        return y
+
+    def tensor_check(self):
+        """En ESTA tarjeta: un experto de cada formato con los núcleos tensoriales da los mismos bits que kibo_sure en el procesador. Si no, se apagan."""
+        if not self.sure:
+            return False
+        m, r = self.model, np.random.default_rng(5)
+        x = r.standard_normal((self.min_tensor + 13, m.h)).astype(np.float32)  # con menos no se usarían, y no se comprobaría nada
+        self.tensor_on, ok = True, True
+        for form in {w["format"] for w in m.layers}:
+            gate, up, down = (form >> 8 * i & 255 for i in (1, 2, 3))
+            if gate not in SURE or down not in SURE:
+                continue
+            self.form, parts = form, self.card.sample(form, r)
+            g, u = self.cpu_sure(x, parts[0], m.i, m.h, gate), self.cpu_sure(x, parts[1], m.i, m.h, up)
+            mid = np.empty((len(x), m.i), np.float32)
+            for a, b, c in zip(g, u, mid, strict=True):
+                m.lib.kibo_silu(a.ctypes.data, b.ctypes.data, m.i, c.ctypes.data)
+            ref = self.cpu_sure(mid, parts[2], m.h, m.i, down)
+            place = self.card.free[-1]
+
+            def once(parts=parts, place=place):
+                self.card.put(place, parts)
+                return self.expert(place, x)
+
+            if self.submit(once).result().tobytes() != ref.tobytes():
+                ok = False
+                break
+        self.form = m.layers[0]["format"]
+        self.parts = self.card.sample(self.form, r)
+        self.tensor_on = ok
+        return ok
 
     def exact(self):
         """Un experto de cada formato con varios tokens, tal como llega del disco y girado, y una atención."""
@@ -299,6 +349,7 @@ class QuantCard(Card):
         self.items, self.free, self.hits, self.copies = {}, [], 0, 0
         self.blocks, self.loans = [], {}  # [(primer sitio, cuántos)], y bytes prestados a cada cual
         # Sitio para leer textos: va antes que los expertos, que se quedan con todo lo demás.
+        self.tensor = self.tensor_module()
         desk = min(reading.DESK // 2, 6 * MIB + 64 * m.context * m.d)
         free, total = ctypes.c_size_t(), ctypes.c_size_t()
         self.call("cuMemGetInfo_v2", ctypes.byref(free), ctypes.byref(total))
@@ -313,9 +364,42 @@ class QuantCard(Card):
         if self.crew and not self.crew.exact():  # leer se queda en la CPU
             self.crew.close()
             self.crew = None
+        if self.crew and self.tensor:
+            self.wake_tensor()
         self.settled()
         self.slots = len(self.free)
         self.used = self.slots * self.expert_bytes
+
+    def tensor_module(self):
+        """Los núcleos tensoriales, si se piden con KIBO_TENSOR=1 y la tarjeta los admite (RTX 30 en adelante: capacidad 8.0). Si no, None.
+
+        Van apagados: leen en enteros, y el procesador lee en FP32. Mientras no usen los dos la misma cuenta, el resultado
+        depende (unas 5 cienmilésimas) de qué expertos estén en la tarjeta y de cómo se parta el texto.
+        """
+        path = Path(__file__).with_name("_tensor.ptx")
+        if os.environ.get("KIBO_TENSOR") != "1" or not path.exists():
+            return None
+        major, device, module = ctypes.c_int(), ctypes.c_int(), ctypes.c_void_p()
+        try:
+            self.call("cuDeviceGet", ctypes.byref(device), 0)
+            self.call("cuDeviceGetAttribute", ctypes.byref(major), 75, device)  # 75: capacidad de cálculo, la cifra mayor
+            if major.value < 8:
+                return None
+            self.call("cuModuleLoadData", ctypes.byref(module), path.read_bytes() + b"\0")
+        except (GpuError, AttributeError):
+            return None
+        return module
+
+    def wake_tensor(self):
+        """Los enciende solo si en esta tarjeta dan los mismos bits que ``kibo_sure`` en el procesador."""
+        crew = self.crew
+        try:
+            for kind in sorted(SURE):
+                crew.sure[kind] = crew.kernels[f"sure{kind}"] = ctypes.c_void_p()
+                self.call("cuModuleGetFunction", ctypes.byref(crew.sure[kind]), self.tensor, f"kibo_sure{kind}".encode())
+            crew.tensor_check()
+        except GpuError:
+            crew.sure, crew.tensor_on = {}, False
 
     def fix(self):
         """Lo que se queda siempre en la tarjeta, además de los expertos."""
