@@ -124,7 +124,7 @@ class Quant(Swarm):
         if left:  # la tarjeta falló
             self.gather(l, x, ids, left, rows, results)
 
-    balance = os.environ.get("KIBO_REPARTO") == "1"  # en pruebas: repartir la lectura para que los dos acaben a la vez
+    balance = os.environ.get("KIBO_REPARTO") != "0"  # repartir la lectura para que los dos acaben a la vez. 0: para comparar
     pace = None  # segundos por token aquí, y cuánto tarda la tarjeta frente a lo medido al abrir
 
     def share_out(self, l, wanted, busy, items):

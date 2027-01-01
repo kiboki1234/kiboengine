@@ -384,13 +384,13 @@ class QuantCard(Card):
         self.used = self.slots * self.expert_bytes
 
     def tensor_module(self):
-        """Los núcleos tensoriales, si se piden con KIBO_TENSOR=1 y la tarjeta los admite (RTX 30 en adelante: capacidad 8.0). Si no, None.
+        """Los núcleos tensoriales, si la tarjeta los tiene (RTX 30 en adelante: capacidad 8.0). Con KIBO_TENSOR=0 no se usan.
 
         Leen en enteros de 16 bits. Con ellos encendidos el procesador también (``Quant.integers``), así que el resultado no
         depende de quién calcule cada experto. Se aparta del de FP32 en unas 5 cienmilésimas.
         """
         path = Path(__file__).with_name("_tensor.ptx")
-        if os.environ.get("KIBO_TENSOR") != "1" or not path.exists():
+        if os.environ.get("KIBO_TENSOR") == "0" or not path.exists():
             return None
         major, device, module = ctypes.c_int(), ctypes.c_int(), ctypes.c_void_p()
         try:
