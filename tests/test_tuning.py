@@ -1,5 +1,9 @@
 """Ajustes del motor: automáticos según el equipo, propios dentro de lo posible y con su efecto explicado."""
 
+import os
+import subprocess
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -62,7 +66,7 @@ def test_the_effect_follows_the_measurements():
 def test_measuring_works_without_models(tmp_path):
     pc = {**SMALL, "cores": 2}
     out = tuning.measure(tmp_path, pc)
-    assert "disco" not in out and out["procesador"]["2"] > 0 and tuning.measured(pc) == out
+    assert min(out["disco"].values()) > 0 and not any(tmp_path.glob(tuning.PROBE)) and out["procesador"]["2"] > 0 and tuning.measured(pc) == out
 
 
 def test_own_values_never_change_the_answer(tmp_path_factory):
@@ -79,3 +83,14 @@ def test_own_values_never_change_the_answer(tmp_path_factory):
         with open_model(root, context=128, **settings(root)) as m:
             out.append(m.forward(text).tobytes())
     assert out[0] == out[1] == out[2]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="el controlador simulado se compila en Linux")
+def test_the_card_is_measured_apart(tmp_path):
+    from conftest import FMA
+
+    fake = tmp_path / "fake.so"
+    subprocess.run(["gcc", "-O2", "-ffp-contract=off", *FMA, "-shared", "-fPIC", "-w", "-o", str(fake), str(Path(__file__).with_name("fake_cuda.c"))], check=True)
+    out = tuning.card_table(str(fake))
+    assert out["subir"] > 0 and out["bajar"] > 0 and out["calculo"] >= 0
+    assert tuning.card_table(str(tmp_path / "no.so")) is None

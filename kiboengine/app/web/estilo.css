@@ -227,6 +227,9 @@ progress::-webkit-progress-value{background:var(--mango)}
 dialog{border:1px solid var(--line);border-radius:18px;padding:24px;background:var(--paper);color:var(--ink);max-width:min(92vw,520px)}
 dialog::backdrop{background:rgb(0 0 0/.6)}
 dialog .row{justify-content:flex-end;margin-top:16px}
+#first{width:min(92vw,640px);max-width:none}#first p{margin:10px 0 0}#first .shelf{margin:22px 0 4px}#first .live{min-height:1.5em}#first .error:empty{display:none}#picks{margin-top:34px}#picks h2{margin-bottom:10px}
+.pick{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:14px 0;border-top:1px solid var(--line);max-width:760px}
+.pick small{color:var(--soft)}.pick p{margin:2px 0 0!important;color:var(--soft)}.pick button{flex:none}
 #viewer{max-width:none;width:min(94vw,1000px)}
 #viewer canvas{width:100%;height:min(70vh,680px);display:block;margin-top:12px;border-radius:12px;background:var(--sheet);touch-action:none;cursor:grab}
 #viewer .hint{margin:8px 0 0}

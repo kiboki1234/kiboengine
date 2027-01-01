@@ -76,6 +76,11 @@ GEMMA = "google/gemma-4-26B-A4B-it-qat-q4_0"
 CATALOG = [
     text("gpt-oss 120B", "openai/gpt-oss-120b", 65.3, "El más capaz. Razona antes de responder.", per_token_gb=1.9, shared_gb=3.2),
     {
+        **text("Qwen 3.6 35B, 4 bits", "bartowski/Qwen_Qwen3.6-35B-A3B-GGUF", 23.2, "De expertos. Razona, programa, conversa en muchos idiomas y ve imágenes.", per_token_gb=0.65, shared_gb=1.9),
+        "id": "Qwen_Qwen3.6-35B-A3B-Q4_K_M",
+        "sources": [dict(repo="bartowski/Qwen_Qwen3.6-35B-A3B-GGUF", allow=["Qwen_Qwen3.6-35B-A3B-Q4_K_M.gguf", "mmproj-Qwen_Qwen3.6-35B-A3B-f16.gguf", "README.md"])],
+    },
+    {
         **text("Gemma 4 26B", f"{GEMMA}-gguf", 15.7, "De Google. Capaz y rápido: conversa, razona en muchos idiomas y ve imágenes.", per_token_gb=0.8, shared_gb=1.6),
         "eyes_gb": 1.2,
         # Los pesos de 4 bits que publica Google, entrenados para ese formato. El texto que los acompaña está en la otra página.

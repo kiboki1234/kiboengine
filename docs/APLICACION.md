@@ -98,6 +98,18 @@ Con los modelos de expertos se elige al lado del modelo. La respuesta es la mism
 
 No tiene expertos: usa sus 6,2 GB en cada palabra. Las últimas capas van a la tarjeta, tantas como quepan, y las demás a la RAM. No lee el disco mientras escribe. El procesador consulta tablas de tres en tres pesos en lugar de multiplicarlos, y las sumas enteras son exactas. La entrada de cada matriz se redondea a 8 bits, igual que en llama.cpp. En la aplicación la conversación llega a unas 6.000 palabras (8.192 tokens). Es la primera versión del modelo y su autor sigue entrenándolo.
 
+## La primera vez
+
+Al abrir por primera vez, KiboEngine propone medir el PC. Tarda menos de un minuto y se puede saltar.
+
+1. Mide el disco con entre 1 y 16 lecturas a la vez. Si aún no hay modelos, escribe un archivo de prueba de 1 GB y lo borra al terminar.
+2. Mide el procesador con distintos números de núcleos.
+3. Mide la tarjeta NVIDIA, si la hay: cuánto tarda en recibir datos y cuánto calcula.
+
+Con eso elige los ajustes y recomienda hasta tres modelos para conversar que quepan en el disco. Las velocidades son estimaciones. Después apunta a qué velocidad responde cada modelo que uses y corrige con ello las demás. Nada sale del PC.
+
+Vuelve a proponerlo si cambian la RAM, la tarjeta, los núcleos o el disco de los modelos. Si se midió con batería o con otros programas trabajando, lo avisa. Se puede repetir en Este PC, Equipo.
+
 ## Ajustes del motor
 
 KiboEngine elige cuánto usar de cada equipo. En Ajustes, Motor, cada valor dice qué hace, qué pasa al subirlo o bajarlo y qué significa en ese PC. «Medir este equipo» prueba unos segundos el disco y el procesador para afinar la elección y las estimaciones. Sin la ventana, lo mismo con:
