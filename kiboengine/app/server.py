@@ -6,6 +6,7 @@ Además de la ventana, ofrece la API de OpenAI para otros programas:
 """
 
 import base64
+import io
 import json
 import mimetypes
 import os
@@ -14,6 +15,7 @@ import shutil
 import threading
 import time
 import uuid
+import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -72,7 +74,7 @@ class App:
         self.micro = Micro(self)
         self.twins = Twins(self)
         self.agents = Agents(self)
-        self.ear = Ear(self.home, self.log)
+        self.ear, self.mouth = Ear(self.home, self.log), Ear(self.home, self.log)
         self.bench, self.card = Bench(self), self.gpu is None and nvidia_card()
         self.first = First(self)
         threading.Thread(target=self.watch, daemon=True).start()
@@ -85,6 +87,7 @@ class App:
             if chat and chat.state == "listo" and time.time() - chat.last > IDLE:
                 self.unload()
             self.ear.tick()
+            self.mouth.tick()
             self.twins.tick()
 
     def unload(self):
@@ -170,7 +173,7 @@ class App:
         return tuning.view(pc, values, plan)
 
     def busy(self):
-        return self.first.running or self.ear.busy.locked() or self.agents.task is not None or self.bench.running or self.micro.running or self.runner.pending() or bool(self.downloads.active) or self.graphics.process is not None or bool(self.chat and self.chat.state == "respondiendo")
+        return self.first.running or self.ear.busy.locked() or self.mouth.busy.locked() or self.agents.task is not None or self.bench.running or self.micro.running or self.runner.pending() or bool(self.downloads.active) or self.graphics.process is not None or bool(self.chat and self.chat.state == "respondiendo")
 
     def status(self):
         ram, chat = psutil.virtual_memory(), self.chat
@@ -354,6 +357,7 @@ class App:
         self.closed.set()
         self.finder.stop()
         self.ear.close()
+        self.mouth.close()
         self.agents.stop()
         self.twins.stop()
         self.bench.stop()
@@ -413,7 +417,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(length))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; media-src 'self'; frame-ancestors 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; frame-ancestors 'none'")
         for k, v in extra.items():
             self.send_header(k.replace("_", "-"), v)
         self.end_headers()
@@ -483,7 +487,7 @@ class Handler(BaseHTTPRequestHandler):
         path, app = unquote(urlsplit(self.path).path), self.app
         if path == "/":
             return self.file(WEB / "index.html")
-        if path in ("/app.js", "/agentes.js", "/voz.js", "/ajustes.js", "/imagenes.js", "/tema.js", "/visor.js", "/estilo.css", "/icono.svg", "/investigacion.html", "/investigacion.js", "/investigacion.json"):
+        if path in ("/app.js", "/agentes.js", "/voz.js", "/habla.js", "/ajustes.js", "/imagenes.js", "/tema.js", "/visor.js", "/estilo.css", "/icono.svg", "/investigacion.html", "/investigacion.js", "/investigacion.json"):
             return self.file(WEB / path[1:])
         if path == "/api/estado":
             app.seen = time.time()
@@ -538,6 +542,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(dict(ok=True))
         if path == "/v1/chat/completions":
             return self.completions(body)
+        if path == "/v1/audio/speech":
+            return self.speech(body)
+        if path == "/api/hablar":
+            return self.send(self.voice(body))
         if path == "/api/chat":
             return self.talk(body)
         if path == "/api/agente":
@@ -653,8 +661,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Ese modelo se está usando en Experimental")
             if app.chat and app.chat.id == m[1]:
                 app.unload()
-            if app.ear.root == app.library.real(m[1]):
-                app.ear.close()
+            for side in (app.ear, app.mouth):
+                if side.root == app.library.real(m[1]):
+                    side.close()
             if app.runner.pending() and any(j["options"]["model"] == m[1] for j in app.runner.jobs.values() if j["status"] in ("en marcha", "en cola")):
                 raise ValueError("Ese modelo se está usando")
             app.downloads.pause(m[1])
@@ -721,6 +730,43 @@ class Handler(BaseHTTPRequestHandler):
         app.demand(card)
         path = app.ear.save(self.rfile, int(self.headers.get("Content-Length") or 0))
         self.send(app.ear.hear(folder, path, asked.get("idioma", [""])[0] or None))
+
+    def voice(self, body):
+        """Un texto a sonido, según va."""
+        app, text = self.app, body.get("text")
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("Escribe lo que quieres escuchar")
+        if len(text) > 200_000:
+            raise ValueError("El texto pasa de 200.000 letras. Divídelo en partes")
+        folder, card = app.library.ready(body.get("model") or "", "habla")
+        app.demand(card)
+        order = dict(text=text, voice=None if body.get("voice") in (None, "") else int(body["voice"]), speed=float(body.get("speed") or 1), language=body.get("language") or None)
+        if body.get("sample"):  # 16 bits a 16 kHz, en base64
+            data = base64.b64decode(body["sample"])
+            order["sample"] = str(app.mouth.save(io.BytesIO(data), len(data)))
+        return app.mouth.say(folder, order)
+
+    def speech(self, body):
+        """Como la API de OpenAI: responde con el WAV entero."""
+        if body.get("response_format", "wav") not in ("wav", "pcm"):
+            raise ValueError("Solo se admite response_format «wav» o «pcm»")
+        voice, sound, rate = body.get("voice"), [], 0
+        named = next((v["id"] for v in self.app.library.ready(body.get("model") or "", "habla")[1].get("voices", []) if str(voice).lower() in (str(v["id"]), v["name"].lower())), None)
+        for data in self.voice(dict(model=body.get("model"), text=body.get("input"), voice=named, speed=body.get("speed"), language=body.get("language"))):
+            if data.get("error"):
+                raise ValueError(data["error"])
+            if "sound" in data:
+                sound.append(base64.b64decode(data["sound"]))
+                rate = data["rate"]
+        raw = b"".join(sound)
+        if body.get("response_format") != "pcm":
+            out = io.BytesIO()
+            with wave.open(out, "wb") as f:
+                f.setnchannels(1), f.setsampwidth(2), f.setframerate(rate)
+                f.writeframes(raw)
+            raw = out.getvalue()
+        self.head(200, "audio/wav" if body.get("response_format") != "pcm" else "application/octet-stream", len(raw))
+        self.wfile.write(raw)
 
     def talk(self, body):
         self.send(self.pieces(body))

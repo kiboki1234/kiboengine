@@ -12,7 +12,7 @@ Al abrirse muestra una ventana de carga hasta que los modelos y las conversacion
 | Agentes | | El modelo trabaja en una carpeta: lee, cambia archivos, consulta tablas o ejecuta programas, con tu permiso |
 | Imágenes | Crear, Tus imágenes, Modelos | Qwen-Image 2512, 20.000 millones de parámetros. Lee 41 GB del disco en cada uno de sus cuatro pasos |
 | Vídeo | Crear, Tus vídeos, Modelos | Wan 2.2 A14B. Una o varias escenas que se unen en un solo vídeo |
-| Audio | Voz a texto, Modelos | Dictar o pasar a texto un audio o un vídeo, con Whisper |
+| Audio | Voz a texto, Texto a voz, Modelos | Dictar, pasar a texto un audio o un vídeo, y leer un texto en voz alta |
 | Modelos 3D | Crear, Tus modelos 3D, Modelos | A partir de fotos, con visor. Con TripoSG la forma sale de la foto de frente y las demás dan color. Con Hunyuan3D-2mv todas dan forma |
 | Biblioteca | Todos y por tipo | Modelos comprobados, con buscador y orden según el PC, y cualquier modelo de texto compatible de Hugging Face. Las descargas continúan donde quedaron tras una pausa o un corte |
 | Este PC | Equipo, Medir velocidad, Experimental | Ficha del equipo, controlador de NVIDIA, componente de imágenes, vídeo y 3D, **Medir mi PC** y KiboMicro |

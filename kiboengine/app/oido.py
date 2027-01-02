@@ -1,5 +1,6 @@
-"""Voz a texto para la aplicación: un proceso aparte con Whisper, que se abre al usarlo y se cierra si nadie dicta."""
+"""Voz a texto y texto a voz para la aplicación: un proceso aparte, que se abre al usarlo y se cierra si nadie lo usa."""
 
+import base64
 import json
 import queue
 import subprocess
@@ -66,14 +67,23 @@ class Ear:
         return path
 
     def hear(self, root, path, language):
-        """Lo que va entendiendo. Si quien pregunta se va, se detiene."""
+        """Lo que va entendiendo."""
+        return self.ask(root, dict(audio=str(path), language=language), "Ya se está pasando otro audio a texto", path)
+
+    def say(self, root, order):
+        """El sonido de un texto, frase a frase. ``order``: text, voice, speed, language y, si hace falta, sample (un archivo)."""
+        return self.ask(root, order, "Ya se está leyendo otro texto", *([Path(order["sample"])] if order.get("sample") else []))
+
+    def ask(self, root, order, taken, *litter):
+        """Lo que va respondiendo el modelo. Si quien pregunta se va, se detiene."""
         if not self.busy.acquire(blocking=False):
-            path.unlink(missing_ok=True)
-            raise ValueError("Ya se está pasando otro audio a texto")
+            for path in litter:
+                path.unlink(missing_ok=True)
+            raise ValueError(taken)
         ended = False
         try:
             self.open(root)
-            self.process.stdin.write(json.dumps(dict(audio=str(path), language=language)) + "\n")
+            self.process.stdin.write(json.dumps(order) + "\n")
             self.process.stdin.flush()
             while not ended:
                 try:
@@ -85,7 +95,8 @@ class Ear:
         finally:
             if not ended:
                 self.close()
-            path.unlink(missing_ok=True)
+            for path in litter:
+                path.unlink(missing_ok=True)
             self.last = time.time()
             self.busy.release()
 
@@ -94,7 +105,8 @@ def main():
     import numpy as np
     import psutil
 
-    from ..voz import RATE, Whisper
+    from .. import sonido
+    from ..voz import RATE
 
     def tell(**data):
         print(json.dumps(data, ensure_ascii=True), flush=True)
@@ -109,8 +121,20 @@ def main():
         try:
             if model is None:
                 tell(note="Abriendo el modelo. La primera vez tarda más")
-                model = Whisper(sys.argv[1])
-                model.silence()
+                note = lambda t: tell(note=t)  # noqa: E731
+                model = sonido.Speaker(sys.argv[1], tell=note) if "text" in ask else sonido.listener(sys.argv[1], tell=note)
+                if "text" not in ask:
+                    model.silence()
+            if "text" in ask:
+                t, long = time.perf_counter(), 0
+                sample = (np.fromfile(ask["sample"], "<i2").astype(np.float32) / 32768, RATE) if ask.get("sample") else None
+                for sound, done in model.say(ask["text"], ask.get("voice"), ask.get("speed") or 1.0, ask.get("language"), sample):
+                    long += len(sound) / model.rate
+                    tell(sound=base64.b64encode(sonido.integers(sound).tobytes()).decode(), rate=model.rate, done=done)
+                if not long:
+                    raise ValueError("El modelo no dijo nada con ese texto")
+                tell(end=dict(seconds=time.perf_counter() - t, total=long))
+                continue
             audio = np.fromfile(ask["audio"], "<i2").astype(np.float32) / 32768
             t = time.perf_counter()
             tell(total=len(audio) / RATE)

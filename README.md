@@ -1,6 +1,6 @@
 # KiboEngine
 
-Ejecuta en tu PC modelos de IA más grandes que tu memoria: conversación, voz a texto, imágenes, vídeo y 3D, sin enviar nada a internet.
+Ejecuta en tu PC modelos de IA más grandes que tu memoria: conversación, voz en los dos sentidos, imágenes, vídeo y 3D, sin enviar nada a internet.
 
 **[Página web](https://kiboki1234.github.io/kiboengine/)** · **[Descargar](https://github.com/kiboki1234/kiboengine/releases)** · **[Informe](https://kiboki1234.github.io/kiboengine/informe.html)** · **[Librería en PyPI](https://pypi.org/project/kiboengine/)**
 
@@ -225,6 +225,22 @@ Al leer un texto, un experto traído del disco sirve para muchos tokens. Por eso
 </picture>
 
 *Una ejecución por barra. OLMoE no se pudo medir con la versión 0.22.*
+
+### Texto a voz y otros modelos de audio
+
+En **Audio > Texto a voz** se escribe un texto, se elige una voz y se guarda el resultado en WAV. En el catálogo hay voces de Supertonic, Kokoro y Piper.
+
+Whisper se calcula en el núcleo propio. Las demás familias las calcula [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), en formato ONNX:
+
+- **Hablan:** Supertonic, Kokoro, Piper, Kitten, Matcha y Pocket TTS.
+- **Escuchan:** Parakeet y otros de NeMo, Canary, Moonshine, SenseVoice, Paraformer, Zipformer, Qwen3-ASR, Omnilingual y Whisper en ONNX. Otras familias se reconocen, pero no se han probado.
+
+No sirven los modelos publicados solo para PyTorch, los que escuchan en directo ni ZipVoice.
+
+```
+pip install kiboengine[voz]
+python -m kiboengine hablar CARPETA_DEL_MODELO "El pedido llega a las 10:30" --salida aviso.wav
+```
 
 ### Voz a texto
 

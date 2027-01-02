@@ -72,6 +72,13 @@ def main():
                 raise SystemExit(f"No se pudo terminar la descarga: {type(exc).__name__}: {exc}") from exc
             print(f"Corte: {exc}. Reintento", flush=True)
             time.sleep(10)
+    if card.get("engine") == "sonido":  # para que después funcione sin internet
+        from ..sonido import engine
+
+        try:
+            engine(lambda t: print(t, flush=True))
+        except ValueError as exc:  # se intentará otra vez al usarlo
+            print(exc, flush=True)
     mark.unlink()
     print("Descarga completa", flush=True)
 

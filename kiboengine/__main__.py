@@ -1,4 +1,4 @@
-"""python -m kiboengine abre la aplicación. Con un nombre delante, hace una sola cosa: run, general, agente, ajustes, imagen, video-grande, video, 3d o voz."""
+"""python -m kiboengine abre la aplicación. Con un nombre delante, hace una sola cosa: run, general, agente, ajustes, imagen, video-grande, video, 3d, voz o hablar."""
 
 import sys
 from importlib import import_module
@@ -15,6 +15,7 @@ COMMANDS = {
     "video": "video.cli",
     "3d": "shape.cli",
     "voz": "voz",
+    "hablar": "sonido",
 }
 
 

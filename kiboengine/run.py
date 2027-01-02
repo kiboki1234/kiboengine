@@ -22,6 +22,7 @@ from .core.store import Checkpoint, gguf_file
 from .families import FAMILIES, family, read_config
 from .general import plan as general
 from .papers import papers
+from . import sonido
 
 
 def own(root, weights):
@@ -74,6 +75,8 @@ def inspect(root):
         if not any(list(f.glob("*.safetensors")) and (f / "config.yaml").exists() for f in folders):
             raise ValueError(f"Faltan los pesos en {folders[0]}")
         return dict(mode="3d", photos=True, reason="Hunyuan3D-2mv: cada paso recorre todos los bloques")
+    if not (root / "config.json").exists() and any(p.suffix in (".onnx", ".ort") for p in root.glob("*")):
+        return sonido.card(root)
     weights = gguf_file(root)
     if weights and not own(root, weights):
         return general(weights)

@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.36.0
+
+- **Texto a voz.** En Audio hay una pestaña que lee un texto y guarda el audio en WAV. Se empieza a oír antes de que termine. Bajo cada respuesta del chat aparece «Escuchar» si hay una voz instalada.
+- **Muchas familias de modelos de audio.** Para hablar: Supertonic, Kokoro, las voces de Piper, Kitten, Matcha y Pocket TTS. Para escuchar, además de Whisper: Parakeet, Canary, Moonshine, SenseVoice, Paraformer, Qwen3-ASR, Omnilingual y otras. KiboEngine las reconoce por lo que el archivo lleva dentro. Las calcula sherpa-onnx; Whisper sigue en el núcleo propio.
+- El español se convierte en sonidos con reglas propias: números, horas, fechas, unidades y siglas se leen como se dicen. Las voces de Piper y Kokoro en otros idiomas necesitan el programa eSpeak NG. Supertonic no lo necesita en ninguno.
+- En el catálogo: Parakeet v3, Supertonic 3, Kokoro y dos voces de Piper en español. También se pueden añadir desde Hugging Face o buscar en el PC.
+- En Windows, el motor de audio, de 21 MB, se descarga de PyPI la primera vez y se comprueba su huella. En la librería: `pip install kiboengine[voz]`.
+- `python -m kiboengine hablar MODELO "texto"`, `kiboengine.sonido.Speaker` y `/v1/audio/speech` en el servidor.
+
 ## 0.35.1
 
 - **Corregido: de un audio largo podía quedar escrito solo el principio.** Lo que sonaba bajo se tomaba por silencio y se saltaba. En una prueba de 5 minutos con la voz alejándose a los 20 segundos, se escribían 27 segundos; ahora, los 300.

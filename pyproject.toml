@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kiboengine"
-version = "0.35.1"
+version = "0.36.0"
 description = "Modelos de IA más grandes que la memoria, en un PC corriente y sin enviar nada a internet"
 readme = "docs/LIBRERIA.md"
 requires-python = ">=3.10"
@@ -34,6 +34,8 @@ crear = [
 ]
 # Para que los agentes lean PDF, Excel e imágenes. Word y PowerPoint no necesitan nada.
 agentes = ["pypdf>=5", "openpyxl>=3.1", "pypdfium2>=4.30", "pillow>=10"]
+# Voz con otros modelos además de Whisper. En la aplicación de Windows se descarga sola.
+voz = ["sherpa-onnx==2.0.4"]
 pruebas = ["pytest>=8"]
 
 [project.urls]

@@ -108,7 +108,7 @@ class Finder:
                 for blob, name in ollama(Path(here)).items():
                     self.offer(blob, have, name)
                 continue
-            if self.folder(Path(here), names, have):
+            if self.sound(Path(here), names, have) or self.folder(Path(here), names, have):
                 continue
             if self.foreign(Path(here), names) or "model_index.json" in names:
                 continue
@@ -141,6 +141,22 @@ class Finder:
         repo = re.fullmatch(r"models--.+?--(.+)", path.parent.parent.name) if path.parent.name == "snapshots" else None  # caché de Hugging Face
         card = gguf_card(repo[1] if repo else path.name, dict(word=plan.get("per_token_gb", 0) * GB, token_bytes=0, experts=0, arch=plan.get("arch", "")), size / GB)
         self.add({**card, **plan, "kind": KINDS[plan["mode"]], "advice": "", "folder": str(path.resolve())})
+        return True
+
+    def sound(self, path, names, have):
+        """Un modelo de audio en ONNX. Verdadero si lo es y no hay que mirar dentro."""
+        nets = [n for n in names if n.lower().endswith((".onnx", ".ort"))]
+        if not nets or "config.json" in names or MARK in names:
+            return False
+        try:
+            plan = inspect(path)
+            if sum((path / n).stat().st_size for n in nets) < min(self.least, 10 * 2**20):
+                return False
+        except (ValueError, OSError, KeyError, TypeError, EOFError):
+            return False
+        if os.path.normcase(path.resolve()) not in have:
+            card = gguf_card(path.name, dict(word=0, token_bytes=0, experts=0, arch=""), plan["total_gb"])
+            self.add({**card, **plan, "gb": plan["total_gb"], "kind": "audio", "advice": "", "folder": str(path.resolve())})
         return True
 
     def foreign(self, path, names):

@@ -4,7 +4,7 @@ const Voz = (() => {
   const RATE = 16000, MIC = '<path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>', SQUARE = '<rect x="7" y="7" width="10" height="10" rx="1.5"/>';
   let recording = null, working = null;
   const clock = s => { const h = Math.floor(s / 3600), two = n => String(Math.floor(n)).padStart(2, "0"); return `${h ? `${h}:` : ""}${two(s % 3600 / 60)}:${two(s % 60)}`; };
-  const usable = () => models.installed.filter(m => m.kind === "audio" && !m.problem);
+  const usable = () => models.installed.filter(m => m.kind === "audio" && m.mode !== "habla" && !m.problem);
   const chosen = () => { const have = usable(), id = store.get("model-audio"); return have.find(m => m.id === id) || have[0]; };
 
   /* De cualquier formato que abra el navegador a números de 16 bits, un canal, 16 kHz. */
@@ -174,5 +174,5 @@ const Voz = (() => {
   if (store.get("voz-idioma") === null) store.set("voz-idioma", "es");
   dictation($("#speak"), $("#prompt"), (t, e) => { const s = $("#speak-note"); s.textContent = t; s.hidden = !t; if (e) tell(s, e); });
   dictation($("#agent-speak"), $("#job"), (t, e) => { const s = $("#agent-speak-note"); s.textContent = t; s.hidden = !t; if (e) tell(s, e); });
-  return {clock, microphone, usable, busy: () => !!recording};
+  return {clock, microphone, samples, usable, busy: () => !!recording};
 })();

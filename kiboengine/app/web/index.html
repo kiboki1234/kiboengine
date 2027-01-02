@@ -169,6 +169,22 @@
     </div>
   </section>
 
+  <section id="speech" class="page" hidden>
+    <div class="columns">
+      <form id="speech-form">
+        <div id="voice-model" class="picker"><label>Modelo <select></select></label><button type="button" class="main" hidden></button><p class="hint"></p></div>
+        <label>Texto <textarea id="speech-text" rows="9" placeholder="Escribe o pega lo que quieres escuchar"></textarea></label>
+        <div class="pair"><label id="speech-who">Voz <select></select></label><label id="speech-tongue">Idioma <select></select></label></div>
+        <label>Velocidad <output id="speech-speed-note">normal</output><input id="speech-speed" type="range" min="0.6" max="1.6" step="0.1" value="1"></label>
+        <label id="speech-sample" hidden>Muestra de la voz <input type="file" accept="audio/*,video/*"><small>De 5 a 20 segundos de una persona hablando. Usa tu voz, o la de alguien que te haya dado permiso.</small></label>
+        <button class="main">Leer en voz alta</button>
+        <p class="error" role="alert"></p>
+        <p class="hint">Todo se queda en este PC. Los audios se pierden al cerrar la ventana: guarda los que quieras conservar.</p>
+      </form>
+      <div class="works" id="speech-works"><p class="hint" id="speech-empty">Aquí aparecerán los audios.</p></div>
+    </div>
+  </section>
+
   <section id="models" class="page" hidden>
     <div data-view="mios">
       <div class="top"><h2 id="models-title">Mis modelos</h2><button type="button" id="add-models" class="main">Añadir modelos</button></div>
@@ -326,6 +342,7 @@
 <script src="/imagenes.js"></script>
 <script src="/agentes.js"></script>
 <script src="/voz.js"></script>
+<script src="/habla.js"></script>
 <script src="/ajustes.js"></script>
 </body>
 </html>

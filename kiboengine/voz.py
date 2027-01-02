@@ -24,6 +24,7 @@ from .core.store import Reader
 F = np.float32
 RATE, HOP, WINDOW = 16000, 160, 400
 WHOLE = 3000  # columnas de 10 ms que Whisper mira de una vez: 30 s
+LASTS = 30  # columnas: un golpe más corto no dice a qué volumen habla alguien
 SPARE = 200  # columnas de silencio tras el audio
 PIECE = 20  # segundos de un trozo, como mucho
 TOGETHER = 8  # trozos que se escriben a la vez
@@ -64,6 +65,11 @@ def volume(audio):
     return np.convolve(level, np.ones(20, F) / 20, "same")[: len(level)]
 
 
+def amplified(sound, loud):
+    """Un trozo que suena bajo, con el volumen de una voz normal."""
+    return sound if loud >= CLEAR else np.clip(sound * F(5 * CLEAR / loud), -1, 1)
+
+
 def cut(audio, longest=PIECE):
     """[(inicio, fin, volumen)], en muestras: corta en el momento más callado y salta el silencio completo."""
     smooth = volume(audio)
@@ -73,7 +79,9 @@ def cut(audio, longest=PIECE):
         if end - at > most:
             low = at + most * 2 // 5
             end = low + int(smooth[low : at + most].argmin())
-        if (loud := float(smooth[at:end].max())) > NOTHING:
+        part = smooth[at:end]
+        loud = float(np.partition(part, -LASTS)[-LASTS] if len(part) >= LASTS else part.max())
+        if loud > NOTHING:
             out.append((at * HOP, len(audio) if end == len(smooth) else end * HOP, loud))
         at = end
     return out
@@ -374,7 +382,7 @@ class Whisper:
         for i in range(0, len(pieces), TOGETHER):
             until, group, heard = pieces[min(i + TOGETHER, len(pieces)) - 1][1] / RATE, [], []
             for a, b, loud in pieces[i : i + TOGETHER]:
-                group.append((a, b, audio[a:b] if loud >= CLEAR else np.clip(audio[a:b] * F(5 * CLEAR / loud), -1, 1)))
+                group.append((a, b, amplified(audio[a:b], loud)))
                 heard.append(self.attend(group[-1][2]))
             faint = [k for k, piece in enumerate(pieces[i : i + TOGETHER]) if piece[2] <= QUIET]
             if faint:
@@ -419,7 +427,9 @@ def load_wav(path):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="kiboengine voz", description="Pasa a texto un audio con Whisper")
+    from .sonido import listener
+
+    p = argparse.ArgumentParser(prog="kiboengine voz", description="Pasa a texto un audio")
     p.add_argument("modelo", type=Path)
     p.add_argument("audio", type=Path, help="WAV de 16 bits")
     p.add_argument("--idioma", help="es, en, pt… Sin él, se detecta")
@@ -428,7 +438,7 @@ def main(argv=None):
     a = p.parse_args(argv)
     try:
         audio, t = load_wav(a.audio), time.perf_counter()
-        with Whisper(a.modelo, a.hilos) as m:
+        with listener(a.modelo, a.hilos) as m:
             ready = time.perf_counter()
             language, parts = m.transcribe(audio, a.idioma)
             end = time.perf_counter()
@@ -437,7 +447,7 @@ def main(argv=None):
     for start, _, text in parts:
         print(f"[{int(start) // 60:02}:{int(start) % 60:02}] {text}" if a.tiempos else text)
     long = len(audio) / RATE
-    print(f"\nIdioma {language or 'inglés'}. {long:.1f} s de audio en {end - ready:.2f} s ({long / max(end - ready, 1e-9):.0f} veces más rápido que hablar). Abrir el modelo, {ready - t:.2f} s", file=sys.stderr)
+    print(f"\nIdioma {language or 'sin indicar'}. {long:.1f} s de audio en {end - ready:.2f} s ({long / max(end - ready, 1e-9):.0f} veces más rápido que hablar). Abrir el modelo, {ready - t:.2f} s", file=sys.stderr)
 
 
 if __name__ == "__main__":

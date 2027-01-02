@@ -7,7 +7,7 @@ import shutil
 from pathlib import Path
 from urllib.parse import unquote
 
-from .. import general
+from .. import general, sonido
 from ..core.gguf import layout
 from ..core.store import LINK
 from ..families import FAMILIES, family
@@ -71,6 +71,12 @@ def heard(name, repo, gb, note, license):
     return dict(id=repo.split("/")[1], name=name, kind="audio", mode="oido", gb=gb, total_gb=gb, license=license, note=note, sources=sources)
 
 
+def onnx(name, repo, gb, note, license, mode, **more):
+    """Audio en ONNX, para sherpa-onnx. No se descargan los diccionarios de otros programas ni los audios de prueba."""
+    sources = [dict(repo=repo, allow=["*.onnx", "*.ort", "*.json", "*.txt", "*.bin", "*.model", "tokenizer/*", "LICENSE*", "MODEL_CARD", "README.md"], ignore=["espeak-ng-data/*", "dict/*", "test_wavs/*"])]
+    return dict(id=repo.split("/")[1], name=name, kind="audio", mode=mode, engine="sonido", gb=gb, total_gb=gb, license=license, note=note, sources=sources, **more)
+
+
 DRAWING = "Qwen-Image-2512-Lightning-4steps-V1.0-bf16.safetensors"
 GEMMA = "google/gemma-4-26B-A4B-it-qat-q4_0"
 CATALOG = [
@@ -104,6 +110,11 @@ CATALOG = [
     heard("Whisper pequeño", "openai/whisper-small", 1.0, "Pasa voz a texto. El recomendado: acierta mucho y sigue siendo rápido.", "Apache 2.0"),
     heard("Whisper grande v3 turbo", "openai/whisper-large-v3-turbo", 1.6, "Pasa voz a texto. El mayor, unas cuatro veces más lento que el pequeño.", "MIT"),
     heard("Whisper básico", "openai/whisper-base", 0.3, "Pasa voz a texto. Muy rápido. Se equivoca más con nombres y palabras poco claras.", "Apache 2.0"),
+    onnx("Parakeet v3", "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8", 0.7, "Pasa voz a texto en 25 idiomas europeos. Muy rápido, y entiende bien los números y los nombres.", "CC BY 4.0", "oido"),
+    onnx("Supertonic 3", "csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11", 0.1, "Lee en voz alta en 31 idiomas, con diez voces.", "OpenRAIL-M", "habla"),
+    onnx("Kokoro", "csukuangfj/kokoro-multi-lang-v1_0", 0.4, "Lee en voz alta con tres voces en español y muchas en inglés. La más clara en nuestras pruebas.", "Apache 2.0", "habla"),
+    onnx("Piper, español de México", "csukuangfj/vits-piper-es_MX-claude-high", 0.1, "Lee en voz alta. Muy rápida, también en equipos justos.", "Apache 2.0", "habla"),
+    onnx("Piper, español de España", "csukuangfj/vits-piper-es_ES-davefx-medium", 0.1, "Lee en voz alta. Muy rápida, también en equipos justos.", "CC0", "habla"),
     packed("Qwen3 30B, 4 bits", "unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF", "Qwen/Qwen3-30B-A3B-Instruct-2507", 18.6, "De expertos, comprimido a 4 bits. Conversa y redacta bien en español."),
     packed("Qwen3 Coder 30B, 4 bits", "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF", "Qwen/Qwen3-Coder-30B-A3B-Instruct", 18.6, "De expertos, comprimido a 4 bits. Para programar.", use="programar"),
     text("OLMoE 7B", "allenai/OLMoE-1B-7B-0924-Instruct", 13.8, "Ligero. Respuestas sencillas y mejor en inglés.", per_token_gb=1.61, shared_gb=0.7),
@@ -182,7 +193,7 @@ CATALOG += SHELF
 for entry in CATALOG:
     entry.setdefault("use", "conversar" if entry["kind"] == "texto" else entry["kind"])
     entry["page"] = f"https://huggingface.co/{entry['sources'][0]['repo']}"
-KINDS = {"oido": "audio", "general": "texto", "lector": "lector", "enjambre": "texto", "universal": "texto", "video-grande": "video", "video-imagen": "video", "imagen": "imagen", "3d": "3d", "video": "video"}
+KINDS = {"oido": "audio", "habla": "audio", "general": "texto", "lector": "lector", "enjambre": "texto", "universal": "texto", "video-grande": "video", "video-imagen": "video", "imagen": "imagen", "3d": "3d", "video": "video"}
 
 
 def target(entry):
@@ -374,7 +385,7 @@ class Library:
             if folder.name in seen:
                 continue
             signs = ("config.json", "model_index.json", MARK, LINK, "text_encoder", "split_files")
-            if folder.is_dir() and (any((folder / s).exists() for s in signs) or any(any(folder.glob(p)) for p in ("hunyuan3d-dit*", "*.gguf", "*/*.gguf"))):
+            if folder.is_dir() and (any((folder / s).exists() for s in signs) or any(any(folder.glob(p)) for p in ("hunyuan3d-dit*", "*.gguf", "*/*.gguf", "*.onnx", "*.ort"))):
                 seen.add(folder.name)
                 out.append(self.describe(folder))
         return out
@@ -527,6 +538,23 @@ def consult_gguf(repo, info, files, wanted=None):
     return card
 
 
+def consult_onnx(repo, info, files):
+    """Un modelo de audio en ONNX de Hugging Face. Lee solo la ficha que lleva dentro."""
+    from huggingface_hub import HfFileSystem
+
+    def read(name):
+        with HfFileSystem().open(f"{repo}/{name}", "rb", block_size=2**20) as f:
+            return sonido.facts(f)
+
+    near = [n for n in files if n.count("/") == 0 or n.startswith("tokenizer/")]
+    what = sonido.study(near, read)
+    if what["family"] == "vits" and not near.count(what["files"]["model"]) == sum(n.endswith(".onnx") for n in near):
+        raise ValueError("Esa página tiene varias voces. Descarga una sola carpeta y búscala con «Buscar en este PC»")
+    card = onnx(repo.split("/")[1], repo, round(sum(files[n] for n in near) / GB, 2), "", (info.card_data or {}).get("license") or "sin indicar", what["way"])
+    card["advice"] = ("Pasa la voz a texto." if what["way"] == "oido" else "Lee textos en voz alta.") + (" Necesita una muestra de la voz." if what.get("sample") else "")
+    return {**card, "repo": repo, "use": "audio", "page": f"https://huggingface.co/{repo}"}
+
+
 def original(base):
     """La configuración y el tokenizador del modelo original, con los que trabaja el motor propio."""
     from huggingface_hub import HfApi
@@ -585,8 +613,10 @@ def consult(value, wanted=None):
         files = {s.rfilename: s.size or 0 for s in info.siblings}
         if wanted or not any(n.endswith(".safetensors") for n in files) and any(n.endswith(".gguf") for n in files):
             return consult_gguf(repo, info, files, wanted)
+        if any(n.endswith((".onnx", ".ort")) for n in files) and not any(n.endswith(".safetensors") for n in files):
+            return consult_onnx(repo, info, files)
         if "config.json" not in files:
-            raise ValueError("No tiene config.json: no es un modelo de texto que se pueda ejecutar aquí")
+            raise ValueError("No tiene config.json: no es un modelo que se pueda ejecutar aquí. Si es de audio, busca su versión para sherpa-onnx")
         with tempfile.TemporaryDirectory() as tmp:
             cfg = json.loads(Path(hf_hub_download(repo, "config.json", local_dir=tmp)).read_text(encoding="utf-8"))
     except GatedRepoError as exc:

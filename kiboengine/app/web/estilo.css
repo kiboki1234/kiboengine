@@ -329,6 +329,10 @@ dialog .row{justify-content:flex-end;margin-top:16px}
 .heard{max-height:60vh;overflow:auto;margin:10px 0;max-width:70ch}.work .heard p{color:var(--ink);font-size:15.5px;margin:0 0 10px;line-height:1.6}
 .heard time{display:none;color:var(--soft);font-size:13px;margin-right:10px;font-variant-numeric:tabular-nums}.heard.timed time{display:inline}
 
+#speech-form textarea{width:100%;resize:vertical;min-height:150px}#speech-form .pair{display:flex;gap:14px;flex-wrap:wrap}#speech-form .pair label{flex:1 1 140px}#speech-form .pair select{width:100%}
+#speech-form>label{display:block;margin:0 0 16px}#speech-speed{width:100%;accent-color:var(--mango)}#speech-works a.main{text-decoration:none}#speech-sample small{display:block;color:var(--soft);margin-top:6px}#speech-form button.main{width:100%}
+#speech-works audio{width:100%;margin:10px 0}.it .listen{display:block;margin-top:8px;padding:4px 12px;font-size:13.5px}
+
 /* Ajustes */
 #settings h2:not(:first-child){margin-top:36px}#settings .notice{margin-top:18px}
 .opts{max-width:760px;margin-top:10px}.opts label{display:flex;justify-content:space-between;align-items:center;gap:28px;min-height:52px;padding:9px 0;border-top:1px solid var(--line)}.opts label:first-child{border-top:0}

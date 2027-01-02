@@ -212,3 +212,21 @@ Los modelos van en `CARPETA/models`. La dirección es `http://127.0.0.1:11500/v1
 - La librería no resume conversaciones largas como hace la aplicación: si no caben, da un error.
 
 `Engine`, `Reply`, `Answer`, `Run` y `Call` son la parte que intentaremos no cambiar. El resto de los módulos puede cambiar en cualquier versión.
+
+## Voz
+
+```python
+from kiboengine.sonido import Speaker, listener
+from kiboengine.voz import load_wav
+
+with Speaker("modelos/kokoro-multi-lang-v1_0") as voz:
+    print(voz.voices)
+    voz.save("Hola, el pedido llega a las 10:30.", "aviso.wav", speed=1.1)
+
+with listener("modelos/whisper-small") as oido:
+    idioma, partes = oido.transcribe(load_wav("aviso.wav"), "es")
+```
+
+`listener` usa el núcleo propio con Whisper en SafeTensors y sherpa-onnx con los demás. Para hablar, o para escuchar con otros modelos, instala `kiboengine[voz]`. Las voces de Piper y Kokoro leen español sin nada más; en otros idiomas necesitan eSpeak NG.
+
+El servidor responde en `/v1/audio/speech` con `model`, `input`, `voice` y `speed`, y devuelve un WAV.

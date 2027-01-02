@@ -50,7 +50,7 @@ const MODULES = {
   agent: [["tarea", "Tareas", "agent"]],
   image: create("image", "Tus imágenes", "imagen"),
   video: create("video", "Tus vídeos", "video"),
-  audio: [["transcribir", "Voz a texto", "audio"], ["modelos", "Modelos", "models", "audio"]],
+  audio: [["transcribir", "Voz a texto", "audio"], ["leer", "Texto a voz", "speech"], ["modelos", "Modelos", "models", "audio"]],
   shape: create("shape", "Tus modelos 3D", "3d"),
   models: [["mios", "Mis modelos", "models", ""], ["anadir", "Añadir modelos", "models", ""]],
   pc: [["equipo", "Equipo", "pc"], ["medir", "Medir velocidad", "pc"], ["micro", "Experimental", "lab"]],
@@ -185,7 +185,7 @@ function drawTalk() {
     return;
   }
   box.replaceChildren(...talk.messages.map(m => m.role === "user" ? el("div", {className: "me"}, Pictures.show(m.images), m.content)
-    : el("div", {className: "it"}, thinking(m.think), rich(m.content), m.note ? el("small", {textContent: m.note}) : null)));
+    : el("div", {className: "it"}, thinking(m.think), rich(m.content), m.note ? el("small", {textContent: m.note}) : null, Habla.button(m.content))));
   if (talk.covered) box.prepend(remembered());
   box.scrollTop = box.scrollHeight;
 }
@@ -335,7 +335,7 @@ $("#add-scene").onclick = () => { drawScenes([...scenes(), ""], links()); $("#sc
 $("#video-size").onchange = $("#video-frames").onchange = guess;
 
 /* Selector de modelo de vídeo y 3D: los instalados y, aparte, los del catálogo que aún no se han descargado. */
-const PICK = {imagen: {box: "#image-model", fits: m => m.kind === "imagen"}, video: {box: "#video-model", fits: m => m.mode === "video-grande" || !m.mode && m.id === "Wan2.2-T2V-A14B"}, "3d": {box: "#shape-model", fits: m => m.kind === "3d"}, audio: {box: "#audio-model", fits: m => m.kind === "audio"}};
+const PICK = {imagen: {box: "#image-model", fits: m => m.kind === "imagen"}, video: {box: "#video-model", fits: m => m.mode === "video-grande" || !m.mode && m.id === "Wan2.2-T2V-A14B"}, "3d": {box: "#shape-model", fits: m => m.kind === "3d"}, audio: {box: "#audio-model", fits: m => m.kind === "audio" && m.mode !== "habla"}, habla: {box: "#voice-model", fits: m => m.mode === "habla"}};
 const options = kind => [...models.installed, ...models.catalog].filter(m => PICK[kind].fits(m) && !m.part);
 const picked = kind => options(kind).find(m => m.id === $(`${PICK[kind].box} select`).value);
 const here = m => models.installed.some(i => i.id === m.id);
@@ -360,6 +360,7 @@ function drawPicked(kind) {
   const m = picked(kind), box = $(PICK[kind].box), text = box.querySelector(".hint"), button = box.querySelector("button");
   if (kind === "3d") shapeTexts();
   if (!m) return;
+  if (kind === "habla") Habla.fill(m);
   const live = state?.downloads[m.id], failed = state?.download_errors[m.id];
   text.textContent = live ? `${live.waiting ? "Esperando la conexión" : "Descargando"}: ${number(live.gb)} de ${number(live.total_gb)} GB${live.left_s ? `, faltan unos ${duration(live.left_s)}` : ""}. Mientras, puedes usar otro.`
     : failed || (here(m) && m.problem) || (m.level === "no" ? m.reason : m.note);
@@ -575,16 +576,17 @@ async function refreshModels() {
   if (!$("#scenes").contains(document.activeElement)) drawScenes(scenes().length ? scenes() : [""], links());
 }
 const attempt = work => async () => { try { await work(); } catch (e) { alert(e.message); } await poll(); await refreshModels(); };
-const HOME = {texto: ["text", "conversar"], imagen: ["image", "crear"], video: ["video", "crear"], "3d": ["shape", "crear"], audio: ["audio", "transcribir"]};
+const HOME = {texto: ["text", "conversar"], imagen: ["image", "crear"], video: ["video", "crear"], "3d": ["shape", "crear"], audio: ["audio", "transcribir"], habla: ["audio", "leer"]};
 function use(m) {  // abre el módulo del modelo con él ya elegido
   if (m.kind === "texto") { $("#chat-model").value = m.id; store.set("model", m.id); }
-  else { $(`${PICK[m.kind].box} select`).value = m.id; store.set(`model-${m.kind}`, m.id); drawPicked(m.kind); }
-  go(...HOME[m.kind]);
+  const kind = m.mode === "habla" ? "habla" : m.kind;
+  if (kind !== "texto") { $(`${PICK[kind].box} select`).value = m.id; store.set(`model-${kind}`, m.id); drawPicked(kind); }
+  go(...HOME[kind]);
 }
 function mineRow(m, most) {
   const live = state?.downloads[m.id], problem = live ? null : state?.download_errors[m.id] || m.problem, remove = attempt(() => call(`/api/modelos/${m.id}`, undefined, "DELETE"));
   const note = live ? "Descargando" : m.linked ? "Está en otra carpeta de este PC" : m.note;
-  const usable = !live && !problem && !m.part && m.level !== "no" && (m.kind === "texto" || PICK[m.kind]?.fits(m));
+  const usable = !live && !problem && !m.part && m.level !== "no" && (m.kind === "texto" || PICK[m.mode === "habla" ? "habla" : m.kind]?.fits(m));
   const action = live ? el("button", {className: "quiet", textContent: "Pausar", onclick: attempt(() => call("/api/modelos/pausar", {id: m.id}))})
     : m.incomplete ? el("button", {className: "main", textContent: "Continuar", onclick: attempt(() => call("/api/modelos/descargar", {id: m.id}))})
     : usable ? el("button", {className: "main", textContent: "Usar", ariaLabel: `Usar ${m.name}`, onclick: () => use(m)}) : null;
