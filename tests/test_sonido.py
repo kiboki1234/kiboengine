@@ -239,7 +239,7 @@ def test_the_finder_sees_audio_models(tmp_path):
     assert card["linked"] and card["mode"] == "habla" and library.ready("voz", "habla")[0] == place.resolve()
 
 
-@pytest.mark.skipif(not (sys.platform == "win32" and sys.version_info[:2] == (3, 12) and __import__("os").environ.get("CI")), reason="descarga 21 MB y solo importa en Windows")
+@pytest.mark.skipif(not (sys.platform == "win32" and sonido.TAG in sonido.BUILDS and __import__("os").environ.get("CI")), reason="descarga 21 MB y solo importa en Windows")
 def test_windows_gets_an_engine_that_opens(tmp_path):
     import os
     import subprocess

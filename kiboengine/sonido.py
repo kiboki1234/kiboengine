@@ -32,8 +32,15 @@ F = np.float32
 VERSION = "2.0.4"
 MISSING = f"Falta el motor de audio. Instálalo con: pip install sherpa-onnx=={VERSION}"
 # Lo que se descarga en Windows la primera vez, desde PyPI, con la huella que debe tener.
+BUILDS = {  # según la versión de Python
+    "310": "31ec191f6ef8a44005a98dff8cbfab2868f66a453a84c1ef0fd68f49a9c8b30e",
+    "311": "1c2299520ce51c73f6e3a3911837645dd43fd66cb2e13dbb2d4e4f90248861f4",
+    "312": "ede4c032ce527c953138c226e91228ed987c790987b7ac8c11b37da37ef66779",
+    "313": "b2ebde323122c5fc999fc12c86c928366345821b919055b6b46e5d172fea17c8",
+}
+TAG = "{}{}".format(*sys.version_info[:2])
 WHEELS = {
-    "sherpa-onnx": ("sherpa_onnx-2.0.4-cp312-cp312-win_amd64.whl", "ede4c032ce527c953138c226e91228ed987c790987b7ac8c11b37da37ef66779"),
+    "sherpa-onnx": (f"sherpa_onnx-{VERSION}-cp{TAG}-cp{TAG}-win_amd64.whl", BUILDS.get(TAG)),
     "sherpa-onnx-core": ("sherpa_onnx_core-2.0.4-py3-none-win_amd64.whl", "c4ae7a06bedc35b52f1278c2dbddd5d33758ae0573a11357bcf87577c8502574"),
 }
 TONGUES = dict(ar="Árabe", bg="Búlgaro", ca="Catalán", cs="Checo", da="Danés", de="Alemán", el="Griego", en="Inglés", es="Español", et="Estonio", fi="Finés", fr="Francés", hi="Hindi", hr="Croata", hu="Húngaro", id="Indonesio", it="Italiano", ja="Japonés", ko="Coreano", lt="Lituano", lv="Letón", nl="Neerlandés", pl="Polaco", pt="Portugués", ro="Rumano", ru="Ruso", sk="Eslovaco", sl="Esloveno", sv="Sueco", tr="Turco", uk="Ucraniano", vi="Vietnamita", zh="Chino")  # fmt: skip
@@ -231,7 +238,7 @@ def home():
 
 def engine(tell=None):
     """sherpa-onnx: el instalado, o el que KiboEngine descarga una vez en Windows."""
-    place = home() / f"sherpa-onnx-{VERSION}"
+    place = home() / f"sherpa-onnx-{VERSION}-{TAG}"
     if (place / "sherpa_onnx").is_dir() and str(place) not in sys.path:
         sys.path.insert(0, str(place))
     try:
@@ -239,7 +246,7 @@ def engine(tell=None):
     except ImportError as exc:
         if place.is_dir():
             raise ValueError(f"El motor de audio no se pudo abrir: {exc}. Borra la carpeta {place} y prueba otra vez") from exc
-        if sys.platform != "win32" or platform.machine() != "AMD64" or sys.version_info[:2] != (3, 12):
+        if sys.platform != "win32" or platform.machine() != "AMD64" or TAG not in BUILDS:
             raise ValueError(MISSING) from exc
         if tell:
             tell("Descargando el motor de audio, 21 MB. Solo esta vez")
