@@ -311,7 +311,8 @@ with listener("models/parakeet-v3") as oido:
 #descargar{background:var(--mango);color:var(--coal);--soft:#3b2b0d}.get{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(32px,5vw,72px);align-items:start}.get .lead{color:var(--coal)}
 .warn{background:#fff;color:var(--coal);border-radius:20px;padding:clamp(22px,3vw,34px)}.warn ul{margin:16px 0 0;padding:0;list-style:none;display:grid;gap:14px}.warn li b{display:block}
 .need{margin:26px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 20px}.need dt{font-weight:700}.need dd{margin:0}.get .btn{font-size:19px;min-height:60px;margin-top:28px}.get details{margin-top:18px}.get summary{cursor:pointer;font-weight:600;min-height:32px}.get code{font-size:14px;overflow-wrap:anywhere}.get details p{margin-top:8px}
-@media(max-width:860px){.get{grid-template-columns:minmax(0,1fr)}}
+.tux{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:22px clamp(32px,5vw,72px);align-items:center;margin-top:56px;padding-top:36px;border-top:2px solid var(--coal)}.tux h3{font-size:28px}.tux p{margin-top:10px}.tux .ways{display:flex;flex-wrap:wrap;gap:4px 24px;font-weight:600}.tux .ways a{padding:6px 0}
+@media(max-width:860px){.get,.tux{grid-template-columns:minmax(0,1fr)}}
 </style>
 <section class="band" id="descargar"><div class="in get">
 <div>
@@ -331,7 +332,10 @@ with listener("models/parakeet-v3") as oido:
 <li><b>Tus chats se guardan sin cifrar.</b>Quedan en una carpeta de tu PC. Quien use tu sesión de Windows puede leerlos.</li>
 <li><b>La IA se equivoca.</b>Revisa lo importante. El programa se ofrece sin garantía.</li>
 </ul></div>
-</div></section>
+</div>
+<div class="in tux" id="linux"><div><h3>Versión experimental para Linux</h3><p>La misma aplicación en un solo archivo, para sistemas de 2022 o posteriores. Abre y conversa con modelos pequeños en nuestras pruebas. Falta probarla con modelos grandes y con una tarjeta NVIDIA.</p><p>Buscamos quien la pruebe y la mejore, sepa programar o no.</p></div>
+<div><a class="btn" id="get-linux" href="https://github.com/kiboki1234/kiboengine/releases">Descargar para Linux</a><p id="which-linux">Archivo AppImage, en la página de versiones</p><p class="ways"><a href="https://github.com/kiboki1234/kiboengine/blob/main/docs/LINUX.md">Cómo abrirla y cómo ayudar</a><a href="https://github.com/kiboki1234/kiboengine/issues/new?template=linux.yml">Contar cómo fue</a></p></div></div>
+</section>
 
 <style>
 .faq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:clamp(24px,5vw,72px)}.faq details{border-top:1px solid var(--line);padding:18px 0}.faq details:last-child{border-bottom:1px solid var(--line)}.faq summary{cursor:pointer;font-weight:700;font-size:19px}.faq details p{margin-top:10px;color:var(--soft)}@media(max-width:820px){.faq{grid-template-columns:minmax(0,1fr)}}
@@ -341,7 +345,7 @@ with listener("models/parakeet-v3") as oido:
 <div>
 <details open><summary>¿Envía mis datos a internet?</summary><p>No. Los modelos se ejecutan en tu PC. Internet se usa solo para descargar modelos y componentes.</p></details>
 <details><summary>¿Funciona sin tarjeta gráfica?</summary><p>Sí, para conversar. Para imágenes y vídeo hace falta una NVIDIA de al menos 4 GB. Las tarjetas AMD e Intel no se usan todavía.</p></details>
-<details><summary>¿Hay versión para Mac o Linux?</summary><p>No hay aplicación. En Linux funciona la librería, con <code>pip install kiboengine</code>. En Mac todavía no.</p></details>
+<details><summary>¿Hay versión para Mac o Linux?</summary><p>Para Linux hay una <a href="#linux">versión experimental</a> de la aplicación, y la librería funciona con <code>pip install kiboengine</code>. En Mac todavía no funciona ninguna de las dos.</p></details>
 <details><summary>¿Comprime o recorta los modelos?</summary><p>No. Usa los pesos como los publicó su autor. Algunos ya se publican en 4 bits.</p></details>
 <details><summary>¿Es rápido?</summary><p>Depende del modelo. Gemma 4 26B escribe a un ritmo cómodo. gpt-oss-120b es lento, unos 2 tokens por segundo, y sirve cuando importa más la calidad que la espera.</p></details>
 <details><summary>¿Puedo usarlo en mi empresa o modificarlo?</summary><p>Sí, la licencia Apache 2.0 lo permite, también con fines comerciales. Conserva la licencia y los avisos. Revisa además la licencia de cada modelo.</p></details>
@@ -415,6 +419,8 @@ document.addEventListener("visibilitychange", () => { if (run && !document.hidde
 if (run) requestAnimationFrame(loop);
 
 fetch("https://api.github.com/repos/kiboki1234/kiboengine/releases/latest").then(r => r.ok ? r.json() : null).then(r => {
+  const tux = r?.assets?.find(a => /^KiboEngine-[\d.]+-x86_64\.AppImage$/.test(a.name));
+  if (tux?.browser_download_url.startsWith("https://github.com/kiboki1234/kiboengine/")) { $("get-linux").href = tux.browser_download_url; $("which-linux").textContent = `Versión ${tux.name.match(/[\d.]+(?=-x86)/)[0]}, ${Math.round(tux.size / 1e6)} MB`; }
   const f = r?.assets?.find(a => /^KiboEngine-Instalador-[\d.]+\.exe$/.test(a.name)); if (!f || !f.browser_download_url.startsWith("https://github.com/kiboki1234/kiboengine/")) return;
   const v = f.name.match(/[\d.]+(?=\.exe)/)[0]; $("get").href = f.browser_download_url; $("which").textContent = `Versión ${v}, ${Math.round(f.size / 1e6)} MB`;
   document.querySelector("details code").textContent = "Get-FileHash " + f.name; if (/^sha256:[0-9a-f]{64}$/.test(f.digest || "")) $("sha").textContent = f.digest.slice(7); else if (v !== "0.29.2") $("sha").textContent = "Está en las notas de la versión";
