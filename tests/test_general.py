@@ -266,3 +266,26 @@ def test_a_short_window_is_not_counted_as_a_long_one():
     assert plan["context"] == 32768 and not plan["eyes_card"] and "--cpu-moe" not in args
     args, plan = general.arrange("m", s, dict(pc, vram=0), chosen={}, eyes=1139 * m)
     assert plan["context"] == 32768 and not plan["eyes_card"]
+
+
+def test_el_paquete_de_linux_conserva_sus_enlaces(tmp_path, monkeypatch):
+    if os.name == "nt":
+        pytest.skip("El paquete de Windows es un zip")
+    import hashlib
+    import io
+    import tarfile
+
+    archive = tmp_path / "x.tar.gz"
+    with tarfile.open(archive, "w:gz") as t:
+        for name in (general.PROGRAM, "libllama.so.1.2.0", "libggml-rpc.so", "llama-bench", "LICENSE", "../fuera.so"):
+            item = tarfile.TarInfo(f"llama/{name}")
+            item.size = 1
+            t.addfile(item, io.BytesIO(b"x"))
+        link = tarfile.TarInfo("llama/libllama.so.1")
+        link.type, link.linkname = tarfile.SYMTYPE, "../../libllama.so.1.2.0"
+        t.addfile(link)
+    monkeypatch.setattr(general, "DIGEST", hashlib.sha256(archive.read_bytes()).hexdigest())
+    general.unpack(archive, tmp_path / "b")
+    general.unpack(archive, tmp_path / "b")  # otra vez encima
+    assert {p.name for p in (tmp_path / "b").iterdir()} == {general.PROGRAM, "libllama.so.1.2.0", "libllama.so.1", "fuera.so", "LICENSE", "LICENSE.txt", "VERSION.txt"}
+    assert os.access(tmp_path / "b" / general.PROGRAM, os.X_OK) and (tmp_path / "b/libllama.so.1").read_bytes() == b"x"

@@ -48,6 +48,8 @@ def windows_facts(letter):
 def linux_facts(folder):
     dev = os.stat(folder).st_dev
     node = Path(f"/sys/dev/block/{os.major(dev)}:{os.minor(dev)}").resolve(strict=True)
+    while under := sorted((node / "slaves").glob("*")):  # cifrado o LVM: el disco de verdad está debajo
+        node = under[0].resolve(strict=True)
     if (node / "partition").exists():
         node = node.parent
     return node.name, (node / "queue/rotational").read_text().strip() == "0", "/usb" in str(node)
@@ -85,6 +87,13 @@ def others(folder):
     return [place for place, _ in sorted(out.values(), key=lambda x: -x[1])]
 
 
+def forget(path):
+    """En Linux el motor lee a través de la caché del sistema. Antes de medir se suelta lo que haya de ese archivo."""
+    if hasattr(os, "posix_fadvise"):
+        with open(path, "rb") as f:
+            os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+
+
 def speed(path, seconds=1.5, readers=4):
     """GB/s de un archivo grande, leído a saltos y sin la caché del sistema, como lee el motor."""
     from .store import Slot
@@ -92,6 +101,7 @@ def speed(path, seconds=1.5, readers=4):
     size = Path(path).stat().st_size
     if size < 4 * PIECE:
         return 0.0
+    forget(path)
     lib = native()
     engine = lib, lib.kibo_open(readers, 1)
     try:

@@ -717,7 +717,7 @@ $("#quit").onclick = async () => {
   document.body.replaceChildren(el("p", {textContent: "KiboEngine se ha cerrado. Ya puedes cerrar esta ventana."}));
   close();
 };
-$("#shortcut").onclick = async () => { try { await call("/api/acceso-directo", {}); $("#shortcut-text").textContent = "Creado en el escritorio"; } catch (e) { $("#shortcut-text").textContent = e.message; } };
+$("#shortcut").onclick = async () => { try { const made = await call("/api/acceso-directo", {}); $("#shortcut-text").textContent = `Creado en ${made.where}`; } catch (e) { $("#shortcut-text").textContent = e.message; } };
 
 /* Componente de vídeo y 3D */
 let graphicsKey = "";

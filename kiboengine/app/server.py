@@ -632,6 +632,10 @@ class Handler(BaseHTTPRequestHandler):
                 folder = app.runner.get(m[1]).folder
                 if os.name == "nt":
                     os.startfile(folder)  # noqa: S606 - carpeta creada por la aplicación
+                else:
+                    from .linux import reveal
+
+                    reveal(folder)
             else:
                 dict(parar=app.runner.stop, continuar=app.runner.resume, quitar=app.runner.shorten)[m[2]](m[1])
             return self.reply(dict(ok=True))
@@ -649,7 +653,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/acceso-directo":
             from .desktop import shortcut
 
-            return self.reply(dict(path=shortcut(app.home)))
+            return self.reply(dict(path=shortcut(app.home), where="el escritorio" if os.name == "nt" else "el menú de aplicaciones"))
         return self.reply(dict(error="No encontrado"), 404)
 
     def delete(self):

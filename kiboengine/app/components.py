@@ -8,6 +8,7 @@ import importlib.metadata
 import os
 import re
 import shutil
+import site
 import subprocess
 import threading
 from pathlib import Path
@@ -23,6 +24,8 @@ NEEDED = ("universal", "video-grande", "video-imagen", "imagen", "3d")
 def choose(gpu):
     """(versión, origen, GB que se descargan, GB que ocupa) para esta tarjeta."""
     if gpu is None or gpu["total"] < 1.9:
+        if os.name != "nt":  # en Linux, el de PyPI trae CUDA aunque no haya tarjeta
+            return "2.6.0+cpu", OFFICIAL + "cpu", 0.2, 0.8
         return "2.6.0", None, 0.2, 0.8  # solo procesador, de PyPI
     if re.search(r"\b50\d0\b", gpu["name"]):  # arquitectura Blackwell
         return "2.7.1+cu128", OFFICIAL + "cu128", 3.3, 6.0
@@ -37,7 +40,8 @@ def driver(gpu, card=None):
         return dict(level="falta", title="Tienes una tarjeta NVIDIA, pero no se puede usar", link=DRIVERS,
                     text="Falta su controlador o no responde. Instálalo desde la página de NVIDIA y reinicia el PC. Hasta entonces se usará el procesador y no se podrán crear imágenes ni vídeos.")  # fmt: skip
     have = tuple(int(n) for n in re.findall(r"\d+", gpu.get("driver") or "")[:2])
-    least = (572, 61) if "+cu128" in choose(gpu)[0] else (551, 61)
+    new = "+cu128" in choose(gpu)[0]
+    least = ((572, 61) if new else (551, 61)) if os.name == "nt" else ((570, 26) if new else (550, 54))
     if not have or have >= least or gpu["total"] < 1.9:
         return None
     return dict(level="antiguo", title="El controlador de tu tarjeta NVIDIA es antiguo", link=DRIVERS,
@@ -49,6 +53,12 @@ def installed():
         return importlib.metadata.version("torch")
     except importlib.metadata.PackageNotFoundError:
         return None
+
+
+def target():
+    """Carpeta donde pip instala. El AppImage es de solo lectura: ahí se usa la del usuario, que prepara al arrancar."""
+    own = Path(os.__file__).parent / "site-packages"
+    return own if os.access(own, os.W_OK) else Path(site.getusersitepackages())
 
 
 class Graphics:
@@ -70,7 +80,7 @@ class Graphics:
         if self.process:
             raise ValueError("El componente ya se está instalando")
         wanted, source, download, room = choose(gpu)
-        need, free = download + room + 2, shutil.disk_usage(Path(os.__file__).parent).free / 1e9
+        need, free = download + room + 2, shutil.disk_usage(target()).free / 1e9
         if free < need:
             raise ValueError(f"Hacen falta {need:.0f} GB libres en el disco donde está instalado KiboEngine, y quedan {free:.0f}")
         shutil.rmtree(self.temp, ignore_errors=True)

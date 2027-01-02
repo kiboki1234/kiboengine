@@ -1,8 +1,12 @@
 # Cambios
 
-## Sin publicar
+## 0.36.1
 
 - En Modelos 3D, elegir la foto de frente con un clic no hacía nada: solo funcionaba arrastrarla. Ya funcionan las dos formas.
+- **Aplicación experimental para Linux**, en un solo archivo AppImage. Lleva Python, el motor de audio y llama.cpp. No se ha probado en un PC con tarjeta NVIDIA: [qué falta y cómo ayudar](docs/LINUX.md).
+- En Linux: añadir la aplicación al menú, elegir y abrir carpetas con las ventanas del sistema, reconocer la tarjeta NVIDIA sin controlador, y avisar con las versiones del controlador para Linux. Sin tarjeta se descarga el PyTorch pequeño, no el de CUDA.
+- En Linux, la velocidad del disco se mide sin la caché del sistema, que la inflaba. Los discos cifrados o con LVM ya no cuentan como discos distintos.
+- `python -m kiboengine general --instalar` también descarga llama.cpp en Linux.
 
 ## 0.36.0
 

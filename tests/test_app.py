@@ -519,7 +519,7 @@ def test_disk_is_measured_once_with_real_weights(client):
 def test_graphics_component_matches_the_card(client, monkeypatch, tmp_path):
     from kiboengine.app import components
 
-    assert components.choose(None)[1] is None  # sin NVIDIA, la versión pequeña de procesador
+    assert components.choose(None)[:2] in (("2.6.0", None), ("2.6.0+cpu", components.OFFICIAL + "cpu"))  # sin NVIDIA, la versión pequeña
     assert "cu124" in components.choose(dict(name="RTX 3050 Ti", total=4.0))[1]
     assert "cu128" in components.choose(dict(name="RTX 5070 Ti", total=16.0))[1]
     app, calls = client.app, []
@@ -577,7 +577,7 @@ def test_a_missing_or_old_driver_is_explained(client, monkeypatch):
     card = dict(name="RTX 3050 Ti", used=0, total=4.0, load=0, driver="617.42")
     assert components.driver(None, False) is None and components.driver(card) is None
     assert components.driver(dict(card, driver="528.10"))["level"] == "antiguo"
-    assert "572.61" in components.driver(dict(card, name="RTX 5060", driver="566.10"))["text"]
+    assert ("572.61" if os.name == "nt" else "570.26") in components.driver(dict(card, name="RTX 5060", driver="566.10"))["text"]
     client.app.gpu, client.app.card = None, True
     monkeypatch.setattr(web, "read_gpu", lambda: None)
     warning = client("/api/estado")[1]["driver"]
@@ -944,3 +944,22 @@ def test_sin_identificadores_repetidos():
 
     page = (Path(kiboengine.__file__).parent / "app/web/index.html").read_text(encoding="utf-8")
     assert not [k for k, n in Counter(re.findall(r'\bid="([^"]+)"', page)).items() if n > 1]
+
+
+def test_acceso_directo_y_tarjeta_en_linux(tmp_path, monkeypatch):
+    if os.name == "nt":
+        pytest.skip("Solo en Linux")
+    from kiboengine.app import linux
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "datos"))
+    monkeypatch.setenv("APPIMAGE", "/home/ana/Mis cosas/Kibo 100%.AppImage")
+    text = Path(linux.shortcut(tmp_path / "casa")).read_text(encoding="utf-8")
+    assert f'Exec="/home/ana/Mis cosas/Kibo 100%%.AppImage" "--home" "{tmp_path / "casa"}"' in text
+    assert (tmp_path / "datos/icons/hicolor/scalable/apps/kiboengine.svg").is_file()
+    for name, vendor, kind in (("a", "0x8086", "0x030000"), ("b", "0x10de", "0x040300")):  # Intel, y el audio de una NVIDIA
+        (tmp_path / "pci" / name).mkdir(parents=True)
+        (tmp_path / "pci" / name / "vendor").write_text(vendor)
+        (tmp_path / "pci" / name / "class").write_text(kind)
+    assert not linux.nvidia_card(tmp_path / "pci")
+    (tmp_path / "pci/b/class").write_text("0x030200")
+    assert linux.nvidia_card(tmp_path / "pci")

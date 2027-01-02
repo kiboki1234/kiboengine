@@ -12,6 +12,7 @@ import numpy as np
 import psutil
 
 from .. import tuning
+from ..core.disks import forget
 from ..core.native import native, supported
 
 GB = 1e9
@@ -33,9 +34,11 @@ def processor():
 
 
 def nvidia_card():
-    """Si Windows ve una tarjeta gráfica NVIDIA conectada, aunque no tenga su controlador."""
+    """Si el sistema ve una tarjeta gráfica NVIDIA conectada, aunque no tenga su controlador."""
     if os.name != "nt":
-        return False
+        from .linux import nvidia_card
+
+        return nvidia_card()
     import ctypes
     import winreg
 
@@ -59,13 +62,14 @@ def nvidia_card():
 
 
 def disk_speed(models, limit=1.5e9):
-    """GB/s leyendo pesos reales como los lee el motor, sin la caché de Windows. None si no hay modelos."""
+    """GB/s leyendo pesos reales como los lee el motor, sin la caché del sistema. None si no hay modelos."""
     from ..core.store import Slot
 
     found = [(p.stat().st_size, p) for p in Path(models).rglob("*.safetensors") if p.is_file()]
     if not found or max(found)[0] < 200e6:
         return None
     size, path = max(found)
+    forget(path)
     lib, piece = native(), 16 * 2**20
     engine = lib, lib.kibo_open(4, 1)
     try:

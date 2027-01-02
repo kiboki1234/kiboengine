@@ -167,6 +167,8 @@ Con gpt-oss y otros modelos de expertos en BF16 o MXFP4, al cargar se mide la at
 
 Con esos datos se marca el modelo de texto recomendado y se impide descargar lo que no puede funcionar, con el motivo.
 
+En Linux hay una [versión experimental](LINUX.md).
+
 Mínimos: Windows de 64 bits, AVX2 y 8 GB de RAM. Con 8 GB, el texto va justo salvo con modelos pequeños, el vídeo necesita además una NVIDIA de 4 GB y el 3D puede quedarse corto. **Solo se ha medido en un PC**, con 16 GB de RAM y una RTX 3050 Ti; los demás casos se han simulado. Las tarjetas AMD e Intel no se usan todavía.
 
 ## API

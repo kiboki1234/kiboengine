@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
 HERE = ROOT / "scripts" / "instalador"
-VERSION = "0.36.0"
+VERSION = "0.36.1"
 WHEELS = [
     "numpy==2.2.6", "psutil==7.2.2", "tokenizers==0.22.2", "jinja2", "huggingface_hub==1.9.0", "hf_xet", "pillow",
     "safetensors", "transformers==5.5.0", "diffusers==0.37.1", "ftfy", "imageio==2.37.3", "imageio-ffmpeg==0.6.0",
@@ -81,7 +81,8 @@ def main():
     sys.path.insert(0, str(ROOT))
     from kiboengine import general
 
-    general.PROGRAM = "llama-server.exe"  # se construye en Linux para Windows
+    linux, (package, digest, _) = general.PACKAGE, general.SYSTEMS["nt"]  # se construye en Linux para Windows
+    general.PROGRAM, general.DIGEST, general.OFFICIAL = "llama-server.exe", digest, general.OFFICIAL.replace(linux, package)
     general.unpack(a.llama, site / "kiboengine" / "_llama")
     icon = ROOT / "kiboengine" / "app" / "web" / "icono.ico"
     shutil.copyfile(icon, stage / f"icono-{VERSION}.ico")

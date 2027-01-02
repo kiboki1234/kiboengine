@@ -13,7 +13,7 @@ pip install -e ".[app,crear,pruebas]"
 python -m kiboengine
 ```
 
-La aplicación es para Windows. El motor y las pruebas también funcionan en Linux.
+La aplicación es para Windows y tiene una versión experimental para Linux, que es donde más ayuda hace falta: [tareas abiertas](docs/LINUX.md#cómo-ayudar). El motor y las pruebas funcionan en los dos.
 
 ## Dónde está cada cosa
 

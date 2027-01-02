@@ -33,7 +33,7 @@ KNOBS = (
      "Deja más RAM a otros programas y lee más del disco."),
     ("ram_libre", "RAM que deja libre", "GB", "Si las demás aplicaciones necesitan RAM y queda menos que esto, KiboEngine devuelve la suya.",
      "Tu PC responde mejor con otros programas abiertos y el modelo va algo más lento.",
-     "El modelo tiene más sitio, pero Windows puede volverse lento."),
+     "El modelo tiene más sitio, pero el equipo puede volverse lento."),
     ("hilos", "Núcleos del procesador", "", "Cuántos núcleos calculan a la vez.",
      "Calcula más rápido si el procesador es lo que frena. Los demás programas van más lentos y el equipo se calienta más.",
      "El equipo va más fresco y libre, y el modelo calcula más despacio."),
@@ -429,7 +429,7 @@ def explain(key, value, pc, base):
         return f"Este PC tiene {pc['ram']:.0f} GB de RAM y ahora hay {pc['free']:.1f} libres.", False
     if key == "ram_libre":
         if value < 1:
-            return "Muy poco para Windows. El equipo puede quedarse lento o cerrar programas.", True
+            return "Muy poco. El equipo puede quedarse lento o cerrar programas.", True
         return f"Es un {100 * value / pc['ram']:.0f} % de la RAM de este PC.", False
     if key == "hilos":
         table, text = known.get("procesador"), f"Este PC tiene {pc['cores']} núcleos."

@@ -1,0 +1,50 @@
+name: Prueba en Linux
+description: Cuenta cómo te fue con la versión experimental, también si todo salió bien.
+title: "Linux: "
+labels: ["linux"]
+body:
+  - type: markdown
+    attributes:
+      value: Gracias por probarla. No pegues conversaciones ni datos personales.
+  - type: input
+    id: sistema
+    attributes:
+      label: Sistema y escritorio
+      placeholder: Ubuntu 24.04, GNOME con Wayland
+    validations:
+      required: true
+  - type: input
+    id: equipo
+    attributes:
+      label: Procesador, RAM y tarjeta
+      placeholder: Ryzen 7 5800U, 16 GB, RTX 3050 Ti de 4 GB con el controlador 570
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión de KiboEngine
+      placeholder: 0.36.1, AppImage
+    validations:
+      required: true
+  - type: checkboxes
+    id: funciona
+    attributes:
+      label: ¿Qué te funcionó?
+      options:
+        - label: Abrir la ventana
+        - label: Medir mi PC
+        - label: Descargar un modelo
+        - label: Conversar
+        - label: Usar la tarjeta gráfica
+        - label: Imágenes, vídeo o 3D
+        - label: Voz
+  - type: textarea
+    id: detalles
+    attributes:
+      label: Qué falló o qué viste
+      description: Modelo, velocidad y mensaje de error. Abrirla desde la terminal muestra más detalles.
+  - type: textarea
+    id: medida
+    attributes:
+      label: Informe de «Medir mi PC», si quieres compartirlo

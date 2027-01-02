@@ -5,7 +5,7 @@ usa tarjetas NVIDIA, AMD e Intel. KiboEngine mira el archivo y el equipo y decid
 qué va a la tarjeta, si los pesos caben en la RAM o hay que leerlos del disco, y cuántos núcleos se usan.
 
     python -m kiboengine general MODELO.gguf          qué ajustes usaría aquí
-    python -m kiboengine general --instalar           descarga llama.cpp oficial (Windows)
+    python -m kiboengine general --instalar           descarga llama.cpp oficial
 """
 
 import argparse
@@ -14,11 +14,14 @@ import hashlib
 import http.client
 import json
 import os
+import platform
 import re
 import secrets
 import shutil
 import socket
 import subprocess
+import sys
+import tarfile
 import threading
 import time
 import zipfile
@@ -31,13 +34,16 @@ from .core.store import gguf_file
 from .tools import Full
 
 BUILD = "b13638"
-OFFICIAL = f"https://github.com/ggml-org/llama.cpp/releases/download/{BUILD}/llama-{BUILD}-bin-win-vulkan-x64.zip"
-DIGEST = "3fcf65cb3fcf67e4d8f5aef195891af0b5f789bd2da34deddda16f36cd773b05"
+SYSTEMS = {  # el paquete oficial de cada sistema y su huella
+    "nt": ("win-vulkan-x64.zip", "3fcf65cb3fcf67e4d8f5aef195891af0b5f789bd2da34deddda16f36cd773b05", 31),
+    "posix": ("ubuntu-vulkan-x64.tar.gz", "e5cccb60b9e434a8a45cd838684c584ea2aa761d6d855e194241283645d9095d", 29),
+}
+PACKAGE, DIGEST, WEIGHT = SYSTEMS["nt" if os.name == "nt" else "posix"]
+OFFICIAL = f"https://github.com/ggml-org/llama.cpp/releases/download/{BUILD}/llama-{BUILD}-bin-{PACKAGE}"
 PROGRAM = "llama-server.exe" if os.name == "nt" else "llama-server"
 MIB, GIB = 2**20, 2**30
-MISSING = "Falta llama.cpp, que ejecuta este modelo. " + (
-    "Instálalo con: python -m kiboengine general --instalar" if os.name == "nt" else "Instálalo, por ejemplo con «brew install llama.cpp», y deja llama-server en el PATH"
-)
+READY = platform.machine().lower() in ("amd64", "x86_64") and sys.platform in ("win32", "linux")  # hay paquete oficial para este equipo
+MISSING = "Falta llama.cpp, que ejecuta este modelo. " + ("Instálalo con: python -m kiboengine general --instalar" if READY else "Instálalo y deja llama-server en el PATH")
 
 
 def own_folder():
@@ -57,7 +63,7 @@ def engine():
 
 def needed(name):
     """Lo que hace falta de su paquete para conversar: el servidor, sus bibliotecas y las licencias."""
-    return name == PROGRAM or name.startswith("LICENSE") or (name.endswith(".dll") and not re.search(r"-(bench|cli|completion|perplexity|quantize|fit-params|batched-bench)-impl|rpc", name))
+    return name == PROGRAM or name.startswith("LICENSE") or (re.search(r"\.dll$|\.so(\.\d+)*$", name) and not re.search(r"-(bench|cli|completion|perplexity|quantize|fit-params|batched-bench)-impl|rpc", name))
 
 
 def unpack(archive, folder):
@@ -66,24 +72,37 @@ def unpack(archive, folder):
         raise ValueError("El paquete de llama.cpp no es el esperado. No se ha instalado")
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(archive) as z:
-        for item in z.infolist():
-            name = Path(item.filename).name
-            if not item.is_dir() and needed(name):
-                (folder / name).write_bytes(z.read(item))
+    if zipfile.is_zipfile(archive):
+        with zipfile.ZipFile(archive) as z:
+            for item in z.infolist():
+                name = Path(item.filename).name
+                if not item.is_dir() and needed(name):
+                    (folder / name).write_bytes(z.read(item))
+    else:
+        with tarfile.open(archive) as t:
+            for item in t:
+                name = Path(item.name).name
+                if not needed(name) or not (item.isfile() or item.issym()):
+                    continue
+                (folder / name).unlink(missing_ok=True)
+                if item.issym():
+                    (folder / name).symlink_to(Path(item.linkname).name)
+                else:
+                    (folder / name).write_bytes(t.extractfile(item).read())
+                    (folder / name).chmod(0o755 if name == PROGRAM else 0o644)
     shutil.copyfile(Path(__file__).with_name("_llama-LICENSE.txt"), folder / "LICENSE.txt")
     (folder / "VERSION.txt").write_text(f"llama.cpp {BUILD}, sin cambios\n{OFFICIAL}\n", encoding="utf-8")
 
 
 def install(say=print):
-    if os.name != "nt":
+    if not READY:
         raise ValueError(MISSING)
     import tempfile
     import urllib.request
 
-    say(f"Descargando llama.cpp {BUILD} de su página oficial, 31 MB")
+    say(f"Descargando llama.cpp {BUILD} de su página oficial, {WEIGHT} MB")
     with tempfile.TemporaryDirectory() as tmp:
-        archive = Path(tmp) / "llama.zip"
+        archive = Path(tmp) / PACKAGE
         with urllib.request.urlopen(OFFICIAL, timeout=60) as r, archive.open("wb") as f:  # noqa: S310 - dirección fija
             shutil.copyfileobj(r, f)
         unpack(archive, own_folder())
@@ -263,7 +282,7 @@ def opens(program, way):
 def way_in(program, card=None, driver=None):
     """La primera forma de arrancar que funciona aquí. Se recuerda mientras no cambien la tarjeta ni su controlador."""
     path = tuning.place().parent / "arranque.json"
-    mark = [BUILD, str(program), card, driver]
+    mark = [BUILD, str(program).replace(os.environ.get("APPDIR") or "\0", ""), card, driver]  # el AppImage se monta cada vez en otra carpeta
     try:
         known = json.loads(path.read_text(encoding="utf-8"))
         if known["equipo"] == mark and known["forma"] in WAYS:
@@ -280,7 +299,7 @@ def way_in(program, card=None, driver=None):
 
 
 def leash(process):
-    """Windows cierra llama.cpp si KiboEngine se cierra de golpe."""
+    """El sistema cierra llama.cpp si KiboEngine se cierra de golpe. En Linux se cierra al salir, también con SIGTERM."""
     if os.name != "nt":
         return None
     import ctypes as ct

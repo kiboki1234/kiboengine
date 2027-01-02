@@ -3,7 +3,8 @@
     python -m kiboengine.app              ventana
     python -m kiboengine.app --servidor   solo el servidor, para usar la API desde otros programas
 
-La ventana es Microsoft Edge en modo aplicación, que ya viene con Windows, o el navegador si no está.
+La ventana es Microsoft Edge en modo aplicación, que ya viene con Windows; en Linux, Chrome o Chromium. Si no hay
+ninguno, se abre en el navegador.
 Al cerrarla, el programa termina en unos minutos, salvo que quede un vídeo o una descarga en marcha.
 """
 
@@ -11,6 +12,7 @@ import argparse
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -91,7 +93,7 @@ def browser():
                 path = Path(os.environ.get(base, "")) / tail
                 if path.is_file():
                     return str(path)
-    return next((p for n in ("microsoft-edge", "google-chrome", "chromium") if (p := shutil.which(n))), None)
+    return next((p for n in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "microsoft-edge-stable", "brave-browser") if (p := shutil.which(n))), None)
 
 
 def window(url, home):
@@ -101,14 +103,18 @@ def window(url, home):
     profile = home / ".ventana"
     args = [f"--app={url}", f"--user-data-dir={profile}", "--window-size=1240,820", "--no-first-run", "--no-default-browser-check"]
     # Minimizada, la ventana debe seguir avisando de que está abierta.
-    args += ["--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-features=msSleepingTabs"]
+    args += ["--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-features=msSleepingTabs,Translate"]
+    if os.name != "nt":
+        args += ["--class=KiboEngine"]  # para que el escritorio le ponga su icono
     return subprocess.Popen([exe, *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **HIDDEN)
 
 
 def shortcut(home):
-    """Acceso directo en el escritorio, sin consola."""
+    """Acceso directo en el escritorio, sin consola. En Linux, en el menú de aplicaciones."""
     if os.name != "nt":
-        raise ValueError("Los accesos directos solo están disponibles en Windows")
+        from .linux import shortcut
+
+        return shortcut(home)
     script = (
         "$s=(New-Object -ComObject WScript.Shell);"
         "$p=Join-Path ([Environment]::GetFolderPath('Desktop')) 'KiboEngine.lnk';"
@@ -179,6 +185,9 @@ def main(argv=None):
     except OSError as exc:
         return complain(f"No se pudo abrir KiboEngine en el puerto {a.port}. Puede que otro programa lo use.\n\n{exc}")
     app = server.RequestHandlerClass.app
+    if os.name != "nt":  # al cerrar la sesión o la terminal, que también se cierren los modelos
+        for name in ("SIGTERM", "SIGHUP"):
+            signal.signal(getattr(signal, name), lambda *_: app.leaving.set())
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"KiboEngine en {url}", flush=True)
     if os.environ.get("KIBO_CARGA"):  # con la ventana de carga a la vista, la aplicación se abre ya preparada

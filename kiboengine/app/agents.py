@@ -48,9 +48,11 @@ def workplace(text):
 
 
 def pick(title="Carpeta en la que trabajará el agente"):
-    """Abre la ventana de Windows para elegir una carpeta. Vacío si se cancela."""
+    """Abre la ventana del sistema para elegir una carpeta. Vacío si se cancela."""
     if os.name != "nt":
-        raise ValueError("Escribe la ruta de la carpeta")
+        from .linux import pick
+
+        return pick(title)
     done = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", PICK.replace("TITULO", title)], capture_output=True, encoding="utf-8", errors="replace", timeout=600, check=False, **HIDDEN)
     if done.returncode:
         raise ValueError("No se pudo abrir la ventana. Escribe la ruta de la carpeta")
