@@ -1,7 +1,7 @@
 <header>
   <h1>Modelos de lenguaje más grandes que la memoria: qué limita su velocidad y cuánta RAM necesitan de verdad</h1>
   <p class="authors">Andres Espin, Claude Opus 5.6 y GPT Astra 3.6</p>
-  <p class="by">KiboTech, 1 de enero de 2027. Informe técnico de KiboEngine 0.36, sin revisión por pares. Claude Opus 5.6 y GPT Astra 3.6 son modelos de inteligencia artificial.</p>
+  <p class="by">KiboTech, 1 de enero de 2027. Informe técnico de KiboEngine 0.36.1, sin revisión por pares. Claude Opus 5.6 y GPT Astra 3.6 son modelos de inteligencia artificial.</p>
   <div class="row"><button id="paper-print" class="main">Guardar como PDF</button></div>
 </header>
 
@@ -462,6 +462,7 @@
 <h3>6.3 Limitaciones</h3>
 <ul>
   <li><strong>Un solo equipo.</strong> Las estimaciones de la aplicación para otros PC no se han contrastado.</li>
+  <li><strong>Linux, sin medir.</strong> Las cifras de rendimiento de este informe son de Windows, salvo las de KiboMicro en una máquina virtual. Desde la versión 0.36.1 hay una aplicación experimental para Linux, con el mismo motor. Allí el núcleo lee el disco a través de la caché del sistema, y en Windows sin ella, así que la velocidad y la RAM libre pueden ser distintas. Solo se comprobó que abre, mide el equipo, conversa con un modelo pequeño y lee en voz alta, en un servidor sin tarjeta gráfica. Falta probarla con modelos grandes y con una tarjeta NVIDIA.</li>
   <li><strong>Pocas repeticiones y pocas preguntas.</strong> Todas las cifras del 25 y casi todas las del 26 y el 27 de diciembre son de una sola ejecución, y las demás, de una a tres. No hay intervalos de confianza. Diferencias de un 10 % pueden ser azar. gpt-oss-120b dio 1,29 y 2,00 tokens por segundo con la misma escritura el mismo día.</li>
   <li><strong>Memoria de conversaciones, casi sin probar.</strong> Es una sola conversación inventada, corta y con dos modelos. No se sabe cuánto se pierde al compactar varias veces seguidas ni en conversaciones de miles de mensajes. La memoria no pasa de un chat a otro.</li>
   <li><strong>Agentes, con pocas tareas.</strong> Son ocho tareas fáciles, escritas por los autores y ejecutadas una vez con cada modelo. No dicen cómo se comportan en trabajos largos ni frente a textos que intentan engañarlos.</li>
