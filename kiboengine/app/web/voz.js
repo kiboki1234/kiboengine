@@ -143,7 +143,8 @@ const Voz = (() => {
       finish(end, problem) {
         bar.remove(); halt.parentElement.remove(); tools.hidden = !parts.length;
         info.className = problem ? "error" : "";
-        info.textContent = problem || (parts.length ? `${clock(end.total)} de audio en ${number(end.seconds)} s` : "No oí a nadie hablar");
+        const quiet = end ? end.total - parts.reduce((n, p) => n + p[1] - p[0], 0) : 0;
+        info.textContent = problem || (parts.length ? `${clock(end.total)} de audio, escrito en ${number(end.seconds)} s${quiet >= 5 ? `. Sin voz reconocible: ${clock(quiet)}` : ""}` : "No oí a nadie hablar");
         if (!parts.length) { tools.hidden = false; for (const b of [...tools.children].slice(0, -1)) b.hidden = true; }
       },
     };

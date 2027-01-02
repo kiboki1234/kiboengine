@@ -34,7 +34,7 @@ def test_silences_and_loops():
     talk = lambda s: (0.1 * rng.standard_normal(int(s * voz.RATE))).astype(np.float32)  # noqa: E731
     hush = lambda s: np.zeros(int(s * voz.RATE), np.float32)  # noqa: E731
     parts = voz.cut(np.concatenate([talk(15), hush(1), talk(18), hush(30)]))
-    assert len(parts) == 2 or all(b - a <= voz.PIECE * voz.RATE for a, b in parts)
+    assert len(parts) == 2 or all(b - a <= voz.PIECE * voz.RATE for a, b, _ in parts)
     assert 15 <= parts[0][1] / voz.RATE <= 16 and parts[-1][1] / voz.RATE < 60
     assert voz.cut(hush(5)) == [] and voz.cut(hush(0)) == []
     assert voz.loops([1, 2, 3] * 5) and voz.loops(list(range(12)) * 2) and not voz.loops([7, 7, 7]) and not voz.loops(list(range(50)))
@@ -88,6 +88,41 @@ def test_matches_the_official_model(tiny, tmp_path, monkeypatch):
         with pytest.raises(ValueError, match="idioma"):
             v.transcribe(audio, "xx")
         assert v.transcribe(np.zeros(voz.RATE, np.float32), "es") == ("es", [])
+
+
+def test_a_voice_that_goes_quiet_is_still_heard(tiny, tmp_path, monkeypatch):
+    """Antes, lo que sonaba bajo se tomaba por silencio: de un audio largo quedaba solo el principio."""
+    monkeypatch.setenv("KIBO_DATOS", str(tmp_path / "datos"))
+    sound = (0.2 * np.sin(np.arange(voz.RATE * 60) * 0.1)).astype(np.float32)
+    sound[voz.RATE * 20 :] *= 0.01
+    with voz.Whisper(tiny[0], 2) as v:
+        v.decode = lambda ids: "algo"
+        v.nobody = lambda heard, language: False  # en lo bajo también habla alguien
+        language, parts = v.transcribe(sound, "es")
+        assert language == "es" and parts[0][0] == 0 and parts[-1][1] == 60
+        assert sum(b - a for a, b, _ in parts) == pytest.approx(60)
+        v.nobody = lambda heard, language: True  # es solo ruido de fondo
+        assert v.transcribe(sound, "es")[1][-1][1] < 40
+        seen = list(v.hear(sound, "es"))
+        assert seen[-1][1] == 60  # lo descartado también cuenta como oído
+
+
+def test_noise_is_told_from_a_quiet_voice(tiny, tmp_path, monkeypatch):
+    monkeypatch.setenv("KIBO_DATOS", str(tmp_path / "datos"))
+    with voz.Whisper(tiny[0], 2) as v:
+        v.rules["lang_to_id"]["<|nn|>"] = 286
+
+        def says(**scores):
+            x = np.full(300, -20, np.float32)
+            for name, score in scores.items():
+                x[dict(nada=289, es=284, en=285, nn=286)[name]] = score
+            v.after = lambda heard, tokens: x
+
+        for scores, noise in ((dict(nada=2, nn=0), True), (dict(nada=0, nn=0.5), True), (dict(nada=2, es=0), False), (dict(nada=2, en=0), True), (dict(nada=0, en=1), False)):
+            says(**scores)
+            assert v.nobody(None, "es") is noise, scores
+        says(nada=0, nn=1)
+        assert not v.nobody(None, "nn")
 
 
 def test_wav_of_any_rate(tmp_path):

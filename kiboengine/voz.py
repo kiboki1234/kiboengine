@@ -27,7 +27,10 @@ WHOLE = 3000  # columnas de 10 ms que Whisper mira de una vez: 30 s
 SPARE = 200  # columnas de silencio tras el audio
 PIECE = 20  # segundos de un trozo, como mucho
 TOGETHER = 8  # trozos que se escriben a la vez
-QUIET = 0.003  # volumen medio por debajo del cual no hay nadie hablando
+QUIET = 0.003  # por debajo de este volumen medio, el modelo decide si alguien habla
+NOTHING = 0.0001  # por debajo de este ni se escucha
+CLEAR = 0.01  # lo que suena más bajo que esto se amplifica
+NOBODY = 0.6  # probabilidad de que no haya voz a partir de la cual se duda de un trozo bajo
 ROOM = 448
 
 
@@ -55,18 +58,23 @@ def spectrum(audio, filters, columns):
     return ((np.maximum(x, x.max() - 8) + 4) / 4).astype(F)
 
 
-def cut(audio, longest=PIECE):
-    """[(inicio, fin)] en muestras: corta en el momento más callado y salta lo que está en silencio."""
+def volume(audio):
+    """Volumen medio alrededor de cada 10 ms."""
     level = np.abs(audio[: len(audio) // HOP * HOP]).reshape(-1, HOP).mean(1) if len(audio) >= HOP else np.zeros(1, F)
-    smooth = np.convolve(level, np.ones(20, F) / 20, "same")[: len(level)]
+    return np.convolve(level, np.ones(20, F) / 20, "same")[: len(level)]
+
+
+def cut(audio, longest=PIECE):
+    """[(inicio, fin, volumen)], en muestras: corta en el momento más callado y salta el silencio completo."""
+    smooth = volume(audio)
     out, at, most = [], 0, longest * RATE // HOP
-    while at < len(level):
-        end = len(level)
+    while at < len(smooth):
+        end = len(smooth)
         if end - at > most:
             low = at + most * 2 // 5
             end = low + int(smooth[low : at + most].argmin())
-        if smooth[at:end].max() > QUIET:
-            out.append((at * HOP, len(audio) if end == len(level) else end * HOP))
+        if (loud := float(smooth[at:end].max())) > NOTHING:
+            out.append((at * HOP, len(audio) if end == len(smooth) else end * HOP, loud))
         at = end
     return out
 
@@ -323,6 +331,16 @@ class Whisper:
         scores = self.after(heard, [self.cfg["decoder_start_token_id"]])
         return max(names, key=lambda n: scores[names[n]])
 
+    def nobody(self, heard, language):
+        """¿Es solo ruido? Con ruido, Whisper duda de que haya voz y cree oír noruego (nn), no el idioma del audio."""
+        scores = self.after(heard, [self.cfg["decoder_start_token_id"]])
+        chance = np.exp(scores - scores.max())
+        doubt = float(chance[self.rules.get("no_timestamps_token_id", 50363) - 1] / chance.sum()) > NOBODY
+        best = max(self.languages, key=lambda n: scores[self.languages[n]], default=None)
+        if best is None:  # modelo de un solo idioma
+            return doubt
+        return best != language and (best == "nn" or (doubt and language is not None))
+
     def after(self, heard, tokens):
         """Las puntuaciones de todo el vocabulario tras ``tokens``."""
         kept = []
@@ -354,19 +372,33 @@ class Whisper:
         if language and self.languages and language not in self.languages:
             raise ValueError(f"Whisper no conoce el idioma «{language}»")
         for i in range(0, len(pieces), TOGETHER):
-            group = pieces[i : i + TOGETHER]
-            long = [math.ceil((b - a) / HOP) for a, b in group]
-            heard = [self.attend(audio[a:b]) for a, b in group]
+            until, group, heard = pieces[min(i + TOGETHER, len(pieces)) - 1][1] / RATE, [], []
+            for a, b, loud in pieces[i : i + TOGETHER]:
+                group.append((a, b, audio[a:b] if loud >= CLEAR else np.clip(audio[a:b] * F(5 * CLEAR / loud), -1, 1)))
+                heard.append(self.attend(group[-1][2]))
+            faint = [k for k, piece in enumerate(pieces[i : i + TOGETHER]) if piece[2] <= QUIET]
+            if faint:
+                clear = [x for k, x in enumerate(heard) if k not in faint]
+                likely = language or (self.guess(max(clear, key=len)) if clear and self.languages else None)
+                empty = {k for k in faint if self.nobody(heard[k], likely)}
+                group, heard = ([x for k, x in enumerate(row) if k not in empty] for row in (group, heard))
+            if not group:
+                yield language, until, []
+                continue
+            long = [math.ceil((b - a) / HOP) for a, b, _ in group]
             if language is None and self.languages:
                 language = self.guess(max(heard, key=len))
             start = self.prompt(language)
             ids, bad = self.write(heard, start, [20 + n * 0.12 for n in long])
-            if bad:  # recortado no salió bien: como lo haría el Whisper original
-                again = sorted(bad)
-                whole = [self.listen(spectrum(audio[slice(*group[j])], self.filters, WHOLE)) for j in again]
-                for j, fixed in zip(again, self.write(whole, start, [20 + long[j] * 0.12 for j in again])[0], strict=True):
-                    ids[j] = fixed
-            yield language, group[-1][1] / RATE, [(a / RATE, b / RATE, text) for (a, b), t in zip(group, ids, strict=True) if (text := self.decode(t))]
+            short = {j for j, t in enumerate(ids) if long[j] > 600 and len(t) * 200 < long[j]}  # menos de una palabra cada 2 s
+            if bad or short:  # recortado no salió bien: como lo haría el Whisper original
+                again = sorted(bad | short)
+                whole = [self.listen(spectrum(group[j][2], self.filters, WHOLE)) for j in again]
+                fixed, wrong = self.write(whole, start, [20 + long[j] * 0.12 for j in again])
+                for k, j in enumerate(again):
+                    if j in bad or (k not in wrong and len(fixed[k]) > len(ids[j])):
+                        ids[j] = fixed[k]
+            yield language, until, [(a / RATE, b / RATE, text) for (a, b, _), t in zip(group, ids, strict=True) if (text := self.decode(t))]
 
 
 def load_wav(path):

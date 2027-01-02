@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.35.1
+
+- **Corregido: de un audio largo podía quedar escrito solo el principio.** Lo que sonaba bajo se tomaba por silencio y se saltaba. En una prueba de 5 minutos con la voz alejándose a los 20 segundos, se escribían 27 segundos; ahora, los 300.
+- La voz baja se amplifica antes de escucharla, y el modelo decide si hay alguien hablando o solo ruido.
+- Si un trozo con sonido da muy poco texto, se escucha otra vez entero.
+- Al terminar se indica cuánto tiempo no tenía voz reconocible.
+
 ## 0.35.0
 
 - **Qwen 3.6 35B lee los textos largos un 32 % más rápido.** En un portátil con RTX 3050 Ti de 4 GB y 16 GB de RAM, leer 2.400 tokens en modo ultra pasó de 20,6 a 15,6 segundos: media de cuatro lecturas de cada forma, alternadas en la misma sesión. Sin los núcleos tensoriales, 17,7.
