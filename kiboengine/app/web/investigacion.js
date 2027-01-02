@@ -89,8 +89,8 @@ const Paper = (() => {
     const band = (y, h, name) => s.append(draw("rect", {x: 0, y, width: W, height: h, rx: 6, class: "core"}), text(16, y + 21, name, "strong"));
     const down = (x, from, to) => arrow(s, [[x, from], [x, to]]);
 
-    band(0, 88, "1. Entra la pregunta");
-    box(s, 16, 30, 228, 46, "Ventana de KiboEngine", ["Conversaciones y modelos"]); arrow(s, [[244, 53], [266, 53]]);
+    band(0, 88, "1. Entra la pregunta, el texto o el audio");
+    box(s, 16, 30, 228, 46, "Ventana de KiboEngine", ["Conversaciones, audio y modelos"]); arrow(s, [[244, 53], [266, 53]]);
     box(s, 266, 30, 228, 46, "Servidor local", ["También API al estilo de OpenAI"]); arrow(s, [[494, 53], [516, 53]]);
     box(s, 516, 30, 228, 46, "Proceso del modelo", ["Convierte el texto en tokens"]);
     down(380, 88, 112);
@@ -103,17 +103,18 @@ const Paper = (() => {
     down(380, 266, 290);
 
     band(290, 182, "3. Quién lo ejecuta, según el modelo");
-    part(s, 16, 320, 232, 140, "Núcleo de KiboEngine", ["gpt-oss, Gemma 4, Qwen3 con", "expertos, OLMoE y Loyal.", "También ve imágenes, lee", "documentos y pasa voz", "a texto"], "s3", "s1", "s2");
-    part(s, 264, 320, 232, 140, "llama.cpp", ["Los demás modelos de texto", "en GGUF: GLM, Qwen 3.6,", "Qwen3-Next y otros.", "KiboEngine decide el reparto", "y pone un tope de RAM"], "s3", "s1", "s2");
-    part(s, 512, 320, 232, 140, "PyTorch, por bloques", ["Texto sin comprimir, imágenes,", "vídeo y 3D. La tarjeta calcula", "un bloque mientras se lee", "el siguiente del SSD"], "s1", "s3", "s2");
-    down(132, 472, 496);
-    s.append(text(150, 489, "Los pasos 4 y 5 son del núcleo propio. Los otros dos motores dan aquí su respuesta", "small"));
+    [["Núcleo propio", ["gpt-oss, Gemma 4,", "Qwen 3 y 3.6 con", "expertos, OLMoE, Loyal,", "Whisper y el lector", "de documentos.", "También ve imágenes"], ["s3", "s1", "s2"]],
+      ["llama.cpp", ["Los demás modelos de", "texto en GGUF: GLM,", "Qwen3-Next y otros.", "KiboEngine decide el", "reparto y pone un", "tope de RAM"], ["s3", "s1", "s2"]],
+      ["PyTorch, por bloques", ["Texto sin comprimir,", "imágenes, vídeo y 3D.", "La tarjeta calcula un", "bloque mientras se lee", "el siguiente del SSD"], ["s1", "s3", "s2"]],
+      ["sherpa-onnx", ["Lee textos en voz alta", "y escucha con otros", "modelos. KiboEngine", "corta el audio y pasa", "el español a sonidos"], ["s3"]]].forEach(([t, l, k], i) => part(s, 16 + i * 186, 320, 170, 140, t, l, ...k));
+    down(101, 472, 496);
+    s.append(text(119, 489, "Los pasos 4 y 5 son del núcleo propio. Los otros tres motores dan aquí su resultado", "small"));
 
     /* Lo que sigue se dibujó sin el paso 3: baja entero. */
     s = draw("g", {transform: `translate(0 ${LOWER})`}); all.append(s);
     band(290, 456, "4. Por cada token, capa por capa");
-    s.append(text(202, 336, "Expertos leídos del SSD", "strong", "middle"), text(202, 353, "gpt-oss, Qwen3-MoE y OLMoE", "small", "middle"));
-    part(s, 16, 362, 372, 46, "Atención", ["Donde ganó el duelo: CPU o GPU"], "s3", "s1");
+    s.append(text(202, 336, "Expertos leídos del SSD", "strong", "middle"), text(202, 353, "gpt-oss, Qwen 3 y 3.6 con expertos, y OLMoE", "small", "middle"));
+    part(s, 16, 362, 372, 46, "Atención", ["CPU o GPU, según el duelo. Qwen 3.6, GPU"], "s3", "s1");
     down(105, 408, 426); down(298, 408, 426);
     part(s, 16, 426, 179, 64, "Selector", ["Elige 4 u 8 expertos", "para este token"], "s3");
     part(s, 209, 426, 179, 64, "Pronóstico", ["Pregunta ya al selector", "de la capa siguiente"], "s3");
@@ -141,13 +142,13 @@ const Paper = (() => {
 
     arrow(s, [[350, 746], [350, 782]]); arrow(s, [[410, 782], [410, 746]]);
     s.append(text(338, 769, "Pide pesos y cálculos", "small", "end"), text(422, 769, "Devuelve resultados", "small"));
-    band(782, 172, "5. Núcleo nativo en C++, que también usan el lector y la voz");
+    band(782, 172, "5. Núcleo nativo en C++ y Rust, que también usan el lector y Whisper");
     [["Dos colas de lectura", ["Primero lo urgente,", "después lo probable"], "s2"], ["Lectores", ["Cuatro hilos por defecto,", "en trozos de 2 MiB"], "s2"], ["Caché de expertos", ["Sale el de menos uso reciente;", "encoge si falta RAM"], "s3"],
-      ["Hilos de cálculo", ["AVX2, o NEON en ARM, sobre", "el formato original"], "s3"], ["Enlace con la GPU", ["Código propio: no necesita", "CUDA ni PyTorch"], "s1"], ["Vigía", ["Evita que la GPU se duerma", "entre encargos cortos"], "s1"]].forEach(([t, l, k], i) => part(s, 16 + i % 3 * 248, 812 + (i > 2) * 68, 232, 62, t, l, k));
+      ["Hilos de cálculo", ["AVX2, o NEON en ARM, sobre", "el formato original"], "s3"], ["Enlace con la GPU", ["Código propio, sin PyTorch. Usa", "los núcleos tensoriales si hay"], "s1"], ["Vigía", ["Evita que la GPU se duerma", "entre encargos cortos"], "s1"]].forEach(([t, l, k], i) => part(s, 16 + i % 3 * 248, 812 + (i > 2) * 68, 232, 62, t, l, k));
     [["SSD principal", ["Todos los pesos", "1,87 GB/s medidos"], "s2"], ["Segundo SSD, si hay", ["Copia de los expertos", "que más se leen"], "s2"], ["RAM", ["Pesos fijos, caché", "y conversación"], "s3"], ["Memoria de la GPU", ["Expertos, parte fija", "o últimas capas"], "s1"]].forEach(([t, l, k], i) => {
       const x = i * 194; arrow(s, [[x + 89, 984], [x + 89, 954]], "flow"); part(s, x, 984, 178, 64, t, l, k);
     });
-    figure("f-arch", all, "Arquitectura y recorrido de un token. La franja de color de cada caja dice dónde ocurre el trabajo. Al cargar el modelo se elige uno de tres motores: el núcleo propio, llama.cpp para las demás familias en GGUF o PyTorch por bloques. Los pasos 4 y 5 muestran el núcleo propio, que recorre los modelos de texto por uno de tres caminos.", null, [["s3", "Procesador y RAM"], ["s1", "Tarjeta gráfica"], ["s2", "Disco"]]);
+    figure("f-arch", all, "Arquitectura y recorrido de un token. La franja de color de cada caja dice dónde ocurre el trabajo. Al cargar el modelo se elige uno de cuatro motores: el núcleo propio, llama.cpp para las demás familias en GGUF, PyTorch por bloques o sherpa-onnx para el resto del audio. Los pasos 4 y 5 muestran el núcleo propio, que recorre los modelos de texto por uno de tres caminos.", null, [["s3", "Procesador y RAM"], ["s1", "Tarjeta gráfica"], ["s2", "Disco"]]);
   }
 
   function long() {

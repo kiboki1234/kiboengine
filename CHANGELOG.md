@@ -7,6 +7,7 @@
 - El español se convierte en sonidos con reglas propias: números, horas, fechas, unidades y siglas se leen como se dicen. Las voces de Piper y Kokoro en otros idiomas necesitan el programa eSpeak NG. Supertonic no lo necesita en ninguno.
 - En el catálogo: Parakeet v3, Supertonic 3, Kokoro y dos voces de Piper en español. También se pueden añadir desde Hugging Face o buscar en el PC.
 - En Windows, el motor de audio, de 21 MB, se descarga de PyPI la primera vez y se comprueba su huella. En la librería: `pip install kiboengine[voz]`.
+- El informe explica la parte de audio, y el diagrama de arquitectura muestra los cuatro motores y Qwen 3.6 en el núcleo propio.
 - `python -m kiboengine hablar MODELO "texto"`, `kiboengine.sonido.Speaker` y `/v1/audio/speech` en el servidor.
 
 ## 0.35.1

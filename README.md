@@ -35,12 +35,13 @@ Son medidas de una o dos ejecuciones en un solo equipo. Más abajo están los [r
 
 ## Qué motor ejecuta cada modelo
 
-KiboEngine no lo calcula todo con código propio. Usa tres caminos:
+KiboEngine no lo calcula todo con código propio. Usa cuatro caminos:
 
 | Modelos | Quién calcula | Qué pone KiboEngine |
 |---|---|---|
 | Gemma 4, Qwen 3.5 y 3.6 con expertos, gpt-oss, Qwen3 con expertos, OLMoE, Loyal, Unlimited-OCR y Whisper | Su motor propio | Todo |
 | Las demás familias de texto en GGUF | [llama.cpp](https://github.com/ggml-org/llama.cpp), de licencia MIT | El reparto entre tarjeta, RAM y disco, los límites de memoria y la aplicación |
+| Texto a voz y los demás modelos de audio, en ONNX | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), de licencia Apache 2.0 | El corte y el volumen del audio, los números y la pronunciación del español, y la aplicación |
 | Modelos sin expertos y sin comprimir, imágenes, vídeo y 3D | PyTorch | La carga por bloques, para que quepan en poca memoria |
 
 **Por qué dos motores de texto.** llama.cpp rinde mejor cuando el modelo cabe en la memoria. KiboEngine parte de lo contrario: el modelo no cabe. Por eso su motor lee del disco varios expertos a la vez, guarda en la RAM los que más se usan y se adelanta a los que harán falta. Escribir una ficha propia lleva trabajo y solo compensa donde gana. En lo demás, llama.cpp conoce casi todas las familias y es excelente.
@@ -51,7 +52,7 @@ KiboEngine no lo calcula todo con código propio. Usa tres caminos:
 
 ## Qué necesitas para usarlo
 
-Para la versión 0.35.0, en un PC con Windows:
+Para la versión 0.36.0, en un PC con Windows:
 
 | | Mínimo | Recomendado |
 |---|---|---|
@@ -162,7 +163,7 @@ Un modelo de expertos tiene muchos bloques de pesos y usa unos pocos en cada tok
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="imagenes/informe/arch-oscuro.png">
-  <img alt="Arquitectura de KiboEngine: la pregunta, el reparto, los tres motores (núcleo propio, llama.cpp y PyTorch) y el recorrido de cada token en el núcleo propio" src="imagenes/informe/arch-claro.png" width="720">
+  <img alt="Arquitectura de KiboEngine: la pregunta, el reparto, los cuatro motores (núcleo propio, llama.cpp, PyTorch y sherpa-onnx) y el recorrido de cada token en el núcleo propio" src="imagenes/informe/arch-claro.png" width="720">
 </picture>
 
 ### Velocidad al escribir

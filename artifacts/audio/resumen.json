@@ -1,0 +1,45 @@
+{
+ "condiciones": {
+  "fecha": "2027-01-01",
+  "equipo": "Servidor con 2 núcleos, sin tarjeta",
+  "voz": "sintética",
+  "motor": "sherpa-onnx 2.0.4"
+ },
+ "audio_flojo": {
+  "modelo": "whisper-base",
+  "segundos": 300,
+  "caso": "la voz baja a la 0,015 parte a los 20 segundos, con ruido suave",
+  "escuchado_antes_s": 27,
+  "escuchado_ahora_s": 300
+ },
+ "hablan": [
+  "vits (Piper)",
+  "kokoro",
+  "supertonic",
+  "kitten",
+  "matcha",
+  "pocket"
+ ],
+ "escuchan": [
+  "moonshine",
+  "moonshine_v2",
+  "nemo_canary",
+  "nemo_ctc",
+  "transducer (Parakeet, Zipformer)",
+  "omnilingual_asr_ctc",
+  "paraformer",
+  "qwen3_asr",
+  "sense_voice",
+  "whisper (ONNX)"
+ ],
+ "cinco_minutos_s": {
+  "parakeet_v3": 32,
+  "canary_180m": 43,
+  "moonshine_base_es": 108
+ },
+ "sonidos": {
+  "palabras": 1243,
+  "iguales_sin_acento_ni_e_abierta": 0.926,
+  "iguales_del_todo": 0.893
+ }
+}
