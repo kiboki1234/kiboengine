@@ -33,14 +33,14 @@ HEAD = """<!DOCTYPE html>
 OVER = """
 :root{--body:Figtree,"Segoe UI",system-ui,sans-serif;--display:var(--body)}
 html,body{height:auto}html{scroll-padding-top:76px}body{display:block;font-size:16px;overflow-x:clip}main{height:auto;display:block}
-.page{overflow:visible;padding:32px max(5vw,16px) 64px}#paper{max-width:none}#paper svg{max-width:100%}
-.top{position:sticky;top:0;z-index:5;background:#ffb03b;color:#171717;display:flex;gap:22px;padding:12px max(5vw,18px);font-weight:600}.top a{color:inherit;text-decoration:none;white-space:nowrap}.top a:first-child{margin-right:auto;font-weight:800}.top a:hover{text-decoration:underline}
-@media(max-width:560px){.top a:nth-child(2){display:none}}
-</style>
+.page{overflow:visible;padding:32px max(5vw,16px) 64px}#paper{max-width:none}#paper h1{display:block!important}#paper svg{max-width:100%}
+body>header{position:sticky;top:0;z-index:5;background:#ffb03b;color:#171717}body>header .in{display:flex;align-items:center;gap:22px;padding:12px max(5vw,18px)}
+body>header a{color:inherit;text-decoration:none;font-weight:600;font-size:16px;white-space:nowrap}body>header .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;margin-right:auto}body>header .logo span{width:32px;height:32px;border-radius:8px;background:#171717;display:grid;place-items:center}body>header a:not(.logo):hover{text-decoration:underline}
+MENU</style>
 """
 BAR = """</head>
 <body>
-<header class="top"><a href="index.html">KiboEngine</a><a href="https://github.com/kiboki1234/kiboengine">GitHub</a><a href="index.html#descargar">Descargar</a></header>
+NAV
 <main>
 """
 
@@ -52,6 +52,15 @@ SCRIPT = """
   for (const b of paper.querySelectorAll("nav button")) b.onclick = () => heads.find(h => h.textContent.trim() === b.textContent.trim())?.scrollIntoView();
 }
 </script>"""
+
+
+def menu(front):
+    """El estilo y el menú de la portada, con los enlaces puestos para la página del informe."""
+    style = front[front.index("body>header nav{") : front.index("</style>", front.index("body>header nav{"))].split("\n.hero{")[0]
+    style = style.replace("var(--coal)", "#171717").replace("var(--mango)", "#ffb03b")
+    bar = front[front.index("<header>") : front.index("</header>") + 9]
+    bar = bar.replace('href="#top"', 'href="index.html"').replace('href="#', 'href="index.html#').replace('<a href="informe.html">', '<a href="informe.html" aria-current="page">')
+    return style, bar.replace("'shown');this.previousElementSibling.setAttribute('aria-expanded',false)\">", "'shown');this.previousElementSibling.setAttribute('aria-expanded',false)\"><a href=\"index.html\">Inicio</a>")
 
 
 def main():
@@ -82,7 +91,8 @@ def main():
     light = re.search(r":root\[data-theme=claro\]\{(.*?)\}", css, re.S)[1]  # en la web, el tema lo decide el sistema
     css += "@media(prefers-color-scheme:light){:root:not([data-theme=dark]){" + light + "}}:root[data-theme=light]{" + light + "}"
     out = web / "informe.html"
-    out.write_text(HEAD + css + OVER + BAR + re.sub(r' aria-current="[^"]*"', "", paper) + SCRIPT + "\n</main>\n</body>\n</html>\n", encoding="utf-8")
+    style, bar = menu((web / "index.html").read_text(encoding="utf-8"))
+    out.write_text(HEAD + css + OVER.replace("MENU", style) + BAR.replace("NAV", bar) + re.sub(r' aria-current="[^"]*"', "", paper) + SCRIPT + "\n</main>\n</body>\n</html>\n", encoding="utf-8")
     print(out, out.stat().st_size)
 
 
