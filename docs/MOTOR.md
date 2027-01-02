@@ -57,4 +57,4 @@ Se escribe una clase en `families.py` con los nombres de los pesos, la normaliza
 * 3D: con 640 MiB de pesos FP16 guardados en FP32, el pico de RAM adicional al cargar bajó de unos 1.300–2.000 MiB a 726 MiB, con los mismos valores.
 * Vídeo: las lecturas adelantadas devuelven los mismos tensores.
 
-Las medidas en Windows con la GPU y los modelos reales están en el [README](../README.md#investigación) y en el apartado Investigación de la aplicación.
+Las medidas en Windows con la GPU y los modelos reales están en el [resumen de resultados](RESULTADOS.md) y en el apartado Investigación de la aplicación.
