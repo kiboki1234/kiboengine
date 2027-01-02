@@ -425,7 +425,7 @@ function pick(file) {
   };
   reader.readAsDataURL(file);
 }
-$("#image").onchange = e => pick(e.target.files[0]);
+$("#shape-photo").onchange = e => pick(e.target.files[0]);
 const sides = {};
 for (const input of document.querySelectorAll("#sides input")) {
   const side = input.dataset.side, box = input.parentElement, image = box.querySelector("img"), label = box.querySelector("span"), name = label.textContent;

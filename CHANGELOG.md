@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- En Modelos 3D, elegir la foto de frente con un clic no hacía nada: solo funcionaba arrastrarla. Ya funcionan las dos formas.
+
 ## 0.36.0
 
 - **Texto a voz.** En Audio hay una pestaña que lee un texto y guarda el audio en WAV. Se empieza a oír antes de que termine. Bajo cada respuesta del chat aparece «Escuchar» si hay una voz instalada.

@@ -932,3 +932,15 @@ def test_three_models_with_their_role():
     assert names([card("x", 9)], 100) == [("equilibrado", "x")]
     assert names(some, 15) == [] and names(some, 15, ["b"]) == [("equilibrado", "b")]
     assert names([card("n", 0.1, level="no")], 100) == []
+
+
+def test_sin_identificadores_repetidos():
+    """Dos elementos con el mismo id dejan sin efecto al segundo: así dejó de funcionar el botón de la foto en 3D."""
+    import re
+    from collections import Counter
+    from pathlib import Path
+
+    import kiboengine
+
+    page = (Path(kiboengine.__file__).parent / "app/web/index.html").read_text(encoding="utf-8")
+    assert not [k for k, n in Counter(re.findall(r'\bid="([^"]+)"', page)).items() if n > 1]
