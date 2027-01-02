@@ -34,7 +34,8 @@ export PYTHONDONTWRITEBYTECODE=1 KIBO_INSTALL="$here"
 case "$1" in
   ""|-h|--help|--home*|--port*|--servidor) set -- app "$@" ;;
 esac
-exec "$here/python/bin/python3.12" -X utf8 -m kiboengine "$@"
+# -P: que no cargue nada de la carpeta desde la que se abre
+exec "$here/python/bin/python3.12" -P -X utf8 -m kiboengine "$@"
 """
 ENTRY = "[Desktop Entry]\nType=Application\nName=KiboEngine\nComment=Modelos de IA en tu propio PC\nExec=AppRun\nIcon=kiboengine\nTerminal=false\nCategories=Utility;Science;\nStartupWMClass=KiboEngine\n"
 

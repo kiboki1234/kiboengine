@@ -320,7 +320,7 @@ def card_table(library=None):
         exe = exe.with_stem("python")
     hidden = dict(creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) if os.name == "nt" else {}
     try:
-        command = [str(exe), "-X", "utf8", "-m", "kiboengine.tarjeta", *([library] if library else [])]
+        command = [str(exe), *(["-P"] if getattr(sys.flags, "safe_path", False) else []), "-X", "utf8", "-m", "kiboengine.tarjeta", *([library] if library else [])]
         done = subprocess.run(command, capture_output=True, text=True, timeout=40, **hidden)
         out = json.loads(done.stdout.strip().splitlines()[-1])
     except (OSError, subprocess.SubprocessError, ValueError, IndexError):

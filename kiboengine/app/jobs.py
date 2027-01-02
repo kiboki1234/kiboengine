@@ -17,6 +17,7 @@ import psutil
 from .library import MARK, folder_bytes
 
 HIDDEN = dict(creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) if os.name == "nt" else {}
+SAFE = ["-P"] if getattr(sys.flags, "safe_path", False) else []  # los hijos tampoco cargan nada de la carpeta actual
 SAME = "sigue="  # prefijo que entiende join.py
 IDLE = 15 * 60  # segundos sin uso tras los que un modelo de texto se descarga de la memoria
 
@@ -26,7 +27,7 @@ def python(*args, **kw):
     exe = Path(sys.executable)
     if exe.stem.lower() == "pythonw" and exe.with_stem("python").exists():
         exe = exe.with_stem("python")
-    return subprocess.Popen([str(exe), "-X", "utf8", "-u", "-m", *map(str, args)], **HIDDEN, **kw)
+    return subprocess.Popen([str(exe), *SAFE, "-X", "utf8", "-u", "-m", *map(str, args)], **HIDDEN, **kw)
 
 
 def finish(process, wait=8):

@@ -24,7 +24,7 @@ def _python():
 
 def _read(model, path, page, detail, stopped):
     """Lanza el lector y espera. ``stopped()``: si el usuario detuvo la tarea."""
-    args = [_python(), "-X", "utf8", "-m", "kiboengine.ocr", str(model), str(path), "--json", "--pagina", str(page), "--segundos", str(SECONDS - 60)]
+    args = [_python(), *(["-P"] if getattr(sys.flags, "safe_path", False) else []), "-X", "utf8", "-m", "kiboengine.ocr", str(model), str(path), "--json", "--pagina", str(page), "--segundos", str(SECONDS - 60)]
     hidden = dict(creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) if os.name == "nt" else {}
     package = str(Path(__file__).parents[2])  # el mismo KiboEngine, esté donde esté
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [package, os.environ.get("PYTHONPATH")]))}
